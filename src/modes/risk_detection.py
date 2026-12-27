@@ -380,7 +380,10 @@ def run():
             
             if metrics.get('gpu'):
                 c2.metric("GPU Util", f"{metrics['gpu']['utilization_percent']}%")
-                c2.metric("VRAM", f"{metrics['gpu']['memory_percent']}%", f"{metrics['gpu']['used_gb']}/{metrics['gpu']['total_gb']} GB")
+                if metrics['gpu'].get('shared_memory'):
+                    c2.caption("GPU shares system RAM")
+                else:
+                    c2.metric("VRAM", f"{metrics['gpu']['memory_percent']}%", f"{metrics['gpu']['used_gb']}/{metrics['gpu']['total_gb']} GB")
                 c3.caption(f"GPU: {metrics['gpu']['name']}")
             else:
                 c2.warning("No GPU detected")

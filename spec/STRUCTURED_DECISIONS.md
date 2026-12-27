@@ -1,8 +1,12 @@
-# Structured monitoring decisions — feasibility and proposed integration
+# 舊版 Qwen 分類實驗與歷史評估
+
+**2026-12-26 更新**　現行 VLM 和 JEV 共八種模式與授權流程以 [分析規格](ANALYSIS.md) 為準。TypeSafe 已提供[圖像預覽](https://docs.typesafe.ai/images)。以下關於只支援文字的內容反映 2026 年 9 月當時的評估，不適用於新接入的官方 Jev 圖像 API。舊版 Qwen 分類器仍可選用，預設 Docker 使用 SigLIP 2。
+
+## Historical feasibility study
 
 Date: 2026-09-26. Status: experimental `parallel_decision` mode implemented; opt-in, not enabled by default. The design alternatives below are historical context; see the implemented-mode section for the current contract.
 
-## Verified upstream facts
+## Upstream observations from September 2026
 
 - TypeSafe Jev accepts text/JSON state, not images, audio or video: https://docs.typesafe.ai/concepts/state
 - TypeSafe RLCD means Reinforcement Learning for Calibrated Decisions. Its training and architecture must not be equated with an inference-only community implementation: https://typesafe.ai/blog/introducing-system-one-models-and-jev
@@ -14,7 +18,7 @@ Date: 2026-09-26. Status: experimental `parallel_decision` mode implemented; opt
 
 ## Existing local contract
 
-`src/pipelines/inference.py` sends one frame and one criterion, requests YES/NO plus explanation, and reduces the result to a single boolean. Its confidence is currently 1.0/0.0 derived from that boolean, not a calibrated probability. Both adapters accept image bytes. The runtime engine selector chooses Ollama or vLLM and expects a vision model.
+`src/pipelines/inference.py` sends one frame and one criterion, requests YES/NO plus an explanation, and parses only the leading verdict. An unrecognized answer is unknown. Only YES opens an image event. The legacy binary score is uncalibrated. Both adapters accept image bytes. The runtime engine selector chooses Ollama or vLLM and expects a vision model.
 
 Do not add the HF repository ID as a selectable vision model. A text-only classifier needs a separate decision-stage adapter.
 
@@ -95,7 +99,7 @@ The initial feasibility review did not execute upstream code. The subsequent imp
 
 Implemented `parallel_decision` beside `direct`:
 
-- `scripts/decision_server.py`: local FastAPI service on 127.0.0.1:8001, using PyTorch + Qwen2.5-1.5B-Instruct. Single-token A/B/C labels represent present/absent/unknown. One batched forward pass scores independent questions; last-token logits only limits memory. This is an RLCD-inspired bounded classifier, **not** TypeSafe's trained Jev model or a claim of reproducing its training/calibration. This version batches full prompts rather than sharing prefix KV state.
+- `scripts/decision_server.py`: local FastAPI service on 127.0.0.1:18051 (formerly port 8001), using PyTorch + Qwen2.5-1.5B-Instruct. Single-token A/B/C labels represent present/absent/unknown. One batched forward pass scores independent questions; last-token logits only limits memory. This is an RLCD-inspired bounded classifier, **not** TypeSafe's trained Jev model or a claim of reproducing its training/calibration. This version batches full prompts rather than sharing prefix KV state.
 - `src/services/decisions.py`: vision observations → per-category evidence → candidate scoring. Missing or explicitly uncertain evidence abstains with `probabilities: null`; no fabricated 100% unknown scores. Candidate distributions are uncalibrated and are conditional on the vision observation, not measured image-classification accuracy.
 - `GET/POST /api/settings/decisions`: runtime mode and scenario list; availability checks, analysis lock and atomic persistence in `temp/decision-settings.json`.
 - `/api/status` and socket status events include `decision_settings` and `decision_result`; result metadata includes source/frame/epoch, model IDs and vision/decision/total timings. Changing source/settings invalidates old results.
@@ -130,7 +134,7 @@ The setup menu also exposes start/stop classifier actions. Model files are cache
 - Start/one-shot requests check classifier readiness before vision inference. A missing classifier returns HTTP 503 without loading the vision model.
 - Inference errors stop continuous analysis to prevent repeated failed GPU work.
 - Pausing monitoring or completing a one-shot analysis starts an idle grace period. After `MODEL_IDLE_SECONDS` (default 300 seconds) without analysis, the current Ollama model is unloaded and the classifier worker stops. New analysis restarts the timer. The CPU-only classification service stays ready; its worker loads weights on the next request, which adds cold-start latency. vLLM residency remains managed by its service.
-- Analysis mode changes apply immediately from Settings. Failed changes restore the selected mode and show the reason. Single-scenario mode selects one card; parallel mode allows multiple cards.
+- Analysis mode changes apply immediately from Settings. Failed changes leave the active mode in place and show a reason with recovery options. Single-scenario mode selects one card. Parallel mode allows multiple cards.
 - System GPU usage includes desktop and browser rendering, even when no AI model is loaded.
 
 ### On-demand model process

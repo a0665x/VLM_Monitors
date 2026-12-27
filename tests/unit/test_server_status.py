@@ -146,7 +146,11 @@ def test_camera_mode_registers_remote_source_only_when_requested():
     assert test_state.sources["phone-a"]["status"] == "online"
 
 
-def test_select_source_resets_risk_and_switches_selected_source():
+def test_select_source_resets_risk_and_switches_selected_source(monkeypatch):
+    # Selecting this fixture must not open an RTSP reader on the development host.
+    requested = []
+    monkeypatch.setattr(server, "ensure_selected_source_thread",
+                        lambda: requested.append(server.app_state.selected_source_id))
     test_state = AppState()
     test_state.risk_binary = True
     test_state.risk_score = 0.88
@@ -169,6 +173,7 @@ def test_select_source_resets_risk_and_switches_selected_source():
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["selected_source_id"] == "phone-a"
+    assert requested == ["phone-a"]
     assert test_state.selected_source_id == "phone-a"
     assert test_state.selected_source_label == "Phone A"
     assert test_state.risk_binary is False
@@ -223,3 +228,37 @@ def test_disconnect_remote_source_removes_tile_and_falls_back_to_local():
     assert "phone-a" not in test_state.sources
     assert test_state.selected_source_id == test_state.local_source_id
     assert test_state.selected_source_label == "本機相機"
+
+
+def test_describe_blocks_event_settings_and_restores_detector_on_exit(monkeypatch):
+    state = AppState()
+    monkeypatch.setattr(server, 'app_state', state)
+    monkeypatch.setattr(server, 'emit_inference_stream_update', lambda *args: None)
+    actions = []
+    class Sound:
+        def __init__(self,*args,**kwargs): pass
+        def start(self): actions.append('start')
+        def stop(self): actions.append('stop')
+        def join(self,timeout): pass
+    monkeypatch.setattr(server, 'SoundDetectionThread', Sound)
+    state.sound_thread = Sound()
+    state.enable_sound_detection = state.sound_risk = state.enable_sms = state.enable_webhook = True
+    state.risk_binary = True
+    state.source_results[state.local_source_id] = {'triggers':['custom']}
+    server._set_decision_mode(dict(mode='describe',scenarios=['person']))
+    assert actions == ['stop']
+    data = build_status_payload(state)
+    assert not any(data[k] for k in ('risk','sound_risk','vision_risk','enable_sms','enable_webhook',
+                                     'source_results','sound_detection_enabled'))
+    client = app.test_client()
+    for url,body in [('config/notifications',dict(enable_sms=False)),('config/twilio',{}),
+                     ('analysis/config',dict(threshold=6)),('sound/config',dict(threshold_db=-12)),
+                     ('sound/toggle',dict(enabled=True))]:
+        assert client.post('/api/'+url,json=body).status_code == 409
+    assert state.risk_threshold==3 and state.sound_threshold_db==-35
+    assert client.post('/api/analysis/config',json={'show_inference_overlay':True}).status_code == 200
+    server._set_decision_mode(dict(mode='direct',scenarios=['person']))
+    restored = build_status_payload(state)
+    assert actions == ['stop','start']
+    assert restored['sound_detection_enabled'] and restored['enable_sms'] and restored['enable_webhook']
+    assert not restored['risk']

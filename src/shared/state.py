@@ -6,6 +6,11 @@ from services.notifier import TwilioNotifier
 class AppState:
     def __init__(self):
         self.lock = threading.Lock()
+        self.frame_ready = threading.Condition(self.lock)
+        self.cloud_consent = None
+        self.cloud_sources = {}
+        self.source_results = {}
+        self.source_lock = threading.RLock()
         self.latest_frame = None
         self.latest_frame_at = 0
         self.selected_frame = None

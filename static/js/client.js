@@ -1,7 +1,49 @@
 'use strict';
 const el = id => document.getElementById(id);
-let sources = [], watching = '', playerKey = '', hlsPlayer = null;
-let publisher = null, localStream = null, heartbeat = null, publishing = false, generation = 0, wakeLock = null;
+let sources = [], watching = '', playerKey = '', stopPlayer;
+let canSelect = false, currentTab = 'watch', choiceKey = '', selectedAI = '';
+const gallery = new Map();
+let descriptions = {};
+let focusLight = '';
+// The viewer receives the focused result only. Never infer an alarm from a score.
+function updateFocusLight(status, mediaReady) {
+    const active = mediaReady && status.auto_analyze && !status.last_inference_error;
+    const triggers = status.decision_result?.triggers || {};
+    const alarm = status.mode !== 'describe' && Object.values(triggers).some(result=>result.active);
+    focusLight = !active ? '' : alarm ? 'alert' : status.last_inference_at ? 'detecting' : 'starting';
+}
+function showCaption(container,id) {
+    const frame=container.querySelector('.gallery-picture') || container;
+    const light=id===selectedAI && container.querySelector('video') ? focusLight : '';
+    if(frame.dataset.aiLight!==light)frame.dataset.aiLight=light;
+    if(light && !frame.querySelector('.vision-trace')){
+        const trace=document.createElement('span');
+        trace.className='vision-trace';
+        trace.setAttribute('aria-hidden','true');
+        frame.append(trace);
+    }
+    const text=descriptions[id];
+    let badge=frame.querySelector('.detection-badge');
+    if (light && !text) {
+        if (!badge) {
+            badge=document.createElement('span');
+            badge.className='detection-badge';
+            badge.dataset.noI18n='';
+            frame.append(badge);
+        }
+        badge.textContent=t(light==='alert'?'Triggered':light==='starting'?'Waiting for a result':'Detecting');
+    } else badge?.remove();
+    let caption=container.querySelector('.description-caption');
+    if(!text || !container.querySelector('video')) { caption?.remove(); return; }
+    if(!caption) {
+        caption=document.createElement('div');
+        caption.className='description-caption';
+        caption.dataset.noI18n='';
+        container.append(caption);
+    }
+    if(caption.textContent!==text)caption.textContent=text;
+}
+const t = key => i18n.t(key);
 let deviceId;
 try {
     deviceId = localStorage.getItem('vlm-camera-client-id');
@@ -10,154 +52,298 @@ try {
 } catch { deviceId = 'phone-' + crypto.randomUUID(); el('client-camera-name').value = '手機相機'; }
 // Independent tabs must not overwrite each other's camera publisher.
 deviceId += '-' + crypto.randomUUID().slice(0,8);
-async function api(url, data) {
-    const controller = new AbortController(); const timer = setTimeout(()=>controller.abort(), 8000);
-    try {
-        const options = data === undefined ? {cache:'no-store'} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
-        const r = await fetch(url, {...options, signal:controller.signal});
-        const body = await r.json();
-        if (!r.ok || body.success === false) throw new Error(body.error || '服務暫時無法使用');
-        return body;
-    } finally { clearTimeout(timer); }
-}
 function changeTab(name) {
+    currentTab = name;
     for (const tab of ['watch','publish']) {
-        el(tab+'-tab').setAttribute('aria-selected', String(tab===name)); el(tab+'-panel').hidden = tab!==name;
+        el(tab+'-tab').setAttribute('aria-selected', String(tab===name));
+        el(tab+'-tab').tabIndex = tab===name ? 0 : -1;
+        el(tab+'-panel').hidden = tab!==name;
     }
+    renderGallery();
+    renderPlayer();
 }
-el('share-phone').addEventListener('click',()=>{changeTab('publish');el('publish-panel').scrollIntoView({block:'start',behavior:'smooth'});});
+document.querySelector('[role=tablist]').addEventListener('keydown', event=>{
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const tab = event.key === 'Home' ? 'watch' : event.key === 'End' ? 'publish' :
+        currentTab === 'watch' ? 'publish' : 'watch';
+    changeTab(tab);
+    el(tab+'-tab').focus();
+});
 for (const name of ['watch','publish']) el(name+'-tab').addEventListener('click',()=>changeTab(name));
 el('help-toggle').addEventListener('click',()=>{el('connection-guide').hidden=!el('connection-guide').hidden;el('help-toggle').setAttribute('aria-expanded',String(!el('connection-guide').hidden));});
 el('check-connection').addEventListener('click',refresh);
 function renderPlayer() {
-    if (!el('focused-view').open) return;
+    const expanded = el('focused-view').open && currentTab === 'watch';
     const source = sources.find(s=>s.id===watching);
-    if (!source) return;
     const mode = el('playback').value;
-    const key = source.id + ':' + mode + ':' + source.ready;
-    if (key===playerKey) return;
+    const key = expanded && source ? [source.id,mode,source.ready].join(':') : '';
+    if (key === playerKey) return showCaption(el('viewer'),watching);
     playerKey = key;
-    if (hlsPlayer) { hlsPlayer.destroy(); hlsPlayer=null; }
-    el('viewer').replaceChildren(); el('view-title').textContent = i18n.sourceLabel(source);
-    if (source.ready === false) { const p=document.createElement('p'); p.textContent='這台相機尚未提供影像';el('viewer').append(p);i18n.text(el('view-hint'),'請在提供影像的裝置上開始分享，並保持頁面開啟。');return; }
-    const path = source.path || (source.is_local ? 'camera' : source.id);
-    if (mode==='webrtc') {
-        const frame=document.createElement('iframe');frame.src='/proxy/webrtc/'+encodeURIComponent(path)+'/';frame.title=i18n.sourceLabel(source)+' · '+i18n.t('即時影像');frame.allow='autoplay; fullscreen';frame.allowFullscreen=true;
-        frame.addEventListener('load',()=>{
-            try {
-                const video=frame.contentDocument.querySelector('video');
-                const playing=()=>{if(playerKey===key)i18n.text(el('view-hint'),'正在播放 · WebRTC 即時影像');};
-                if(video){video.addEventListener('playing',playing);if(video.readyState>=2)playing();}
-            } catch {}
-        });
-        el('viewer').append(frame);
-        hlsPlayer={destroy:livePlayer.watchWebRtc(frame,'/proxy/hls/'+encodeURIComponent(path)+'/index.m3u8')};
-        i18n.text(el('view-hint'),'WebRTC 正在連線；若一直沒有影像，切換 HLS 相容模式並檢查 Tailscale。');
-    } else {
-        const video=document.createElement('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.controls=true;el('viewer').append(video);
-        const url='/proxy/hls/'+encodeURIComponent(path)+'/index.m3u8';
-        hlsPlayer={destroy:livePlayer.attachHls(video,url)};
-        video.addEventListener('playing',()=>i18n.text(el('view-hint'),'正在播放 · HLS 相容模式可能有數秒延遲'));
+    stopPlayer?.();
+    stopPlayer = null;
+    el('viewer').replaceChildren();
+    el('viewer').dataset.aiLight='';
+    if (!key) return;
+    el('view-title').textContent = i18n.sourceLabel(source);
+    if (source.ready === false) {
+        const p=document.createElement('p');
+        i18n.text(p, '這台相機尚未提供影像');
+        el('viewer').append(p);
+        i18n.text(el('view-hint'),'請在提供影像的裝置上開始分享，並保持頁面開啟。');
+        return;
     }
+    const video=document.createElement('video');
+    el('viewer').append(video);
+    showCaption(el('viewer'),watching);
+    stopPlayer=livePlayer.mount(video,source,{mode,onStatus(protocol,message){
+        i18n.text(el('view-hint'),message || (protocol==='HLS'
+            ? '正在播放 · HLS 相容模式可能有數秒延遲' : '正在播放 · WebRTC 即時影像'));
+    }});
 }
-let gallerySignature = '';let galleryCleanups=[];
+
+function focusSource(id) {
+    watching=id;
+    el('focused-view').open=true;
+    renderSources(selectedAI);
+    renderGallery();
+    renderPlayer();
+    el('focused-view').scrollIntoView({block:'start'});
+}
+
+function clearGallery() {
+    for (const card of gallery.values()) {
+        card.stop?.();
+        card.remove();
+    }
+    gallery.clear();
+}
+
 function renderGallery() {
-    const signature = JSON.stringify(sources.map(s=>[s.id,s.label,s.ready]));
-    if (signature===gallerySignature) return;
-    gallerySignature=signature;
-    galleryCleanups.forEach(fn=>fn());galleryCleanups=[];
-    el('client-gallery').replaceChildren();
+    const container=el('client-gallery');
+    // The enlarged player replaces thumbnail subscriptions to avoid duplicate streams.
+    const active = currentTab==='watch' && !el('focused-view').open;
+    container.hidden = !active;
+    if (!active) return clearGallery();
+    for (const [id,card] of gallery) {
+        if (!sources.some(source=>source.id===id)) {
+            card.stop?.();
+            card.remove();
+            gallery.delete(id);
+        }
+    }
     for (const source of sources) {
-        const card=document.createElement('article');card.className='gallery-card';
-        if(source.ready!==false){
-            const frame=document.createElement('iframe');
-            frame.src='/proxy/webrtc/'+encodeURIComponent(source.path || (source.is_local?'camera':source.id))+'/';
-            frame.title=i18n.sourceLabel(source)+' · '+i18n.t('即時影像');frame.allow='autoplay; fullscreen';frame.allowFullscreen=true;
-            card.append(frame);galleryCleanups.push(livePlayer.watchWebRtc(frame,'/proxy/hls/'+encodeURIComponent(source.path||(source.is_local?'camera':source.id))+'/index.m3u8'));
-        } else {const p=document.createElement('p');p.textContent='尚未分享影像';card.append(p);}
-        const button=document.createElement('button');button.dataset.sourceId=source.id;button.textContent=i18n.sourceLabel(source)+' · '+i18n.t(source.ready===false?'等待分享':'放大觀看');button.dataset.noI18n='';
-        button.addEventListener('click',()=>{watching=source.id;el('focused-view').open=true;renderPlayer();el('focused-view').scrollIntoView({block:'start',behavior:'smooth'});});
-        card.append(button);el('client-gallery').append(card);
+        let card=gallery.get(source.id);
+        if (!card || card.ready !== source.ready) {
+            const prior=card;
+            prior?.stop?.();
+            card=document.createElement('article');
+            card.className='gallery-card';
+            card.ready=source.ready;
+            if (prior) prior.replaceWith(card);
+            else container.append(card);
+            gallery.set(source.id,card);
+            if (source.ready!==false) {
+                const video=document.createElement('video');
+                const frame=document.createElement('div');
+                frame.className='gallery-picture';
+                frame.append(video);
+                card.append(frame);
+                card.stop=livePlayer.mount(video,source);
+            } else {
+                const p=document.createElement('p');
+                i18n.text(p,'尚未分享影像');
+                card.append(p);
+            }
+            const button=document.createElement('button');
+            button.dataset.noI18n='';
+            button.onclick=()=>focusSource(source.id);
+            card.append(button);
+        }
+        const title=i18n.sourceLabel(source);
+        const button=card.querySelector('button');
+        button.disabled=source.ready===false;
+        uiActions.reason(button,button.disabled?uiActions.offline:'');
+        button.textContent=title+' · '+t(source.ready===false?'等待分享':'放大觀看');
+        const video=card.querySelector('video');
+        if(video) video.title=title;
+        showCaption(card,source.id);
     }
 }
-el('focused-view').addEventListener('toggle',()=>{
-    if(el('focused-view').open)renderPlayer();
-    else {if(hlsPlayer){hlsPlayer.destroy();hlsPlayer=null;}el('viewer').replaceChildren();playerKey='';}
-});
-function renderSources(selectedAI) {
-    const list=el('client-sources');list.replaceChildren();
+el('focused-view').addEventListener('toggle',()=>{renderGallery();renderPlayer();});
+function renderSources(selected) {
+    const signature=JSON.stringify([sources.map(s=>[s.id,s.label,s.ready]),selected,watching,canSelect,i18n.language]);
+    if(signature===choiceKey)return;
+    choiceKey=signature;
+    const list=el('client-sources');
+    list.replaceChildren();
     for(const source of sources){
-        const b=document.createElement('button');b.className='source-choice';b.setAttribute('aria-pressed',String(source.id===watching));
-        const title=document.createElement('strong');title.textContent=i18n.sourceLabel(source);title.dataset.noI18n='';
-        const detail=document.createElement('small');detail.textContent=i18n.t(source.ready===true?'影像在線':source.ready===false?'等待影像':'狀態待確認')+(source.id===selectedAI?' · '+i18n.t('AI 來源'):'');b.append(title,detail);
-        b.addEventListener('click',()=>{watching=source.id;el('focused-view').open=true;renderSources(selectedAI);renderPlayer();});list.append(b);
+        const button=document.createElement('button');
+        button.className='source-choice';
+        button.setAttribute('aria-pressed',String(source.id===watching));
+        const title=document.createElement('strong');
+        title.textContent=i18n.sourceLabel(source);
+        title.dataset.noI18n='';
+        const detail=document.createElement('small');
+        detail.textContent=t(source.ready===true?'影像在線':source.ready===false?'等待影像':'狀態待確認')+(source.id===selected?' · '+t('AI 來源'):'');
+        button.append(title,detail);
+        button.onclick=()=>{watching=source.id;renderSources(selectedAI);renderPlayer();};
+        list.append(button);
     }
-    el('source-count').textContent=sources.filter(s=>s.ready).length+' · '+i18n.t('影像在線');
-    el('select-ai').disabled=!sources.find(s=>s.id===watching)?.ready;
+    el('source-count').textContent=sources.filter(s=>s.ready).length+' · '+t('影像在線');
+    el('select-ai').hidden=!canSelect;
+    uiActions.reason(el('select-ai'),selected===watching?'This camera is already selected.':uiActions.offline);
+    el('select-ai').disabled=selected===watching || !sources.find(s=>s.id===watching)?.ready;
 }
-let refreshing=false;
+let refreshing=false, cloudMonitoring=false;
+function showDisconnected(){
+    descriptions={};
+    focusLight='';
+    for (const frame of document.querySelectorAll('[data-ai-light]')) {
+        frame.dataset.aiLight='';
+        frame.querySelector('.detection-badge')?.remove();
+    }
+    el('ai-status').textContent=t('Disconnected');
+    document.querySelectorAll('.description-caption').forEach(node=>node.remove());
+    i18n.text(el('connection-status'),'無法連到主機 · 請確認 Tailscale 與主機服務');
+    el('connection-status').classList.add('error');
+}
 async function refresh(){
-    if(refreshing)return;refreshing=true;
-    try{
-        const data=await api('/api/network');sources=data.sources;
-        i18n.text(el('connection-status'),data.share_ready?'已連上主機 · 私人分享已啟用':'已連上主機 · Tailscale 分享尚未就緒');el('connection-status').classList.remove('error');
-        if(!watching || !sources.some(s=>s.id===watching))watching=sources.find(s=>s.ready)?.id || sources[0]?.id || '';
-        el('network-engine').textContent=data.backend+' · '+data.model;
-        const selected=sources.find(s=>s.id===data.selected_source_id);
-        el('ai-status').textContent=i18n.t('AI 來源')+' · '+(selected?i18n.sourceLabel(selected):i18n.t('未選擇'));
-        renderSources(data.selected_source_id);renderGallery();renderPlayer();
-        if(!data.media_ready)i18n.text(el('view-hint'),'媒體通道狀態尚未就緒。啟用 Tailscale Serve 後，請在主機執行 ./run.sh local-restart。');
-        const status=await api('/api/status');el('client-result').textContent=status.analysis_running?i18n.t('主機正在分析…'):status.last_inference_error || status.last_inference_text || i18n.t('主機尚未產生分析結果。');
-    }catch(error){i18n.text(el('connection-status'),'無法連到主機 · 請確認 Tailscale 與主機服務');el('connection-status').classList.add('error');}
-    finally{refreshing=false;}
+    if(!navigator.onLine)return showDisconnected();
+    if(refreshing)return;
+    refreshing=true;
+    try {
+        const data=await cameraService.cameras();
+        if(!navigator.onLine)return showDisconnected();
+        sources=data.sources;
+        selectedAI=data.selected_source_id;
+        i18n.text(el('connection-status'),data.media_ready?'Connected to host':'Video service unavailable. Retrying…');
+        el('connection-status').classList.toggle('error',!data.media_ready);
+        if(!watching || !sources.some(s=>s.id===watching)) watching=sources.find(s=>s.ready)?.id || sources[0]?.id || '';
+        el('network-engine').textContent=data.model;
+        const selected=sources.find(s=>s.id===selectedAI);
+        const status=data.analysis;
+        updateFocusLight(status,data.media_ready);
+        descriptions=status.mode==='describe' ? status.descriptions || {} : {};
+        cloudMonitoring=status.auto_analyze && status.decision_settings?.mode==='jev';
+        el('ai-status').textContent=t('AI source')+' · '+(selected?i18n.sourceLabel(selected):t('未選擇'))+' · '+t(focusLight==='alert'?'Triggered':status.auto_analyze?'持續監控中':'已暫停');
+        renderSources(selectedAI);
+        renderGallery();
+        renderPlayer();
+        el('client-result').textContent=status.analysis_running?t('主機正在分析…'):
+            status.last_inference_error || (status.decision_result ? t('Scores ready') : status.last_inference_text) || t('主機尚未產生分析結果。');
+        document.dispatchEvent(new CustomEvent('monitor-status',{detail:status}));
+    } catch {
+        showDisconnected();
+    } finally {refreshing=false;}
+}
+async function changeAI(id){
+    if(cloudMonitoring && selectedAI!==id && !await uiActions.ask('Switch camera',
+        'Switching cameras pauses Jev. Start monitoring again to confirm the new cameras.', 'Switch camera'))return false;
+    await cameraService.select(id);
+    return true;
 }
 el('playback').addEventListener('change',renderPlayer);
-el('select-ai').addEventListener('click',async()=>{el('select-ai').disabled=true;try{await api('/api/sources/select',{source_id:watching});await refresh();}catch(e){el('ai-status').textContent=e.message;}finally{el('select-ai').disabled=false;}});
-async function register(){await api('/api/sources/register',{source_id:deviceId,label:el('client-camera-name').value.trim()||'手機相機'});}
-async function releaseWakeLock(){if(wakeLock){try{await wakeLock.release();}catch{}wakeLock=null;}}
-async function keepAwake(){if('wakeLock' in navigator && !document.hidden){try{wakeLock=await navigator.wakeLock.request('screen');}catch{}}}
+el('select-ai').addEventListener('click',async()=>{
+    el('select-ai').disabled=true;
+    try {choiceKey='';await changeAI(watching);await refresh();}
+    catch(e){uiActions.notice(e.message);el('select-ai').disabled=false;}
+});
+const publisher = new CameraPublisher({
+    service:cameraService, sourceId:deviceId, onChange:publicationChanged, onEnd:stopPublishing
+});
+function showSharing(message) {
+    el('sharing-banner').hidden=false;
+    i18n.text(el('sharing-state'),message);
+    el('sharing-detail').textContent=publisher.stream
+        ? [el('client-camera-name').value,t(publisher.stream.getAudioTracks().length?'Mic on':'Mic off')].filter(Boolean).join(' · ')
+        : '';
+}
+function publicationChanged(phase) {
+    const messages={
+        permission:['Waiting for permission…','請允許瀏覽器使用相機…'],
+        connecting:['Connecting camera…','鏡頭已開啟，正在建立私人 WebRTC 連線…'],
+        live:['Sharing via WebRTC','正在分享 · 其他手機已可在相機清單選擇這台裝置'],
+        reconnecting:['Reconnecting camera…','影像連線中斷，正在重試。請檢查 Tailscale；'],
+        'registration-error':['Connecting camera…','影像已連接，但來源登記失敗，請停止後重試。']
+    };
+    const [title,message]=messages[phase];
+    showSharing(title);
+    i18n.text(el('publish-message'),message);
+    el('analyze-phone').hidden=phase!=='live' || !canSelect;
+    if(phase==='connecting'){
+        el('client-preview').srcObject=publisher.stream;
+        el('client-preview').hidden=false;
+        el('start-publishing').hidden=true;
+        el('publish-options').hidden=true;
+        try{localStorage.setItem('vlm-camera-client-name',el('client-camera-name').value);}catch{}
+    }
+    if(phase==='live')refresh();
+}
 async function stopPublishing(){
-    generation++;publishing=false;el('sharing-banner').hidden=true;el('analyze-phone').hidden=true;clearInterval(heartbeat);heartbeat=null;
-    if(publisher){publisher.close();publisher=null;}
-    if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
-    el('client-preview').srcObject=null;el('client-preview').hidden=true;
-    el('start-publishing').hidden=false;el('start-publishing').disabled=true;el('stop-publishing').hidden=true;
+    const closing=publisher.stop();
+    el('sharing-banner').hidden=true;
+    el('analyze-phone').hidden=true;
+    el('client-preview').srcObject=null;
+    el('client-preview').hidden=true;
+    el('start-publishing').hidden=false;
+    el('publish-options').hidden=false;
     for(const id of ['client-camera-name','client-facing','client-microphone'])el(id).disabled=false;
-    await releaseWakeLock();
-    try{await api('/api/sources/disconnect',{source_id:deviceId});}catch{}
-    el('start-publishing').disabled=false;i18n.text(el('publish-message'),'已停止分享，鏡頭與麥克風已關閉。');refresh();
+    i18n.text(el('publish-message'),'已停止分享，鏡頭與麥克風已關閉。');
+    await closing;
+    el('start-publishing').disabled=false;
+    refresh();
 }
 el('start-publishing').addEventListener('click',async()=>{
-    const current=++generation;el('start-publishing').disabled=true;el('stop-publishing').hidden=false;i18n.text(el('publish-message'),'請允許瀏覽器使用相機…');
-    try{
-        if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)throw new Error('分享相機需要 HTTPS；請使用 QR code 的私人網址。');
-        if(!RTCRtpSender.getCapabilities('video')?.codecs.some(c=>c.mimeType.toLowerCase()==='video/h264'))throw new Error('此瀏覽器缺少 H264 相機編碼，請使用新版 Safari 或 Chrome。');
-        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:el('client-facing').value},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:15,max:30}},audio:el('client-microphone').checked});
-        if(current!==generation){stream.getTracks().forEach(t=>t.stop());return;}
-        localStream=stream;el('client-preview').srcObject=stream;el('client-preview').hidden=false;el('start-publishing').hidden=true;el('stop-publishing').hidden=false;
-        for(const id of ['client-camera-name','client-facing','client-microphone'])el(id).disabled=true;
-        try{localStorage.setItem('vlm-camera-client-name',el('client-camera-name').value);}catch{}
-        i18n.text(el('publish-message'),'鏡頭已開啟，正在建立私人 WebRTC 連線…');
-        // Claim the source before WHIP signaling; the server checks its owner.
-        await register();
-        if(current!==generation)return;
-        publisher=new MediaMTXWebRTCPublisher({url:new URL('/proxy/webrtc/'+deviceId+'/whip',location.origin).href,stream,videoCodec:'h264/90000',videoBitrate:1500,audioCodec:'opus/48000',audioBitrate:32,audioVoice:true,
-            onConnected:async()=>{if(current!==generation)return;publishing=true;el('sharing-banner').hidden=false;try{await register();if(current!==generation)return;clearInterval(heartbeat);heartbeat=setInterval(()=>{if(publishing)register().catch(()=>{});},5000);i18n.text(el('publish-message'),'正在分享 · 其他手機已可在相機清單選擇這台裝置');keepAwake();refresh();const auth=await window.accountReady;if(current===generation&&auth.user?.role==='admin')el('analyze-phone').hidden=false;}catch(e){i18n.text(el('publish-message'),'影像已連接，但來源登記失敗，請停止後重試。');}},
-            onError:err=>{if(current!==generation)return;publishing=false;el('analyze-phone').hidden=true;el('sharing-banner').hidden=true;clearInterval(heartbeat);i18n.text(el('publish-message'),'影像連線中斷，正在重試。請檢查 Tailscale；');}});
-        stream.getTracks().forEach(track=>track.addEventListener('ended',()=>{if(current===generation)stopPublishing();}));
-    }catch(error){if(current!==generation)return;await stopPublishing();i18n.text(el('publish-message'),error.name==='NotAllowedError'?'相機權限未允許。請在瀏覽器設定允許相機，再按開始。':error.message);}
+    for(const id of ['start-publishing','client-camera-name','client-facing','client-microphone'])el(id).disabled=true;
+    try {
+        await publisher.start({
+            label:el('client-camera-name').value.trim() || t('手機相機'),
+            facingMode:el('client-facing').value, microphone:el('client-microphone').checked
+        });
+    } catch(error) {
+        await stopPublishing();
+        const problem=error.name==='NotAllowedError'?'相機權限未允許。請在瀏覽器設定允許相機，再按開始。':error.message;
+        i18n.text(el('publish-message'),problem);
+        uiActions.notice(problem);
+    }
 });
-el('analyze-phone').addEventListener('click',async()=>{el('analyze-phone').disabled=true;try{await api('/api/sources/select',{source_id:deviceId});i18n.text(el('publish-message'),'Camera selected. Start analysis from the host dashboard.');}catch(e){el('publish-message').textContent=e.message;}finally{el('analyze-phone').disabled=false;}});
+el('analyze-phone').addEventListener('click',async()=>{el('analyze-phone').disabled=true;try{if(!await changeAI(deviceId))return;i18n.text(el('publish-message'),'Camera selected. Start analysis from the host dashboard.');}catch(e){uiActions.notice(e.message);}finally{el('analyze-phone').disabled=false;}});
 el('stop-publishing').addEventListener('click',stopPublishing);
-window.addEventListener('pagehide',()=>{generation++;publishing=false;el('sharing-banner').hidden=true;clearInterval(heartbeat);publisher?.close();localStream?.getTracks().forEach(t=>t.stop());fetch('/api/sources/disconnect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_id:deviceId}),keepalive:true}).catch(()=>{});});
-document.addEventListener('visibilitychange',()=>{if(publishing && !document.hidden)keepAwake();if(publishing && document.hidden)i18n.text(el('publish-message'),'頁面已移到背景，手機可能暫停相機。回到前景後請確認其他装置仍可觀看。');});
-if(new URLSearchParams(location.search).get('mode')==='publish')changeTab('publish');
-refresh();setInterval(refresh,4000);
-
-document.addEventListener('language-changed',()=>{
- document.querySelectorAll('#client-gallery button[data-source-id]').forEach(button=>{const source=sources.find(s=>s.id===button.dataset.sourceId);if(source)button.textContent=i18n.sourceLabel(source)+' · '+i18n.t(source.ready===false?'等待分享':'放大觀看');});
- const selected=sources.find(s=>s.id===watching);if(selected)el('view-title').textContent=i18n.sourceLabel(selected);
- refresh();
+function closeClient(leaving){
+    clearGallery();
+    stopPlayer?.();
+    return publisher.stop({leaving});
+}
+window.addEventListener('pagehide',()=>closeClient(true));
+window.addEventListener('before-sign-out',event=>event.detail.waitFor(closeClient(false)));
+document.addEventListener('visibilitychange',()=>{
+    if(!publisher.live)return;
+    if(!document.hidden)publisher.keepAwake();
+    i18n.text(el('publish-message'),document.hidden
+        ?'頁面已移到背景，手機可能暫停相機。回到前景後請確認其他装置仍可觀看。'
+        :'正在分享 · 其他手機已可在相機清單選擇這台裝置');
 });
-
-window.addEventListener("pagehide",()=>{galleryCleanups.forEach(fn=>fn());hlsPlayer?.destroy();});
+if(new URLSearchParams(location.search).get('mode')==='publish')changeTab('publish');
+cameraService.session().then(session=>{
+    canSelect=session.can_select_ai;
+    el('host-link').hidden=!canSelect;
+    el('host-select-note').hidden=canSelect;
+    el('client-sources').hidden=!canSelect;
+    el('ai-select-help').hidden=!canSelect;
+    renderSources(selectedAI);
+}).catch(()=>{});
+refresh();
+window.addEventListener('offline',showDisconnected);
+window.addEventListener('online',refresh);
+setInterval(()=>{if(!document.hidden)refresh();},4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+document.addEventListener('language-changed',()=>{
+    if(publisher.live)showSharing('Sharing via WebRTC');
+    const selected=sources.find(s=>s.id===watching);
+    if(selected)el('view-title').textContent=i18n.sourceLabel(selected);
+    renderGallery();
+    renderSources(selectedAI);
+    refresh();
+});

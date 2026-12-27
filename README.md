@@ -1,79 +1,89 @@
 # VLM Monitor
 
-**One AI host. All your cameras. View and share from your phone.**
+在 Linux 主機接一台 USB 相機，手機掃碼後就能觀看多個畫面，也能將自己的相機分享給主機。預設由主機上的 **SigLIP 2** 分析影像，無須雲端金鑰。
 
-Run a local camera monitoring service, connect phones by QR code, and choose what AI should detect with scenario cards or your own prompt.
+**Server** 管理來源、情境與監控。**Client** 透過 WebRTC 觀看或分享。每個人可以看不同的相機，主機用同一模式持續監控各路影像，選中的相機顯示詳細結果，每個帳號可另外選一個來源錄影。
 
-![VLM Monitor dashboard](docs/assets/host-dashboard.jpg)
+![主機監控頁，顯示兩台相機、AI 來源與情境分數](docs/assets/host-dashboard.jpg)
 
-## Features
+## 用 Docker 啟動
 
-- **Multiple cameras** — view host and phone cameras together.
-- **Phone sharing** — scan a QR code to watch or share your camera.
-- **Scenario cards** — person, baby distress, fire, smoke, pets and custom prompts.
-- **Scenario scores** — compare multiple categories in one chart.
-- **Continuous analysis** — enable it in Settings to analyze each newest frame without an extra interval; older frames never build up in a queue.
-- **Runtime settings** — select Ollama or vLLM and switch models from the UI.
-- **Accounts** — local administrator and Google sign-in, with private saved moments.
-- **Recording playback** — choose a camera and date, tap an event to replay, and turn recording on with one switch. Scene changes are retained with automatic storage limits.
-- **Four languages** — English, Traditional Chinese, Japanese and Korean.
-
-## Get started
+在本專案根目錄操作。適用於 Linux ARM64 和 x86_64，已在 Jetson AGX Orin 搭配 USB webcam 實測。全新 Ubuntu 或 Debian 請先確認安裝計畫，已有 Docker Engine、Compose plugin、Buildx 和主機工具時，安裝指令會檢查既有環境。
 
 ```bash
-git clone https://github.com/a0665x/VLM_Monitors.git
-cd VLM_Monitors
-./run.sh
+./run.sh docker-install --dry-run
+./run.sh docker-install
+./run.sh docker-setup
 ```
 
-Choose **`a`** for first-time setup, or **`1` / `2`** for x86_64 / aarch64 installation. The setup prepares the host service, Ollama and phone connectivity.
+1. 預設使用 `/dev/video0`。若要改用其他相機，執行 `v4l2-ctl --list-devices`，再以 `VIDEO_DEVICE=/dev/video2 ./run.sh docker-setup` 指定。首次安裝會下載並驗證約 785 MB 的模型、建置映像及檢查串流。
+2. 在主機開啟 [建立管理員](http://127.0.0.1:15050/setup)，使用終端機顯示的一次性設定碼。需要重新查看時執行 `./run.sh docker-account`。請勿把設定碼放進 QR 或聊天紀錄。
+3. 登入 [主機控制台](http://127.0.0.1:15050/)，確認預覽會動，選擇鏡頭與情境，打開「AI 智能監控」。影像邊緣以流光表示監控中，警報時轉為紅框。
+4. 在「錄影回放」另選來源和日期，需要保存時才開啟錄影。回放為場景變化和事件取樣，匯出包含 MP4 和時間戳記 JSON。
 
-Run `./run.sh account-setup` to get your first-time setup code, then open **[localhost:5000](http://127.0.0.1:5000)** and create your administrator account.
-
-Sign in → select a camera → choose a scenario → **Analyze once** or **Start monitoring**.
-
-## Connect your phone
-
-1. Connect the host and phone to the same **Tailscale** network.
-2. Open **Connect phones** on the host and scan its QR code.
-3. Sign in, then choose **All cameras** or **Use this phone as a camera** → **Start sharing**. Allow camera access.
-4. After sharing, the administrator can choose **Use this camera for AI** and start analysis from the host dashboard.
-
-<table>
-<tr><th>Watch cameras</th><th>Share your camera</th></tr>
-<tr><td><img src="docs/assets/phone-watch.jpg" width="300" alt="Phone camera gallery"></td><td><img src="docs/assets/phone-share.jpg" width="300" alt="Phone camera sharing"></td></tr>
-</table>
-
-## Choose what to detect
-
-**Single scenario:** one card or a custom prompt, with a visual explanation.
-
-**Multi-scenario:** select several cards and compare their presence scores. A vision model produces observations, then a local **Qwen 1.5B** classifier scores each category using a Jev / RLCD-inspired approach.
-
-![Scenario score visualization](docs/assets/scores-person-pet.jpg)
-
-*Screenshots use generated scenes and illustrative scores. [Example assets](docs/DEMO_ASSETS.md).*
-
-## How it works
-
-![VLM Monitor system flow](docs/diagrams/architecture.svg)
-
-[Edit diagram in draw.io](docs/diagrams/architecture.drawio)
-
-## Useful commands
-
-| Command | Action |
+| 日常操作 | 指令 |
 | --- | --- |
-| `./run.sh local-up` | Start the host service |
-| `./run.sh local-down` | Stop the host service |
-| `./run.sh local-tailnet` | Enable private phone access |
-| `./run.sh vllm-up` | Start the configured vLLM engine |
-| `./run.sh decision-up` | Start the configured scenario classifier |
+| 檢查服務、影像及模型 | `./run.sh docker-status` |
+| 追蹤服務記錄 | `./run.sh docker-logs` |
+| 停止服務並保留帳號與錄影 | `./run.sh docker-down` |
+| 沿用映像重新啟動 | `./run.sh docker-up --no-build` |
+| 互動式選單 | `./run.sh menu` |
 
-[Accounts & saved moments](spec/ACCOUNTS_ARCHIVE.md) · [Installation & configuration](spec/SERVICE.md) · [Phone connectivity](spec/CLIENT_NETWORK.md) · [API](spec/API.md)
+安裝依賴、環境檔、權限、模型選擇與原生服務見 [部署手冊](spec/SERVICE.md) 和 [執行環境](spec/RUNTIME.md)。
 
-## 中文簡介
+## 選擇模型
 
-**一台主機跑 AI，手機掃碼就能觀看，也能分享自己的鏡頭。**
+執行 `./run.sh models` 或在 `./run.sh menu` 按 `p`。先看用途、容量和依賴，再確認安裝一項。輸入 `0` 可略過。Docker 預設準備 SigLIP 2，原生安裝預設拉取 Ollama 的 `qwen2.5vl:3b`。加裝模型不會切換監控模式。
 
-執行 `./run.sh` 完成安裝，讓主機與手機連上 Tailscale，再掃 QR code 加入。選擇相機、情境卡片或自訂提示詞，即可開始分析；也能在設定中切換 Ollama／vLLM 模型，查看多情境分數。
+```bash
+./run.sh models --dry-run
+./run.sh models --model smolvlm --dry-run
+```
+
+| 需求 | 選擇方式 |
+| --- | --- |
+| 定點監看環境變化 | 網頁選 CV，無須下載權重 |
+| 本機看圖判斷多個情境 | Docker 內建 SigLIP 2，或選 `smolvlm`、`laya` |
+| 先看圖再做文字分類 | 選 `qwen` 或 `ollama:laya`，另需視覺模型 |
+| 解說畫面或自訂提示 | 選 Ollama 的 Qwen VL 或 Llama Vision |
+
+範例與離線檢查見[模型安裝引導](spec/SERVICE.md#模型安裝引導)。權重由安裝器下載。個人錄影、帳號與環境檔保留在本機。
+
+## 手機觀看與分享
+
+1. 主機和手機登入同一個私人 Tailscale 網路。主機執行 `./run.sh docker-tailnet` 開啟私人 HTTPS，回到「手機連線」掃碼。QR 只含加入網址，仍須登入。尚未開啟分享時，可以在主機試用 [用戶端](http://127.0.0.1:15050/join)。
+2. 在「所有相機」點選畫面放大。正常使用 WebRTC（WHEP），相容播放可選 HLS。
+3. 要分享手機相機時，選「分享我的相機」，填名稱、選鏡頭並按「開始分享」。允許相機權限，麥克風預設關閉。透過 WebRTC（WHIP）推流，請保持頁面在前景。結束時按「停止分享」。
+
+| 用戶端觀看 | 分享相機 | 個人錄影 |
+| --- | --- | --- |
+| ![手機多路觀看](docs/assets/phone-watch.jpg) | ![手機推流選項](docs/assets/phone-share.jpg) | ![個人回放與日期選擇](docs/assets/recordings.jpg) |
+
+## 分析能力
+
+- 本機 **SigLIP 2** 直接比較畫面和情境文字，可同時選人、嬰兒可見哭鬧、火焰、煙霧、貓狗。分數未校準，畫面證據不足時顯示未知。請勿將結果當成安全警報保證。
+- 選用 [TypeSafe Jev 圖像預覽](https://docs.typesafe.ai/images) 會將影像傳給第三方，預設關閉。需要主機金鑰、啟用傳輸，並在操作時確認所選相機。
+- 自訂提示使用 Ollama 或 vLLM。保留舊版視覺描述搭配 Qwen 文字分類，可在 [分析說明](spec/ANALYSIS.md) 比較各模式。
+
+畫面採用[合成情境與示意分數](docs/DEMO_ASSETS.md)。實際效能和測試範圍見 [驗收紀錄](spec/ACCEPTANCE.md)。
+
+## 圖譜與示範
+
+下載專案後直接開啟 [規格搜尋](graphify-out/spec-graph.html) 或 [完整圖譜](graphify-out/graph.html)，兩者皆可離線使用。GitHub 上可閱讀[圖譜報告](graphify-out/GRAPH_REPORT.md)、[模型實測](spec/ACCEPTANCE.md)和[設計規範](spec/design.md)。[監控動效](docs/assets/ui-glass-20261227/monitor-demo.mp4)與 [CV 示範](docs/assets/ui-cv-20261227/monitor-demo.mp4)均採合成畫面。
+
+## 驗收與開發
+
+主機有空閒 USB 相機、Node.js 20+ 與支援 H.264 的 Chromium 時，先停止自己啟動的監控服務，再執行下列指令。驗證器使用獨立測試帳號，實拍畫面只用於本機觀看與分析，錄影只用模擬手機。
+
+```bash
+npm ci
+./run.sh verify
+```
+
+結果在 `temp/verification/acceptance.md` 和 `acceptance.json`。查閱 [BDD](spec/BDD.md) · [測試方法](spec/TESTING.md) · [專案導覽](spec/PROJECT_MAP.md) · [Graphify](spec/GRAPHIFY.md) · [iOS 整合](spec/IOS_CLIENT.md) · [排錯](spec/TROUBLESHOOTING.md)。
+
+## English quick start
+
+Run `./run.sh models --dry-run` to list optional models. Run `./run.sh models` for the interactive installer.
+
+Run `./run.sh docker-install` and `./run.sh docker-setup` on Linux with a USB camera. Use the host-only setup code at [the local setup page](http://127.0.0.1:15050/setup). Select a source and scenarios, then turn on **AI monitoring**. For a phone on your tailnet, run `./run.sh docker-tailnet`, scan the QR code and sign in. Playback uses WHEP, publishing uses WHIP, and analysis runs locally by default.

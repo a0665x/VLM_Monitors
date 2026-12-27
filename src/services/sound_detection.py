@@ -11,16 +11,6 @@ try:
 except Exception:  # pragma: no cover - optional dependency at runtime
     sd = None  # type: ignore
 
-try:
-    from transformers import pipeline
-except Exception:  # pragma: no cover - optional dependency at runtime
-    pipeline = None  # type: ignore
-
-try:
-    import torch
-except Exception:  # pragma: no cover - optional dependency at runtime
-    torch = None  # type: ignore
-
 logger = logging.getLogger(__name__)
 
 
@@ -46,6 +36,7 @@ class SoundDetectionThread(threading.Thread):
         self.running = True
         self._audio_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=20)
         self._stream = None
+        self.started = threading.Event()
         self._classifier = None
 
     def stop(self) -> None:
@@ -60,7 +51,8 @@ class SoundDetectionThread(threading.Thread):
 
     def run(self) -> None:
         if sd is None:
-            logger.error("Sound detection unavailable: sounddevice missing.")
+            self.state.enable_sound_detection = False
+            self.started.set()
             return
 
         try:
@@ -78,8 +70,12 @@ class SoundDetectionThread(threading.Thread):
                 callback=self._audio_callback,
             )
             self._stream.start()
+            self.started.set()
         except Exception as exc:
             logger.error("Failed to open audio device %s: %s", self.device, exc)
+            self.state.enable_sound_detection = False
+            self.stop()
+            self.started.set()
             return
 
         window_samples = int(self.sample_rate * self.window_seconds)
@@ -105,8 +101,8 @@ class SoundDetectionThread(threading.Thread):
     def _load_model(self) -> None:
         if not self.model_name:
             raise RuntimeError("sound classifier disabled")
-        if pipeline is None:
-            raise RuntimeError("transformers pipeline is not installed")
+        from transformers import pipeline
+        import torch
         device_id = -1
         if torch is not None and torch.cuda.is_available():
             device_id = 0
@@ -165,6 +161,8 @@ class SoundDetectionThread(threading.Thread):
         sound_risk = db >= float(threshold_db)
 
         with self.state.lock:
+            if not self.running or getattr(self.state, 'decision_settings', {}).get('mode') == 'describe':
+                return
             self.state.sound_risk = sound_risk
             self.state.sound_score = score
             self.state.sound_label = label

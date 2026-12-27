@@ -3,38 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>VLM_Monitors - Risk Detection</title>
-    <link rel="stylesheet" href="/static/css/style.css">
-    <link rel="stylesheet" href="/static/css/workspace.css">
-    <link rel="stylesheet" href="/static/css/shell.css?v=sidebar-repair-1">
-    <script src="/static/js/locales.js"></script><script src="/static/js/i18n.js?v=camera-label-1"></script>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👁️</text></svg>">
-<link rel="stylesheet" href="/static/css/decisions.css"><script src="/static/js/account.js"></script></head>
+    <title>Server · VLM Monitor</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=layout-1">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=glass-1">
+    <link rel="stylesheet" href="/static/css/shell.css?v=optics-1">
+    <script src="/static/js/locales.js?v=scene-1"></script><script src="/static/js/i18n.js?v=camera-label-1"></script>
+<link rel="stylesheet" href="/static/css/decisions.css?v=optics-1"><script src="/static/js/account.js"></script><link rel="stylesheet" href="/static/css/operations.css?v=glass-1"><link rel="stylesheet" href="/static/css/timeline.css?v=layout-1"><link rel="stylesheet" href="/static/css/actions.css?v=layout-1"><link rel="stylesheet" href="/static/css/design.css?v=scene-1">
+<link rel="icon" type="image/svg+xml" href="/static/monitor.svg"></head>
 <body class="host-app" data-page="monitor">
     <aside class="app-sidebar" aria-label="Main navigation">
-      <a class="sidebar-brand" href="#monitor"><span class="brand-mark">V</span> VLM Monitor</a>
+      <a class="sidebar-brand" href="#monitor"><span class="brand-mark" aria-hidden="true"></span> VLM Monitor</a>
       <nav><button data-page-link="monitor" aria-current="page">監控</button><button data-page-link="connect">手機連線</button><button data-page-link="settings">設定</button></nav>
-      <div class="sidebar-bottom"><label for="ui-language">語言</label><select id="ui-language" data-language-select aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select><p>本機 AI 監控</p></div>
+      <div class="sidebar-bottom"><label for="ui-language">語言</label><select id="ui-language" data-language-select aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select></div>
     </aside>
-    <div class="role-gate hidden" id="role-gate" role="dialog" aria-modal="true" aria-labelledby="role-gate-title">
-            <div class="role-gate-panel">
-                <h2 id="role-gate-title">開啟監控工作台</h2>
-            <p class="helper-copy">查看主機影像，或把此裝置加入為新的相機來源。</p>
-            <div class="role-gate-actions">
-                <button class="btn btn-primary" id="enter-situation-room-btn">查看監控</button>
-                <button class="btn btn-success" id="enter-camera-src-btn">分享此裝置相機</button>
-            </div>
-            <p class="helper-copy" id="role-gate-status">手機觀看請選擇「查看監控」。</p>
-        </div>
-    </div>
-
     <!-- Header -->
     <header class="header">
         <div class="header-left">
-            <h1><span class="brand-mark">V</span> VLM Monitor</h1>
-            <span class="subtitle">即時影像 · 視覺監控工作台</span>
+            <h1>Server console</h1>
+
         </div>
-        <div class="header-right"><a href="/join?mode=publish" class="btn quiet phone-camera-link">Share phone camera</a><button class="btn quiet" id="share-open">手機掃碼連線</button><button class="btn quiet" id="settings-open">設定</button>
+        <div class="header-right"><a href="/join" class="btn quiet phone-camera-link">Open client</a><button class="btn quiet" id="share-open">手機掃碼連線</button><button class="btn quiet" id="settings-open">設定</button>
             <div class="system-stats">
                 <div class="stat-item">
                     <span class="stat-label">CPU</span>
@@ -57,54 +45,200 @@
     </header>
 
     <section id="phone-connect" class="phone-connect" aria-labelledby="phone-connect-title">
-      <div><p class="eyebrow">加入手機</p><h2 id="phone-connect-title">手機掃碼，就能看所有相機</h2><p>也可以把手機當作相機，分享給其他已連線的裝置。</p>
+      <div><h2 id="phone-connect-title">手機掃碼，就能看所有相機</h2><p>也可以把手機當作相機，分享給其他已連線的裝置。</p>
       <ol><li>手機開啟 Tailscale，登入主機所在的網路。</li><li>掃右側 QR code，進入「查看所有相機」。</li><li>要提供影像，點「分享我的相機」。</li></ol>
-      <p data-connect-status role="status">正在確認連線…</p><a data-connect-link hidden target="_blank" rel="noopener">開啟手機頁面 ↗</a>
-      <details><summary>手機連不上？</summary><p>先開啟 Tailscale，再掃一次。可到 <a href="https://console.tailscale.com/admin/machines" target="_blank" rel="noopener">裝置管理</a> 確認主機與手機在線。</p><button type="button" class="btn quiet" data-connect-refresh>重新檢查</button></details></div>
-      <div class="connect-code"><img data-connect-qr alt="手機掃描後可查看或分享相機" hidden><p data-connect-placeholder>正在準備 QR code…</p><span>用手機相機掃描</span></div>
+      <p data-connect-status role="status">正在確認連線…</p>
+      <div class="share-setup" data-share-setup hidden>
+        <p>Enable private HTTPS on the server to create a QR code.</p>
+        <code>./run.sh docker-tailnet</code>
+        <p>If prompted, enter your password in the host terminal. The QR code appears automatically.</p>
+        <p>For a native installation, use ./run.sh local-tailnet.</p>
+      </div>
+      <button class="btn quiet" data-connect-refresh>重新檢查</button>
+      <a href="/join" class="btn quiet">Preview client</a><a data-connect-link hidden target="_blank" rel="noopener">開啟手機頁面 ↗</a>
+      <details><summary>手機連不上？</summary><p>先開啟 Tailscale，再掃一次。可到 <a href="https://console.tailscale.com/admin/machines" target="_blank" rel="noopener">裝置管理</a> 確認主機與手機在線。</p></details></div>
+      <div class="connect-code"><img data-connect-qr alt="手機掃描後可查看或分享相機" hidden><p data-connect-placeholder>正在準備 QR code…</p><span data-scan-label hidden>用手機相機掃描</span></div>
     </section>
 
-    <nav class="mode-switch" aria-label="Application mode">
-        <div class="segmented-toggle" role="radiogroup" aria-label="Choose how this device is used">
-            <button class="segment-option active" id="situation-room-mode" data-mode="situation" role="radio" aria-checked="true">監控工作台</button>
-            <button class="segment-option" id="camera-src-mode" data-mode="camera" role="radio" aria-checked="false">分享此裝置相機</button>
-        </div>
-    </nav>
-
     <!-- Main Container -->
-    <div class="main-container hidden" id="situation-room-view">
+    <div class="main-container" id="situation-room-view" role="main">
         <!-- Left Panel - Video Feed -->
         <div class="video-panel">
-            <div class="panel-header">
-                <h2>即時影像 <span class="live-chip">LIVE</span></h2>
-                <div class="stream-info">
-                    <span id="stream-status">即時影像</span>
+            <div class="camera-toolbar">
+                <div class="panel-header">
+                    <div class="room-selection">
+                        <h2 id="selected-source-label">本機相機</h2>
+                        <span id="monitor-state" role="status">Paused</span>
+                    </div>
+                    <button id="monitor-toggle" class="ai-switch" type="button" role="switch" aria-checked="false" disabled>
+                        <span>AI monitoring</span>
+                        <span class="switch-track" aria-hidden="true"></span>
+                    </button>
                 </div>
-            </div>
-            <div class="room-toolbar">
-                <div class="room-selection">
-                    <span class="room-selection-label">分析來源</span>
-                    <strong id="selected-source-label">本機相機</strong>
+                <div class="room-toolbar">
+                    <div class="stream-info">
+                        <span id="recording-indicator" data-no-i18n></span>
+                        <span id="stream-status" role="status">Connecting camera…</span>
+                    </div>
+                    <button id="profile-open" type="button">
+                        <span id="monitor-category" data-no-i18n></span>
+                        <span id="analysis-provider" data-no-i18n>…</span>
+                    </button>
                 </div>
-                <div class="room-lock" id="room-lock-status">Shared Situation Room control</div>
             </div>
             <div class="source-grid situation-grid" id="source-grid"></div>
-            <div class="stream-urls">
-                <div class="url-item">
-                    <label>Selected:</label>
-                    <code id="stream-url">Waiting for source</code>
+            <section id="scene-panel" aria-label="Fixed camera changes" hidden>
+                <div class="scene-reference">
+                    <h3>Reference contours</h3>
+                    <canvas id="scene-map" width="384" height="216" aria-hidden="true"></canvas>
                 </div>
-            </div>
+                <div class="scene-readout">
+                    <div><span>Largest change</span><strong id="scene-area" data-no-i18n>—</strong></div>
+                    <div><span>Minimum area</span><strong id="scene-threshold" data-no-i18n>0.5%</strong></div>
+                    <button type="button" class="btn quiet" id="scene-reset">Reset reference</button>
+                </div>
+                <div class="scene-key">
+                    <span class="scene-swatch" aria-hidden="true"></span><span>Edge change</span>
+                    <span id="scene-size" data-no-i18n></span>
+                </div>
+                <p id="scene-note">Preview in this tab only. No timeline events.</p>
+            </section>
+            <section id="live-profile" aria-label="Live preview">
+                <div class="profile-running">
+                    <span>Applied configuration</span>
+                    <strong id="profile-active" data-no-i18n>…</strong>
+                    <p id="live-answer" data-no-i18n></p>
+                </div>
+                <p id="profile-dirty" role="status" data-no-i18n></p>
+                <strong id="profile-path" data-no-i18n hidden></strong>
+                <div id="settings-chart"></div>
+                <button type="button" class="btn quiet" id="back-monitor">Back to monitor</button>
+            </section>
         </div>
 
-        <!-- Right Panel - Controls & Intelligence -->
-        <div class="control-panel">
-            <!-- Risk Status -->
+        <div id="monitor-chart"></div>
+        <section id="event-timeline" aria-labelledby="timeline-title">
+            <header class="timeline-head">
+                <div class="timeline-info">
+                    <h2 id="timeline-title">Event timeline</h2>
+                    <select id="timeline-camera" aria-label="Camera"></select>
+                    <button id="timeline-record" data-no-i18n disabled>…</button>
+                </div>
+                <div id="timeline-ranges" role="group" aria-label="Time range">
+                    <button data-hours="1" aria-pressed="true">1 h</button>
+                    <button data-hours="3" aria-pressed="false">3 h</button>
+                    <button data-hours="8" aria-pressed="false">8 h</button>
+                    <button data-hours="24" aria-pressed="false">24 h</button>
+                    <button data-hours="168" aria-pressed="false">7 d</button>
+                </div>
+            </header>
+            <div class="timeline-nav">
+                <span id="timeline-period" data-no-i18n></span>
+                <div>
+                    <button id="timeline-prev" aria-label="Earlier" title="Earlier">‹</button>
+                    <button id="timeline-live" aria-pressed="true">Now</button>
+                    <button id="timeline-next" aria-label="Later" title="Later">›</button>
+                </div>
+            </div>
+            <div class="timeline-grid" data-no-i18n>
+                <div id="timeline-labels"></div>
+                <div id="timeline-plot">
+                    <button id="timeline-handle" aria-label="Drag or use arrow keys to pan"></button>
+                    <div id="timeline-plane">
+                        <div id="timeline-ticks" aria-hidden="true"></div>
+                        <div id="timeline-footage" aria-hidden="true"></div>
+                        <div id="timeline-lanes"></div>
+                        <div id="timeline-now" aria-hidden="true"></div>
+                    </div>
+                </div>
+            </div>
+            <div id="timeline-available" data-no-i18n></div>
+            <div class="timeline-footer"><span id="timeline-count" role="status" data-no-i18n></span></div>
+        </section>
+
+    <section id="settings-dialog" class="settings-page" aria-labelledby="settings-title" hidden>
+      <div class="dialog-heading"><div><h2 id="settings-title">服務設定</h2></div></div>
+      <section class="decision-settings" id="analysis-profile" aria-labelledby="profile-title">
+        <div class="profile-header">
+          <h3 id="profile-title">Analysis mode</h3>
+          <button type="button" id="show-performance" class="btn quiet" aria-controls="model-performance">Model performance</button>
+          <button type="button" id="decision-check" class="btn quiet">Check service</button>
+        </div>
+        <fieldset id="profile-fields" disabled>
+          <legend>Analysis category</legend>
+          <div class="profile-categories">
+            <label><input type="radio" name="analysis-category" value="vlm" id="category-vlm"><span><strong>VLM</strong><small>Custom prompts and descriptions</small></span></label>
+            <label><input type="radio" name="analysis-category" value="jev" id="category-jev"><span><strong>JEV</strong><small>Multi-scenario decisions</small></span></label>
+            <label><input type="radio" name="analysis-category" value="cv" id="category-cv"><span><strong>CV</strong><small>Fixed camera changes</small></span></label>
+          </div>
+          <div id="scene-settings" hidden>
+            <strong id="scene-level-title">Minimum area</strong>
+            <div id="scene-levels" role="group" aria-labelledby="scene-level-title" data-no-i18n></div>
+            <div class="scene-limits"><span>Smaller changes</span><span>Larger changes</span></div>
+            <p class="helper-copy">Keep the camera still. Turn monitoring on with the scene clear. Reset the reference after moving the camera.</p>
+            <p class="helper-copy">Canny + Laplacian · Local preview</p>
+          </div>
+          <label for="decision-mode" id="profile-mode-label">Decision model</label>
+          <select id="decision-mode" class="form-control" aria-describedby="decision-info decision-service-status" data-no-i18n></select>
+          <p id="decision-info" class="helper-copy" data-no-i18n></p>
+          <div class="profile-preview">
+            <p id="decision-service-status" role="status" data-no-i18n></p>
+            <div class="profile-actions">
+              <button type="button" class="btn quiet" id="profile-retry" hidden>Retry</button>
+              <button type="button" class="btn quiet" id="profile-reset" hidden>Return to active model</button>
+            </div>
+          </div>
+          <div id="profile-text" hidden>
+            <label id="profile-text-label" for="profile-prompt">Prompt</label>
+            <p id="match-help" class="helper-copy">Describe what to watch for. Each round starts with YES or NO. Only YES opens an event.</p>
+            <textarea id="profile-prompt" rows="3" maxlength="1000" class="form-control"></textarea>
+          </div>
+      <section class="engine-settings" id="profile-engine" hidden><h4>Vision engine</h4>
+      <div class="engine-fields"><div>
+      <label for="engine-select">框架</label><select id="engine-select" class="form-control"><option value="ollama">Ollama</option><option value="vllm">vLLM</option></select>
+      </div><div><label for="engine-model">模型</label><select id="engine-model" class="form-control"></select>
+      </div></div><p id="engine-status" role="status" class="helper-copy"></p>
+      <details id="install-ollama">
+        <summary>Install Llama Vision or Qwen</summary>
+        <p class="helper-copy">Downloads to this host. Choose the installed model above to use it.</p>
+        <label for="install-model">Ollama model</label>
+        <select id="install-model" class="form-control" data-no-i18n>
+          <option value="qwen3-vl:2b">Qwen3-VL · 2B (1.9 GB)</option>
+          <option value="qwen3.5:0.8b-q8_0">Qwen 3.5 · 0.8B (1.0 GB)</option>
+          <option value="qwen3.5:2b-q4_K_M">Qwen 3.5 · 2B (1.9 GB)</option>
+          <option value="llama3.2-vision:11b">Llama 3.2 Vision · 11B (7.8 GB)</option>
+        </select>
+        <button type="button" class="btn quiet" id="install-start">Download model</button>
+        <p id="install-status" role="status" class="helper-copy"></p>
+      </details>
+      <p id="vllm-help" hidden class="helper-copy">vLLM 未啟動時，在主機執行 <code>./run.sh vllm-up</code>。單張顯示卡請先停止另一引擎的模型，避免顯存不足。</p></section>
+          <fieldset id="profile-class-field"><legend>Scenarios</legend><div id="profile-classes" data-no-i18n></div>
+            <button type="button" id="profile-add-scenario" class="btn quiet">Add scenario</button>
+            <div id="frame-settings">
+              <strong id="window-label">Alert sensitivity</strong>
+              <div id="window-select" role="group" aria-labelledby="window-label" aria-describedby="sensitivity-scale" data-no-i18n></div>
+              <div id="sensitivity-scale"><span>Most sensitive</span><span>Most selective</span></div>
+            </div>
+            <details id="question-list" hidden>
+              <summary>Model questions</summary>
+              <dl data-no-i18n></dl>
+            </details>
+          </fieldset>
+        </fieldset>
+      </section>
+      <section class="section" id="model-performance" aria-labelledby="model-performance-title">
+        <h3 id="model-performance-title" tabindex="-1">Model performance</h3>
+        <p id="monitor-summary" class="helper-copy" data-no-i18n></p>
+        <p class="helper-copy" id="performance-empty">Waiting for the first completed inference.</p>
+        <div id="performance-list" data-no-i18n></div>
+        <p id="performance-note" class="helper-copy">Latest run per model in this browser. GPU and RAM are system averages.</p>
+        <details id="inference-tools">
+            <summary>Last result</summary>
             <div class="section risk-status">
-                <h2>分析結果</h2>
+
                 <div class="status-display">
                     <div class="status-indicator" id="status-indicator">
-                        <span class="status-text" id="status-text">尚未分析</span>
+                        <span class="status-text" id="status-text" role="status">尚未分析</span>
                     </div>
                     <div class="confidence-meter">
                         <label>Confidence Score</label>
@@ -115,7 +249,7 @@
                     </div>
                     <div class="explanation-box">
                         <label>判斷說明</label>
-                        <p id="explanation-text">選擇情境後，按「分析一次」或開始持續監控。</p>
+                        <p id="explanation-text">選擇情境後開始分析。</p>
                     </div>
                     <div class="inference-meta">
                         <div>
@@ -133,78 +267,31 @@
                     </div>
                 </div>
             </div>
-
-            <!-- Analysis Controls -->
-            <div class="section analysis-controls">
-                <h3>監控操作</h3>
-                <div class="control-group">
-                    <button class="btn btn-primary" id="analyze-once-btn">
-                        <span class="btn-icon">🔍</span>
-                        分析一次
-                    </button>
-                    <div class="toggle-group">
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="auto-analysis-toggle">
-                            <span class="slider"></span>
-                        </label>
-                        <label for="auto-analysis-toggle">持續監控</label>
-                    </div>
-                </div>
-
-                <div class="control-group" id="notification-controls" style="display: none;">
-                    <div class="toggle-group">
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="enable-sms-toggle">
-                            <span class="slider"></span>
-                        </label>
-                        <label for="enable-sms-toggle">Enable SMS Alerts</label>
-                    </div>
-                    <div class="toggle-group">
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="enable-webhook-toggle">
-                            <span class="slider"></span>
-                        </label>
-                        <label for="enable-webhook-toggle">Enable Webhook</label>
-                    </div>
-                </div>
-
-                <div class="control-group">
-                    <div class="toggle-group">
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="sound-detection-toggle">
-                            <span class="slider"></span>
-                        </label>
-                        <label for="sound-detection-toggle">聲音音量偵測</label>
-                    </div>
-                    <div class="sound-info" id="sound-info" style="display: none;">
-                        <div class="sound-meter-row">
-                            <span id="sound-label">--</span>
-                            <span class="sound-fps" id="sound-fps">FPS: --</span>
-                        </div>
-                        <div class="sound-level-container">
-                            <div class="sound-level">
-                                <div class="sound-level-fill" id="sound-level-fill"></div>
-                                <div class="sound-threshold-marker" id="sound-threshold-marker"></div>
-                            </div>
-                            <input type="range" id="sound-threshold-slider" min="-80" max="0" value="-35" class="slider-input sound-slider">
-                        </div>
-                        <div class="sound-meter-row">
-                            <span id="sound-db">-- dB</span>
-                            <span>Threshold <strong id="sound-threshold-value">-35 dB</strong></span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
+        </details>
+      </section>
+      <section class="recording-settings">
+        <h3>Loop recording</h3>
+        <label for="recording-limit">Storage limit</label>
+        <div class="capacity-input">
+          <input id="recording-limit" type="number" class="form-control" step="any" inputmode="decimal" aria-describedby="recording-usage" disabled>
+          <select id="recording-unit" class="form-control" aria-label="Storage unit" disabled>
+            <option value="1048576">MB</option><option value="1073741824">GB</option>
+          </select>
+        </div>
+        <progress id="recording-fill" aria-label="Storage used" hidden></progress>
+        <p id="recording-usage" role="status" data-no-i18n></p>
+      </section>
+      <section class="language-settings"><h3>顯示語言</h3><select data-language-select aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select><p class="helper-copy">只變更介面語言，保留提示詞與模型輸出。</p></section>
+      <div id="advanced-settings">
             <!-- Settings Accordion -->
             <div class="section settings-accordion">
                 <div class="accordion-item">
                     <button class="accordion-header" data-target="analysis-settings">
                         <span>推論與頻率</span>
-                        <span class="accordion-icon">▼</span>
+                        <span class="accordion-icon" aria-hidden="true"></span>
                     </button>
                     <div class="accordion-content" id="analysis-settings">
-                        <div class="toggle-group"><label class="toggle-switch"><input type="checkbox" id="continuous-analysis-toggle"><span class="slider"></span></label><label for="continuous-analysis-toggle">Continuous analysis</label></div>
+                        <div class="toggle-group"><span class="toggle-switch"><input type="checkbox" id="continuous-analysis-toggle"><span class="slider"></span></span><label for="continuous-analysis-toggle">Continuous analysis</label></div>
                         <p class="helper-copy">Analyze the latest frame as soon as the previous analysis finishes.</p>
                         <div class="form-group">
                             <label for="model-select">Vision Model</label>
@@ -223,10 +310,10 @@
                             <span id="threshold-value">3</span>
                         </div>
                         <div class="toggle-group">
-                            <label class="toggle-switch">
+                            <span class="toggle-switch">
                                 <input type="checkbox" id="show-inference-overlay-toggle">
                                 <span class="slider"></span>
-                            </label>
+                            </span>
                             <label for="show-inference-overlay-toggle">在影像上顯示即時推論文字</label>
                         </div>
                     </div>
@@ -235,9 +322,27 @@
                 <div class="accordion-item">
                     <button class="accordion-header" data-target="notification-settings">
                         <span>通知設定</span>
-                        <span class="accordion-icon">▼</span>
+                        <span class="accordion-icon" aria-hidden="true"></span>
                     </button>
                     <div class="accordion-content" id="notification-settings">
+                <div class="control-group" id="notification-controls" style="display: none;">
+                    <div class="toggle-group">
+                        <span class="toggle-switch">
+                            <input type="checkbox" id="enable-sms-toggle">
+                            <span class="slider"></span>
+                        </span>
+                        <label for="enable-sms-toggle">Enable SMS Alerts</label>
+                    </div>
+                    <div class="toggle-group">
+                        <span class="toggle-switch">
+                            <input type="checkbox" id="enable-webhook-toggle">
+                            <span class="slider"></span>
+                        </span>
+                        <label for="enable-webhook-toggle">Enable Webhook</label>
+                    </div>
+                </div>
+
+
                         <div class="form-group">
                             <label for="twilio-sid">Twilio SID</label>
                             <input type="password" id="twilio-sid" class="form-control" placeholder="ACxxxxxxxx">
@@ -273,9 +378,36 @@
                 <div class="accordion-item">
                     <button class="accordion-header" data-target="device-settings">
                         <span>相機與音訊</span>
-                        <span class="accordion-icon">▼</span>
+                        <span class="accordion-icon" aria-hidden="true"></span>
                     </button>
                     <div class="accordion-content" id="device-settings">
+                <div class="control-group">
+                    <div class="toggle-group">
+                        <span class="toggle-switch">
+                            <input type="checkbox" id="sound-detection-toggle">
+                            <span class="slider"></span>
+                        </span>
+                        <label for="sound-detection-toggle">聲音音量偵測</label>
+                    </div>
+                    <div class="sound-info" id="sound-info" style="display: none;">
+                        <div class="sound-meter-row">
+                            <span id="sound-label">--</span>
+                            <span class="sound-fps" id="sound-fps">FPS: --</span>
+                        </div>
+                        <div class="sound-level-container">
+                            <div class="sound-level">
+                                <div class="sound-level-fill" id="sound-level-fill"></div>
+                                <div class="sound-threshold-marker" id="sound-threshold-marker"></div>
+                            </div>
+                            <input type="range" id="sound-threshold-slider" aria-label="Volume threshold" min="-80" max="0" value="-35" class="slider-input sound-slider">
+                        </div>
+                        <div class="sound-meter-row">
+                            <span id="sound-db">-- dB</span>
+                            <span>Threshold <strong id="sound-threshold-value">-35 dB</strong></span>
+                        </div>
+                    </div>
+                </div>
+
                         <div class="form-group">
                             <label for="video-device-select">Video Device</label>
                             <select id="video-device-select" class="form-control">
@@ -288,26 +420,19 @@
                                 <option>即時影像</option>
                             </select>
                         </div>
-                        <div class="toggle-group">
-                            <label class="toggle-switch">
-                                <input type="checkbox" id="enable-audio-toggle">
-                                <span class="slider"></span>
-                            </label>
-                            <label for="enable-audio-toggle">Enable Microphone (RTSP)</label>
-                        </div>
-
+                        <p id="microphone-help" class="helper-copy" role="status"></p>
                     </div>
                 </div>
 
                 <div class="accordion-item">
                     <button class="accordion-header" data-target="prompt-settings">
                         <span>自訂提示詞</span>
-                        <span class="accordion-icon">▼</span>
+                        <span class="accordion-icon" aria-hidden="true"></span>
                     </button>
                     <div class="accordion-content" id="prompt-settings">
                         <div class="form-group">
                             <label for="prompt-textarea">判斷條件 / Prompt</label>
-                            <textarea id="prompt-textarea" class="form-control" rows="6" placeholder="Describe what constitutes a risk..."></textarea>
+                            <textarea maxlength="1000" required id="prompt-textarea" class="form-control" rows="3" placeholder="For example, is a package visible by the door?"></textarea>
                         </div>
                         <div class="form-group">
                             <label for="prompt-history">提示詞歷史</label>
@@ -319,63 +444,35 @@
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <main class="camera-src-view hidden" id="camera-src-view">
-        <section class="video-panel camera-src-panel">
-            <div class="panel-header">
-                <h2>Camera SRC</h2>
-                <div class="stream-info">
-                    <span id="camera-src-status">Use this device as a camera</span>
-                </div>
-            </div>
-            <div class="camera-src-layout">
-                <div class="section source-instructions">
-                    <h3>This Device</h3>
-                    <p class="helper-copy">Turn this phone or laptop into a live camera for the Situation Room. AI monitoring runs on the host service. Phones must open the HTTPS UI URL before sharing.</p>
-                    <p class="helper-copy" id="camera-publish-status">Ready. Fill source info, then press Start Camera Sharing.</p>
-                    <div class="form-group">
-                        <label for="camera-source-id">Camera name</label>
-                        <input type="text" id="camera-source-id" class="form-control" value="browser-src">
-                    </div>
-                    <div class="form-group">
-                        <label for="camera-source-label">Source label</label>
-                        <input type="text" id="camera-source-label" class="form-control" value="Browser SRC">
-                    </div>
-                    <button class="btn btn-primary" id="reload-camera-src-btn">Start Camera Sharing</button>
-                    <p class="helper-copy" id="camera-src-status-copy">This opens the camera publisher directly in a new tab. This device only shares video to the Situation Room.</p>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <section id="settings-dialog" class="settings-page" aria-labelledby="settings-title" hidden>
-      <div class="dialog-heading"><div><p class="eyebrow">PREFERENCES</p><h2 id="settings-title">服務設定</h2></div><span class="runtime-chip">即時生效</span></div>
-      <section class="language-settings"><h3>顯示語言</h3><select data-language-select aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select><p class="helper-copy">只變更介面語言，保留提示詞與模型輸出。</p></section>
-      <section class="decision-settings"><h3>Analysis mode</h3><label for="decision-mode">Mode</label><select id="decision-mode" class="form-control"><option value="direct">Single scenario · Vision</option><option value="parallel_decision">Multi-scenario · Parallel classifier</option></select><p class="helper-copy">Vision observations → Qwen 1.5B → scenario scores.</p><p class="helper-copy">Multi-scenario classification</p><p id="decision-service-status" role="status" class="helper-copy"></p><button id="decision-check" class="btn quiet">Check service</button></section>
-      <section class="engine-settings"><h3>推論引擎</h3><p class="helper-copy">切換引擎與模型，無須重新啟動。</p>
-      <label for="engine-select">框架</label><select id="engine-select" class="form-control"><option value="ollama">Ollama</option><option value="vllm">vLLM</option></select>
-      <label for="engine-model">模型</label><select id="engine-model" class="form-control"></select>
-      <p id="engine-status" role="status" class="helper-copy"></p>
-      <p class="helper-copy">vLLM 未啟動時，在主機執行 <code>./run.sh vllm-up</code>。單張顯示卡請先停止另一引擎的模型，避免顯存不足。</p></section>
-      <div id="advanced-settings"></div>
+      </div><div id="mobile-account" class="mobile-account"></div>
     </section>
-    <dialog id="share-dialog" aria-labelledby="share-title">
-      <div class="dialog-heading"><div><p class="eyebrow">PRIVATE ACCESS</p><h2 id="share-title">把監控帶到手機</h2></div><button class="btn quiet" data-close="share-dialog">關閉</button></div>
-      <p>手機先連接 Tailscale，再掃碼進入裝置引導：直接觀看，或分享手機相機給其他裝置。</p>
-      <div class="qr-box"><img id="share-qr" alt="開啟私人監控網址的 QR code" hidden><p id="share-message" role="status">正在確認分享狀態…</p></div>
-      <a id="share-link" target="_blank" rel="noopener" hidden></a>
-      <button id="share-refresh" class="btn quiet">重新檢查</button>
+    </div>
+    <dialog id="cloud-consent" aria-labelledby="consent-title">
+      <h2 id="consent-title">Send images to Jev?</h2>
+      <strong id="consent-source" data-no-i18n></strong>
+      <p id="consent-action"></p>
+      <p>TypeSafe processes these images outside your network. Charges may apply.</p>
+      <form method="dialog"><button class="btn quiet" value="cancel">Cancel</button><button class="btn btn-primary" value="allow">Allow transfer</button></form>
     </dialog>
+    <template id="describe-template">
+      <section id="describe-settings" hidden>
+        <h2><label for="describe-question">Describe the camera view</label></h2>
+        <p class="helper-copy">Ask about the image. Descriptions do not trigger alerts.</p>
+        <textarea id="describe-question" class="form-control" rows="3" maxlength="1000" placeholder="Describe what you see."></textarea>
+        <p class="helper-copy" id="describe-state" role="status"></p>
+        <button type="button" id="describe-add" class="btn quiet" disabled>Add scenario</button>
+      </section>
+    </template>
     <!-- Toast Notification -->
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <!-- Scripts -->
-    <script src="/static/vendor/hls.min.js"></script>
-    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
-    <script src="/static/js/media-player.js"></script><script src="/static/js/app.js?v=continuous-1"></script>
-    <script src="/static/js/workspace.js?v=continuous-1"></script>
-    <script src="/static/js/connect.js"></script><script src="/static/js/shell.js"></script>
-<script src="/static/js/decisions.js?v=autosave-1"></script></body>
+    <script src="/static/js/actions.js"></script><script src="/static/js/event-review.js?v=caption-1"></script>
+<script src="/static/vendor/hls.min.js"></script>
+    <script src="/static/vendor/socket.io.min.js"></script>
+    <script src="/static/js/camera-service.js"></script><script src="/static/js/whep.js"></script><script src="/static/js/media-player.js"></script><script src="/static/js/scene.js?v=scene-3"></script><script src="/static/js/app.js?v=scene-1"></script>
+    <script src="/static/js/performance.js?v=optics-1"></script>
+    <script src="/static/js/workspace.js?v=scene-1"></script>
+    <script src="/static/js/connect.js?v=caption-1"></script><script src="/static/js/scenarios.js?v=glass-1"></script><script src="/static/js/profiles.js?v=scene-1"></script><script src="/static/js/shell.js?v=optics-1"></script>
+<script src="/static/js/trigger-preview.js?v=optics-1"></script><script src="/static/js/decisions.js?v=optics-1"></script><script src="/static/js/timeline.js?v=layout-1"></script></body>
 </html>

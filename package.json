@@ -1,0 +1,18 @@
+{
+  "name": "vlm-monitor-acceptance",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/ui/*.cjs",
+    "check:browser": "node scripts/validate-platform.cjs",
+    "verify": "bash scripts/check-platform.sh",
+    "docs:shots": "node scripts/capture-demo.cjs"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.62.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

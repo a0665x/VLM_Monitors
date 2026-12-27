@@ -46,7 +46,8 @@ def test_mobile_controls_have_keyboard_and_touch_feedback():
 def test_dynamic_feedback_is_announced_to_assistive_technology():
     html = INDEX_HTML.read_text(encoding="utf-8")
 
-    assert 'id="role-gate" role="dialog" aria-modal="true"' in html
+    assert 'id="monitor-state" role="status"' in html
+    assert 'id="cloud-consent" aria-labelledby="consent-title"' in html
     assert 'id="toast" role="status" aria-live="polite"' in html
 
 

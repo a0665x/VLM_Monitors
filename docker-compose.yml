@@ -1,40 +1,61 @@
 services:
-  # VLM_Monitors (with integrated camera publisher)
   llm-monitor:
-    build: .
-    image: llm-monitor:latest
-    container_name: llm_monitor
-    network_mode: "host"
-    privileged: true
+    build:
+      context: .
+      target: monitor
+    image: vlm-monitor:local
+    network_mode: host
+    init: true
+    user: "${MONITOR_UID:-1000}:${MONITOR_GID:-1000}"
+    group_add: ["${CAMERA_GID:-44}"]
     devices:
-      - "/dev/video0:/dev/video0"
-      - "/dev/snd:/dev/snd"
-    runtime: nvidia
+      - "${VIDEO_DEVICE:-/dev/video0}:/dev/video0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=all
-      - SERVER_NAME=0.0.0.0
-      - GRADIO_SHARE=${GRADIO_SHARE:-false}
-      - OLLAMA_HOST=http://localhost:11434
-      - OLLAMA_BASE_URL=http://localhost:11434
-      - VIDEO_DEVICE=/dev/video0
-      - RTSP_URL=rtsp://localhost:8554/camera
-      - PUBLISH_TO_RTSP=true
-      - XDG_RUNTIME_DIR=/run/user/1000
-      - PULSE_SERVER=unix:/run/user/1000/pulse/native
-      - PULSE_COOKIE=/root/.config/pulse/cookie
+      VIDEO_DEVICE: /dev/video0
+      MTX_MOQ: "no"
+      CAMERA_FPS: ${CAMERA_FPS:-30}
+      CAMERA_WIDTH: ${CAMERA_WIDTH:-}
+      CAMERA_HEIGHT: ${CAMERA_HEIGHT:-}
+      VLM_BACKEND: ${VLM_BACKEND:-ollama}
+      VLM_MODEL: ${VLM_MODEL:-qwen3.5:latest}
+      VLM_CONTEXT_LENGTH: ${VLM_CONTEXT_LENGTH:-2048}
+      VLM_TIMEOUT: ${VLM_TIMEOUT:-120}
+      VLM_MAX_TOKENS: ${VLM_MAX_TOKENS:-192}
+      CAMERA_PIPELINE: ${CAMERA_PIPELINE:-tee}
+      CAMERA_SAMPLE_FPS: ${CAMERA_SAMPLE_FPS:-6}
+      VLM_FRAME_MAX_EDGE: ${VLM_FRAME_MAX_EDGE:-768}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      VLLM_BASE_URL: ${VLLM_BASE_URL:-http://127.0.0.1:8000/v1}
+      DECISION_PORT: ${DECISION_PORT:-18051}
+      DECISION_URL: ${DECISION_URL:-http://127.0.0.1:${DECISION_PORT:-18051}}
+      MODEL_IDLE_SECONDS: ${MODEL_IDLE_SECONDS:-300}
+      ANALYSIS_MODE: ${ANALYSIS_MODE:-siglip2}
+      SIGLIP_THREADS: "${SIGLIP_THREADS:-}"
+      SIGLIP_DIR: /models
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      ALLOW_JEV_IMAGES: ${ALLOW_JEV_IMAGES:-0}
+      JEV_MODEL: ${JEV_MODEL:-jev-latest}
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:-}
+      ARCHIVE_RETENTION_DAYS: ${ARCHIVE_RETENTION_DAYS:-7}
+      ARCHIVE_QUOTA_MB: ${ARCHIVE_QUOTA_MB:-1024}
+      ARCHIVE_TOTAL_MB: ${ARCHIVE_TOTAL_MB:-10240}
+      ARCHIVE_MIN_FREE_MB: ${ARCHIVE_MIN_FREE_MB:-1024}
+      TAILNET_STATUS_FILE: /app/temp/tailnet.json
+      HOME: /tmp
     volumes:
-      - ./src:/app/src
-      - ./static:/app/static
-      - ./data:/app/data
-      - ./temp:/app/temp
-      - /usr/bin/tegrastats:/usr/bin/tegrastats:ro
-      - /run/user/1000/pulse:/run/user/1000/pulse
-      - /home/a0665x/.config/pulse/cookie:/root/.config/pulse/cookie:ro
+      - ${MONITOR_DATA_DIR:-./data}:/app/data
+      - ${MONITOR_RUNTIME_DIR:-./temp/docker}:/app/temp
+      - ./temp/models/siglip2:/models:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:5000/api/status >/dev/null || exit 1"]
+      test: ["CMD","curl","-fsS","--max-time","3","http://127.0.0.1:15050/healthz"]
       interval: 10s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 6
+      start_period: 15s
     restart: unless-stopped
+    stop_grace_period: 20s

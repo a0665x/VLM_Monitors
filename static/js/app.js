@@ -1,6 +1,6 @@
 // ==================== Global State ====================
 let socket = null;
-let hls = null;
+
 
 // ==================== Utilities ====================
 function debounce(func, wait) {
@@ -23,38 +23,32 @@ const state = {
     analysisRunning: false,
     selectedSourceId: 'agx-local',
     selectedSourceLabel: 'Host camera',
-    clientId: '',
     sources: [],
-    situationRoomClientId: '',
-    gridSignature: '',
-    heartbeatTimer: null,
-    sourcesPollTimer: null,
-    mode: 'camera',
-    cameraPublisherActive: false,
-    roleChosen: false,
+    decisionMode: null,
+    loaded: false,
     inferenceOverlayEnabled: false,
     inferenceOverlayText: '',
     overlaySourceId: 'agx-local',
-    publicUrls: {
-        ui: '',
-        webrtc: ''
-    }
 };
 
 // ==================== Initialize ====================
 document.addEventListener('DOMContentLoaded', () => {
-    state.clientId = getClientId();
     initializeWebSocket();
     initializeEventListeners();
-    loadInitialData().then(() => {
-        initializeVideoPlayer();
-        updateStreamUrls();
-        updateCameraSecurityHint();
-        bootstrapPreferredRole();
-    });
     initializeAccordion();
-    initializeModeSwitcher();
-    startSourcesPolling();
+    loadStatus();
+    loadMetrics();
+    loadSources();
+    loadCurrentPrompt();
+    loadPromptHistory();
+    setInterval(() => {
+        if (document.hidden) return;
+        if (document.body.dataset.page !== 'connect') loadSources();
+        if (!state.connected) { loadStatus(); loadMetrics(); }
+    }, 5000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) { loadStatus(); loadSources(); }
+    });
 });
 
 // ==================== WebSocket ====================
@@ -68,6 +62,7 @@ function initializeWebSocket() {
     socket.on('connect', () => {
         console.log('WebSocket connected');
         state.connected = true;
+        state.lastStatusStamp = '';
         updateConnectionStatus(true);
         socket.emit('request_status');
     });
@@ -76,6 +71,8 @@ function initializeWebSocket() {
         console.log('WebSocket disconnected');
         state.connected = false;
         updateConnectionStatus(false);
+        state.receivedAt = 0;
+        updateSourceTileStates();
     });
 
     socket.on('status_update', (data) => {
@@ -83,7 +80,7 @@ function initializeWebSocket() {
     });
 
     socket.on('sources_update', (data) => {
-        updateSources(data);
+        loadSources();
     });
 
     socket.on('metrics_update', (data) => {
@@ -91,6 +88,9 @@ function initializeWebSocket() {
     });
 
     socket.on('inference_stream', (data) => {
+        if (data.analysis_epoch!=null && data.analysis_epoch!==state.analysisEpoch) return;
+        if (data.source_id && data.source_id!==state.selectedSourceId) return;
+        if (!data.enabled && !state.inferenceOverlayEnabled) return;
         state.inferenceOverlayEnabled = !!data.enabled;
         state.overlaySourceId = data.source_id || state.selectedSourceId;
         state.inferenceOverlayText = data.text || '';
@@ -112,41 +112,25 @@ function updateConnectionStatus(connected) {
 }
 
 // ==================== Video Player ====================
-function initializeVideoPlayer() {
-    renderSourceGrid();
-}
-
-function useWebRtcPlayer() {
-    renderSourceGrid();
-}
-
-function useHlsPlayer() {
-    renderSourceGrid();
-}
-
 function updateStreamUrls() {
-    const selected = state.sources.find((source) => source.id === state.selectedSourceId);
-    const streamUrl = selected ? getSourceWebRtcUrl(selected) : `${getWebRtcBaseUrl()}/camera`;
-    setText('stream-url', streamUrl ? `WebRTC live view: ${streamUrl}` : 'Waiting for source');
-    setText('selected-source-label', selected ? i18n.sourceLabel(selected) : 'Waiting for source');
-}
-
-function getWebRtcBaseUrl() {
-    return window.location.origin + '/proxy/webrtc';
-}
-
-function getSourceWebRtcUrl(source) {
-    const path = source?.path || (source?.id === 'agx-local' ? 'camera' : source?.id || 'camera');
-    return `${getWebRtcBaseUrl()}/${path}`;
-}
-
-function shouldUseProxyHlsPlayback() {
-    return window.location.protocol === 'https:' && state.mode === 'situation';
-}
-
-function getSourcePlaybackUrl(source) {
-    const path = source?.path || (source?.id === 'agx-local' ? 'camera' : source?.id || 'camera');
-    return `/proxy/hls/${path}/index.m3u8`;
+    const selected = state.sources.find(s => s.id === state.selectedSourceId);
+    const available = state.sources.filter(s => s.ready === true).length;
+    const label = document.getElementById('selected-source-label');
+    const nextLabel = selected ? i18n.sourceLabel(selected) : i18n.t('Connecting camera…');
+    if(label.textContent!==nextLabel)label.textContent=nextLabel;
+    const status = document.getElementById('stream-status');
+    const nextStatus = available + ' / ' + state.sources.length + ' ' + i18n.t('影像在線');
+    if(status.textContent!==nextStatus)status.textContent=nextStatus;
+    const usable = state.loaded && selected?.ready !== false && selected?.status === 'online';
+    const auto = document.getElementById('monitor-toggle');
+    if (auto) {
+        const busy = !!(state.savingAuto || state.switching);
+        const active=scenePreview.selected?scenePreview.running:state.autoAnalysis;
+        auto.disabled = busy || (!usable && !active);
+        auto.setAttribute('aria-checked', String(!!active));
+        auto.setAttribute('aria-busy', String(busy));
+        uiActions.reason(auto, busy ? 'Applying…' : auto.disabled ? uiActions.offline : '');
+    }
 }
 
 function setText(id, value) {
@@ -156,510 +140,269 @@ function setText(id, value) {
     }
 }
 
-function getClientId() {
-    const key = 'llm-monitor-client-id';
-    let value = window.localStorage.getItem(key);
-    if (!value) {
-        value = `client-${Math.random().toString(36).slice(2, 10)}`;
-        window.localStorage.setItem(key, value);
-    }
-    return value;
+const tiles = new Map();
+function releaseTile(tile) {
+    scenePreview.release(tile);
+    tile.stop?.();
+    tile.remove();
+    tiles.delete(tile.dataset.sourceId);
 }
 
-function getStoredRole() {
-    try {
-        return window.localStorage.getItem('llm-monitor-role') || '';
-    } catch (error) {
-        return '';
-    }
-}
-
-function storeRole(role) {
-    try {
-        window.localStorage.setItem('llm-monitor-role', role);
-    } catch (error) {
-        console.warn('Failed to persist role selection', error);
-    }
-}
-
-function normalizeSourceId(value) {
-    return (value || 'browser-src')
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'browser-src';
-}
-
-function updateCameraPublisher(startRequested = false) {
-    const input = document.getElementById('camera-source-id');
-    const labelInput = document.getElementById('camera-source-label');
-    if (!input) {
-        return;
-    }
-    const needsHttps = window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-    if (needsHttps) {
-        updateCameraSecurityHint();
-        return;
-    }
-
-    const sourceId = normalizeSourceId(input.value);
-    input.value = sourceId;
-    if (labelInput && !labelInput.value.trim()) {
-        labelInput.value = sourceId;
-    }
-
-    if (!startRequested && !state.cameraPublisherActive) {
-        setText('camera-publish-status', 'Ready. Fill source info, then press Start Camera Sharing.');
-        return;
-    }
-
-    const nextSrc = `${getWebRtcBaseUrl()}/${sourceId}/publish`;
-    state.cameraPublisherActive = true;
-    registerCameraSource(sourceId, labelInput ? labelInput.value.trim() : sourceId);
-    startSourceHeartbeat();
-    setText('camera-publish-status', `Source ${sourceId} registered. Camera publisher will open now.`);
-    window.open(nextSrc, '_blank', 'noopener');
-}
-
-function initializeModeSwitcher() {
-    document.querySelectorAll('.mode-button').forEach(button => {
-        button.addEventListener('click', () => setMode(button.dataset.mode));
-    });
-    document.querySelectorAll('.segment-option').forEach(button => {
-        button.addEventListener('click', () => setMode(button.dataset.mode));
-    });
-}
-
-function showRoleGate() {
-    const gate = document.getElementById('role-gate');
-    if (gate) {
-        gate.classList.remove('hidden');
-    }
-}
-
-function hideRoleGate() {
-    const gate = document.getElementById('role-gate');
-    if (gate) {
-        gate.classList.add('hidden');
-    }
-}
-
-function bootstrapPreferredRole() {
-    // The host always opens its camera workspace; remembered phone roles must not redirect it.
-    setMode('situation');
-}
-
-async function setMode(mode) {
-    if (mode === 'camera') { window.location.assign('/join?mode=publish'); return; }
-    const sourceId = normalizeSourceId(document.getElementById('camera-source-id')?.value || 'browser-src');
-    const sourceLabel = (document.getElementById('camera-source-label')?.value || sourceId).trim();
-    try {
-        const response = await fetch('/api/mode', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                mode,
-                client_id: state.clientId,
-                source_id: sourceId,
-                label: sourceLabel,
-                register_source: false
-            })
-        });
-        const data = await response.json();
-        if (!data.success) {
-            if (data.forced_mode) {
-                mode = data.forced_mode;
-                showToast('Situation Room is already active; switched to Camera SRC', 'error');
-            } else {
-                showToast(data.error || 'Failed to switch mode', 'error');
-                return;
-            }
-        }
-        state.situationRoomClientId = data.situation_room_client_id || '';
-        state.selectedSourceId = data.selected_source_id || state.selectedSourceId;
-    } catch (error) {
-        console.error('Mode switch error:', error);
-        showToast('Failed to switch mode', 'error');
-        return;
-    }
-
-    state.mode = mode;
-    state.roleChosen = true;
-    storeRole(mode);
-    document.querySelectorAll('.segment-option').forEach(button => {
-        button.classList.toggle('active', button.dataset.mode === mode);
-        button.setAttribute('aria-checked', button.dataset.mode === mode ? 'true' : 'false');
-    });
-
-    const situation = document.getElementById('situation-room-view');
-    const camera = document.getElementById('camera-src-view');
-    const riskPanel = document.querySelector('.control-panel');
-
-    situation.classList.toggle('hidden', mode !== 'situation');
-    camera.classList.toggle('hidden', mode !== 'camera');
-    riskPanel.classList.toggle('hidden', mode !== 'situation');
-    hideRoleGate();
-
-    if (mode === 'camera') {
-        updateCameraSecurityHint();
-        updateCameraPublisher(false);
-    } else {
-        stopSourceHeartbeat();
-        state.cameraPublisherActive = false;
-        setText('camera-publish-status', 'Ready. Fill source info, then press Start Camera Sharing.');
-    }
-    await loadSources();
-    renderSourceGrid();
-}
-
-function startSourcesPolling() {
-    if (state.sourcesPollTimer) {
-        window.clearInterval(state.sourcesPollTimer);
-    }
-    state.sourcesPollTimer = window.setInterval(() => {
-        if (state.mode === 'situation') {
-            loadSources();
-        }
-    }, 3000);
-}
-
-async function registerCameraSource(sourceId, label) {
-    try {
-        await fetch('/api/sources/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ source_id: sourceId, label })
-        });
-    } catch (error) {
-        console.error('Register source error:', error);
-    }
-}
-
-function stopSourceHeartbeat() {
-    if (state.heartbeatTimer) {
-        window.clearInterval(state.heartbeatTimer);
-        state.heartbeatTimer = null;
-    }
-}
-
-function startSourceHeartbeat() {
-    stopSourceHeartbeat();
-    const tick = async () => {
-        if (!state.cameraPublisherActive) {
-            return;
-        }
-        const sourceId = normalizeSourceId(document.getElementById('camera-source-id')?.value || 'browser-src');
-        const label = (document.getElementById('camera-source-label')?.value || sourceId).trim();
-        await registerCameraSource(sourceId, label);
-        try {
-            await fetch('/api/sources/heartbeat', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ source_id: sourceId })
-            });
-        } catch (error) {
-            console.error('Source heartbeat error:', error);
-        }
-    };
-    tick();
-    state.heartbeatTimer = window.setInterval(tick, 5000);
-}
-
-function updateSources(data) {
-    const nextSources = Array.isArray(data.sources) ? data.sources : [];
-    const previousCount = state.sources.length;
-    state.sources = nextSources;
-    state.selectedSourceId = data.selected_source_id || state.selectedSourceId;
-    state.situationRoomClientId = data.situation_room_client_id || '';
-    if (previousCount !== nextSources.length) {
-        state.gridSignature = '';
-    }
-    renderSourceGrid();
-    syncModeAvailability();
-}
-
-function syncModeAvailability() {
-    const roomStatus = document.getElementById('room-lock-status');
-    const situationButton = document.getElementById('situation-room-mode');
-    const cameraStatus = document.getElementById('camera-src-status');
-    const cameraStatusCopy = document.getElementById('camera-src-status-copy');
-    if (roomStatus) {
-        roomStatus.textContent = 'Shared Situation Room control';
-    }
-    if (situationButton) {
-        situationButton.disabled = false;
-        situationButton.title = 'All Situation Room clients control the same backend state';
-    }
-    if (cameraStatus) {
-        cameraStatus.textContent = 'This device can publish as Camera SRC';
-    }
-    if (cameraStatusCopy) {
-        cameraStatusCopy.textContent = 'Start Camera Sharing opens the publisher directly. Phones must use an HTTPS UI URL before sharing camera.';
-    }
-}
-
-function gridClassForCount(count) {
-    if (count <= 1) return 'grid-1';
-    if (count === 2) return 'grid-2';
-    if (count <= 4) return 'grid-2';
-    return 'grid-3';
-}
-
-let sourcePlayerCleanups=[];
 function renderSourceGrid() {
     const grid = document.getElementById('source-grid');
-    if (!grid) {
-        return;
+    const visible = document.body.dataset.page !== 'connect';
+    for (const [id, tile] of tiles) {
+        if (!visible || !state.sources.some(s => s.id === id)) releaseTile(tile);
     }
-    const sources = state.sources.length ? state.sources : [{
-        id: 'agx-local',
-        label: 'Host camera',
-        status: 'online',
-        webrtc_url: `${getWebRtcBaseUrl()}/camera`,
-        is_local: true
-    }];
-    const signature = JSON.stringify({
-        sources: sources.map((source) => [source.id, source.status, source.label, source.webrtc_url]),
-        mode: state.mode
-    });
-    if (signature === state.gridSignature) {
-        updateStreamUrls();
-        updateSourceTileStates();
-        return;
+    if (!visible) return;
+    grid.classList.toggle('single-camera', state.sources.length === 1);
+    for (const source of state.sources) {
+        const ready = source.ready === true || (source.ready == null && source.status === 'online');
+        let tile = tiles.get(source.id);
+        if (tile && tile.activeStream === ready) continue;
+        const previous = tile;
+        tile = document.createElement('article');
+        tile.className = 'source-tile';
+        tile.dataset.sourceId = source.id;
+        tile.activeStream = ready;
+        tile.innerHTML = `
+          <div class="source-tile-header">
+            <div class="source-tile-title" data-no-i18n></div>
+            <span class="source-analysis" data-no-i18n></span>
+            <button class="source-monitor-button"></button>
+          </div>
+          <div class="source-tile-stream">
+            <span class="vision-trace" aria-hidden="true"></span>
+            <span class="detection-badge" data-no-i18n></span>
+            <div class="source-stream-overlay" data-no-i18n><div class="source-stream-overlay-text"></div></div>
+          </div>`;
+        const button = tile.querySelector('button');
+        button.onclick = () => selectSource(source.id);
+        const screen = tile.querySelector('.source-tile-stream');
+        if (previous) {
+            scenePreview.release(previous);
+            previous.stop?.();
+            previous.replaceWith(tile);
+        } else grid.append(tile);
+        tiles.set(source.id, tile);
+        if (ready) {
+            const video = document.createElement('video');
+            video.className = 'source-video';
+            screen.prepend(video);
+            tile.stop = livePlayer.mount(video, source);
+        } else {
+            const hint = document.createElement('p');
+            i18n.text(hint, source.is_local ? 'Check the USB camera. Retrying automatically.' : 'Waiting for this device to share video.');
+            screen.append(hint);
+        }
     }
-    sourcePlayerCleanups.forEach(cleanup=>cleanup());sourcePlayerCleanups=[];
-    state.gridSignature = signature;
-    grid.className = `source-grid situation-grid ${gridClassForCount(sources.length)}`;
-    grid.innerHTML = sources.map((source) => {
-        const selected = source.id === state.selectedSourceId;
-        const isRisk = selected && state.currentRisk;
-        const statusClass = source.status === 'online' ? 'online' : 'offline';
-        const streamMarkup = shouldUseProxyHlsPlayback()
-            ? `<video class="source-video" title="${escapeHtml(i18n.sourceLabel(source))} stream" autoplay muted playsinline controls></video>`
-            : `<iframe class="webrtc-frame" title="${escapeHtml(i18n.sourceLabel(source))} stream" src="${getSourceWebRtcUrl(source)}" allow="autoplay; fullscreen; microphone; camera"></iframe>`;
-        return `
-            <article class="source-tile ${selected ? 'monitored' : ''} ${source.status !== 'online' ? 'offline' : ''} ${isRisk ? 'risk' : ''}" data-source-id="${source.id}">
-                <div class="source-tile-header">
-                    <div>
-                        <div class="source-tile-title">${escapeHtml(i18n.sourceLabel(source))}</div>
-                        <div class="source-status ${statusClass}">${source.status === 'online' ? 'ONLINE' : 'OFFLINE'}</div>
-                    </div>
-                    <div class="source-header-actions">
-                        <button class="source-monitor-button ${selected ? 'active' : ''}" data-select-source="${source.id}" ${source.status !== 'online' ? 'disabled' : ''}>${selected ? 'Monitoring' : 'Monitor'}</button>
-                        <span class="source-tile-badge" style="${selected ? '' : 'display:none;'}">MONITORED</span>
-                    </div>
-                </div>
-                <div class="source-tile-stream">
-                    ${streamMarkup}
-                    <div class="source-stream-overlay ${selected && state.inferenceOverlayEnabled && state.overlaySourceId === source.id && state.inferenceOverlayText ? 'active' : ''}" data-overlay-source="${source.id}">
-                        <div class="source-stream-overlay-text">${escapeHtml(selected && state.overlaySourceId === source.id ? state.inferenceOverlayText : '')}</div>
-                    </div>
-                </div>
-                <div class="source-tile-meta">
-                    <span>${escapeHtml(source.id)}</span>
-                    <div class="source-tile-actions">
-                        ${source.is_local ? '' : '<button class="source-disconnect-button" data-disconnect-source="' + escapeHtml(source.id) + '">Disconnect</button>'}
-                    </div>
-                </div>
-            </article>
-        `;
-    }).join('');
-
-    grid.querySelectorAll('.source-tile').forEach((tile) => {
-        tile.addEventListener('click', async (event) => {
-            if (event.target.closest('button')) {
-                return;
-            }
-            const sourceId = tile.getAttribute('data-source-id');
-            await selectSource(sourceId);
-        });
-    });
-
-    grid.querySelectorAll('[data-select-source]').forEach((button) => {
-        button.addEventListener('click', async () => {
-            const sourceId = button.getAttribute('data-select-source');
-            await selectSource(sourceId);
-        });
-    });
-
-    grid.querySelectorAll('[data-disconnect-source]').forEach((button) => {
-        button.addEventListener('click', async () => {
-            const sourceId = button.getAttribute('data-disconnect-source');
-            try {
-                const response = await fetch('/api/sources/disconnect', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ source_id: sourceId })
-                });
-                const data = await response.json();
-                if (!data.success) {
-                    showToast(data.error || 'Failed to disconnect source', 'error');
-                    return;
-                }
-                showToast(`Disconnected ${sourceId}`);
-                await loadSources();
-                await loadStatus();
-            } catch (error) {
-                console.error('Disconnect source error:', error);
-                showToast('Failed to disconnect source', 'error');
-            }
-        });
-    });
-    grid.querySelectorAll('.source-tile').forEach(tile=>{const source=sources.find(s=>s.id===tile.dataset.sourceId),video=tile.querySelector('video.source-video'),frame=tile.querySelector('iframe.webrtc-frame');if(video)sourcePlayerCleanups.push(livePlayer.attachHls(video,getSourcePlaybackUrl(source)));else if(frame)sourcePlayerCleanups.push(livePlayer.watchWebRtc(frame,getSourcePlaybackUrl(source)));});
-    updateStreamUrls();
     updateSourceTileStates();
 }
 
 async function selectSource(sourceId) {
+    if (sourceId === state.selectedSourceId || state.selecting) return;
+    if (state.decisionMode==='jev' && state.autoAnalysis && !await uiActions.ask(
+        'Switch camera', 'Switching cameras pauses Jev. Start monitoring again to confirm the new cameras.', 'Switch camera')) return;
+    state.selecting=true;
+    updateSourceTileStates();
     try {
-        const response = await fetch('/api/sources/select', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ source_id: sourceId })
-        });
-        const data = await response.json();
-        if (!data.success) {
-            showToast(data.error || 'Failed to switch source', 'error');
-            return;
-        }
-        if (data.status) {
-            updateRiskStatus(data.status);
-        }
-        state.selectedSourceId = data.selected_source_id || sourceId;
-        updateSourceTileStates();
+        const data = await cameraService.select(sourceId);
+        if (data.status) updateRiskStatus(data.status);
+        showToast('AI source updated');
     } catch (error) {
-        console.error('Select source error:', error);
-    }
+        uiActions.notice(error.message);
+    } finally {state.selecting=false;updateSourceTileStates();}
 }
 
-function updateSourceTileStates() {
-    const grid = document.getElementById('source-grid');
-    if (!grid) {
-        return;
+// Use confirmed events on this camera, even while the next frame is being scored.
+window.setProfileSwitching = switching => {
+    if(state.switching === switching)return;
+    state.switching=switching;
+    updateSourceTileStates();
+};
+function detectionBadge(tile, summary, selected, waiting) {
+    const now=Date.now(), t=key=>i18n.t(key);
+    const focused=selected && state.analysisRunning;
+    const key=state.analysisEpoch+'/'+state.autoAnalysis+'/'+summary?.timestamp;
+    if(tile.resultKey!==key){
+        tile.resultKey=key;
+        tile.resultAt=now;
     }
-    grid.querySelectorAll('.source-tile').forEach((tile) => {
-        const sourceId = tile.getAttribute('data-source-id');
-        const source=state.sources.find(s=>s.id===sourceId);
-        if(source){tile.querySelector('.source-tile-title').textContent=i18n.sourceLabel(source);const player=tile.querySelector('iframe,video');if(player)player.title=i18n.sourceLabel(source);}
-        const selected = sourceId === state.selectedSourceId;
-        const isRisk = selected && state.currentRisk;
+    const stale=now-tile.resultAt > Math.max(6000, state.waitMs + (summary?.latency_ms||0)*2 + 2500);
+    if(!tile.activeStream)return ['offline', ''];
+    if(!state.loaded)return ['waiting',t('Loading…')];
+    if(!navigator.onLine || !state.receivedAt || !state.connected && now-state.receivedAt>10000)return ['waiting',t('Disconnected')];
+    if(scenePreview.selected)return scenePreview.badge(tile);
+    if(!state.autoAnalysis)return ['idle',''];
+    if(state.switching)return ['waiting',t('Switching…')];
+    if(waiting)return ['waiting',t('Waiting for permission')];
+    if(summary?.error || selected && state.analysisError)return ['waiting',t('分析失敗')];
+    if(state.decisionMode!=='describe' && selected && state.soundRisk)return ['alert',t('Volume trigger')];
+    const recent=summary && !stale;
+    if(state.decisionMode!=='describe' && recent && summary.triggers?.length){
+        const names=summary.triggers.map(id=>state.eventNames[id] || id);
+        return ['alert',summary.verdict==='yes'?t('YES · Match'):t('Triggered')+' · '+names.join('、')];
+    }
+    if(!summary || stale)return ['waiting',t(focused?'正在分析':'Waiting for a result'),
+        !summary && !stale ? 'starting' : ''];
+    if(summary.verdict==='unknown')return ['waiting',t('Inconclusive')];
+    return ['detecting',t(state.decisionMode==='describe'?'Describing':summary.verdict==='no'?'NO · Watching':'Detecting')];
+}
+function updateSourceTileStates() {
+    for (const [id,tile] of tiles) {
+        const source = state.sources.find(s => s.id === id);
+        if (!source) continue;
+        const label = i18n.sourceLabel(source);
+        const title=tile.querySelector('.source-tile-title');
+        if(title.textContent!==label)title.textContent=label;
+        const summary=state.results?.[id], indicator=tile.querySelector('.source-analysis');
+        const waiting=state.decisionMode==='jev' && !state.granted?.includes(id);
+        const analyzing=state.autoAnalysis && tile.activeStream;
+        const activity=!analyzing?'':waiting?i18n.t('Waiting for permission'):summary?.error?i18n.t('分析失敗'):
+            summary?summary.latency_ms+' ms':i18n.t('正在分析');
+        if(indicator.textContent!==activity)indicator.textContent=activity;
+
+        const video = tile.querySelector('video');
+        if (video) video.title = label;
+        const selected = id === state.selectedSourceId;
         tile.classList.toggle('monitored', selected);
-        tile.classList.toggle('risk', isRisk);
-
-        const badge = tile.querySelector('.source-tile-badge');
-        if (badge) {
-            badge.style.display = selected ? 'inline-flex' : 'none';
+        const [phase,caption,warmup]=detectionBadge(tile,summary,selected,waiting);
+        const light=warmup || (phase==='alert' || phase==='detecting' ? phase : '');
+        const screen=tile.querySelector('.source-tile-stream');
+        if(screen.dataset.aiLight!==light)screen.dataset.aiLight=light;
+        const badge=tile.querySelector('.detection-badge');
+        if(tile.dataset.detection!==phase)tile.dataset.detection=phase;
+        if(badge.textContent!==caption)badge.textContent=caption;
+        indicator.classList.toggle('triggered',phase==='alert');
+        const button = tile.querySelector('button');
+        button.disabled = !!state.selecting || !tile.activeStream || selected;
+        uiActions.reason(button,!tile.activeStream ? uiActions.offline : selected ? 'This camera is already selected.' : '');
+        button.setAttribute('aria-pressed', String(selected));
+        button.classList.toggle('active', selected);
+        i18n.text(button, state.autoAnalysis && state.sources.length>1
+            ? (selected?'Focused':'Focus camera') : (selected?'AI source':'Use for AI analysis'));
+        const overlay = tile.querySelector('.source-stream-overlay');
+        const describing = !scenePreview.selected && state.decisionMode==='describe';
+        const streaming = !scenePreview.selected && selected && state.inferenceOverlayEnabled && state.overlaySourceId===id;
+        let text = streaming ? state.inferenceOverlayText : '';
+        if (describing) {
+            const ready=tile.activeStream && !state.switching && !summary?.error && !(selected && state.analysisError);
+            const complete=summary?.description || (selected ? state.focusDescription : '');
+            text=ready ? (text || complete || '') : '';
         }
-
-        const monitorButton = tile.querySelector('.source-monitor-button');
-        if (monitorButton) {
-            monitorButton.classList.toggle('active', selected);
-            window.i18n.text(monitorButton, selected ? 'Monitoring' : 'Monitor');
-        }
-
-        const overlay = tile.querySelector(`[data-overlay-source="${sourceId}"]`);
-        if (overlay) {
-            const shouldShow = selected
-                && state.inferenceOverlayEnabled
-                && state.overlaySourceId === sourceId
-                && !!state.inferenceOverlayText;
-            overlay.classList.toggle('active', shouldShow);
-            const textEl = overlay.querySelector('.source-stream-overlay-text');
-            if (textEl) {
-                textEl.textContent = shouldShow ? state.inferenceOverlayText : '';
-            }
-        }
-    });
+        overlay.classList.toggle('description-caption',describing);
+        overlay.classList.toggle('active',!!text);
+        if(overlay.firstElementChild.textContent!==text)overlay.firstElementChild.textContent=text;
+    }
+    if(scenePreview.selected)scenePreview.readout();
+    const focus=tiles.get(state.selectedSourceId);
+    const indicator=document.getElementById('monitor-state');
+    const phase=focus?.dataset.detection;
+    indicator.dataset.detection=phase || 'idle';
+    i18n.text(indicator,state.switching?'Switching…':phase==='alert'?'Triggered':
+        phase==='waiting'?focus.querySelector('.detection-badge').textContent:
+        scenePreview.running?'Local preview':state.autoAnalysis?(phase==='detecting'?'持續監控中':'Waiting for a result'):'已暫停');
+    indicator.classList.toggle('active',phase==='detecting');
     updateStreamUrls();
 }
+window.addEventListener('offline',updateSourceTileStates);
+// A stopped camera must lose its glow even without a new socket message.
+setInterval(()=>{
+    if(!document.hidden && tiles.size && (state.autoAnalysis || !state.connected ||
+        [...tiles.values()].some(tile=>tile.dataset.detection==='alert')))updateSourceTileStates();
+},1000);
 
-function escapeHtml(value) {
-    return String(value)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
+async function pauseForChange() {
+    if(state.savingAuto)return false;
+    state.savingAuto=true;
+    updateStreamUrls();
+    try {
+        const response=await fetch('/api/analysis/auto',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({enabled:false})});
+        if(!response.ok || !(await response.json()).success)throw Error('Request failed');
+        state.autoAnalysis=false;
+        await loadStatus();
+        return !state.autoAnalysis;
+    } catch(error) {
+        await uiActions.notice(error.message);
+        return false;
+    } finally { state.savingAuto=false;updateStreamUrls(); }
 }
 
-// ==================== Event Listeners ====================
+async function analysisOptions() {
+    if(!await analysisProfile.flush()){
+        await uiActions.notice(document.getElementById('decision-service-status').textContent);
+        return null;
+    }
+    if (window.flushDecisionEdits && !await window.flushDecisionEdits()) return null;
+    if (state.decisionMode === 'describe' && !await window.flushDescription()) return null;
+    if (state.decisionMode === 'direct') {
+        const input = document.getElementById('prompt-textarea');
+        if (!input.reportValidity() || !input.value.trim()) { await uiActions.notice('Enter a prompt first.'); input.focus(); return null; }
+        if (!await flushMonitorPrompt()) return null;
+    }
+    if (state.decisionMode !== 'jev') return {};
+    const source = state.selectedSourceId;
+    const epoch = state.analysisEpoch;
+    const dialog = document.getElementById('cloud-consent');
+    const shared=state.sources.filter(s=>s.id===source || (s.ready && s.status==='online'));
+    document.getElementById('consent-source').textContent=shared.map(s=>i18n.sourceLabel(s)+' ('+s.id+')').join(' · ');
+    setText('consent-action', 'Share frames from the listed cameras until paused or switched. New cameras require confirmation.');
+    dialog.returnValue = '';
+    dialog.showModal();
+    await new Promise(resolve => dialog.addEventListener('close',resolve,{once:true}));
+    return dialog.returnValue === 'allow' && source === state.selectedSourceId && epoch === state.analysisEpoch ? {cloud_source_id:source,cloud_epoch:epoch,cloud_sources:shared.map(s=>s.id)} : null;
+}
+
+async function notificationSetup(message, id) {
+    if (!await uiActions.ask('Before you continue',message,'Open settings'))return;
+    await navigateHost('settings');
+    const header=document.querySelector('[data-target=notification-settings]');
+    if(header.getAttribute('aria-expanded')!=='true')header.click();
+    document.getElementById(id).focus();
+}
+
 function initializeEventListeners() {
-    const reloadCameraSrcButton = document.getElementById('reload-camera-src-btn');
-    if (reloadCameraSrcButton) {
-        reloadCameraSrcButton.addEventListener('click', () => updateCameraPublisher(true));
-    }
-
-    const enterSituationRoomButton = document.getElementById('enter-situation-room-btn');
-    if (enterSituationRoomButton) {
-        enterSituationRoomButton.addEventListener('click', () => {
-            setText('role-gate-status', 'Requesting Situation Room...');
-            setMode('situation');
-        });
-    }
-
-    const enterCameraSrcButton = document.getElementById('enter-camera-src-btn');
-    if (enterCameraSrcButton) {
-        enterCameraSrcButton.addEventListener('click', () => {
-            setText('role-gate-status', 'Joining as Camera SRC...');
-            setMode('camera');
-        });
-    }
-
-    const cameraSourceInput = document.getElementById('camera-source-id');
-    if (cameraSourceInput) {
-        cameraSourceInput.addEventListener('change', () => updateCameraPublisher(state.cameraPublisherActive));
-    }
-
-    const cameraSourceLabelInput = document.getElementById('camera-source-label');
-    if (cameraSourceLabelInput) {
-        cameraSourceLabelInput.addEventListener('change', () => updateCameraPublisher(state.cameraPublisherActive));
-    }
-
-    // Analyze Once
-    document.getElementById('analyze-once-btn').addEventListener('click', async () => {
-        try {
-            const response = await fetch('/api/analysis/trigger', { method: 'POST' });
-            const data = await response.json();
-            if (data.success) {
-                showToast('正在分析目前影像');
-            } else if (data.busy) {
-                showToast(data.message || 'Analysis is already running', 'error');
-            } else {
-                showToast(data.error || 'Failed to trigger analysis', 'error');
-            }
-        } catch (error) {
-            console.error('Trigger error:', error);
-            showToast('Failed to trigger analysis', 'error');
-        }
-    });
-
     // Auto Analysis Toggle
-    document.getElementById('auto-analysis-toggle').addEventListener('change', async (e) => {
-        const enabled = e.target.checked;
+    document.getElementById('monitor-toggle').addEventListener('click', async () => {
+        if(scenePreview.selected){
+            if(scenePreview.running)scenePreview.stop();
+            else scenePreview.start();
+            return;
+        }
+        const enabled = !state.autoAnalysis;
+        if(state.savingAuto)return;
+        state.savingAuto=true;
+        updateStreamUrls();
         try {
+            const options = enabled ? await analysisOptions() : {};
+            if (!options) return;
             const response = await fetch('/api/analysis/auto', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ enabled })
+                body: JSON.stringify({ enabled, ...options })
             });
             const data = await response.json();
             if (data.success) {
                 state.autoAnalysis = enabled;
                 document.getElementById('notification-controls').style.display = enabled ? 'block' : 'none';
+                updateSourceTileStates();
                 showToast(enabled ? '已開始持續監控' : '已暫停持續監控');
                 loadStatus();
             }
             else {
-                e.target.checked = state.autoAnalysis;
-                showToast(data.error || 'Failed to trigger analysis', 'error');
+                uiActions.notice(data.error || 'Failed to trigger analysis');
                 loadStatus();
             }
         } catch (error) {
             console.error('Auto analysis toggle error:', error);
-            e.target.checked = state.autoAnalysis;
-            showToast('Failed to trigger analysis', 'error');
+            uiActions.notice('Failed to trigger analysis');
             loadStatus();
+        } finally {
+            state.savingAuto=false;
+            updateStreamUrls();
         }
+
     });
 
     // Sound Detection Toggle
@@ -681,10 +424,15 @@ function initializeEventListeners() {
                 if (data.status) {
                     updateRiskStatus(data.status);
                 }
+                updateSourceTileStates();
                 showToast(enabled ? 'Sound detection enabled' : 'Sound detection disabled');
+            } else {
+                e.target.checked = !enabled;
+                uiActions.notice(data.error || 'Microphone unavailable');
             }
         } catch (error) {
-            console.error('Sound toggle error:', error);
+            e.target.checked = !enabled;
+            showToast('Cannot connect to host.','error');
         }
     });
 
@@ -713,12 +461,23 @@ function initializeEventListeners() {
 
     // SMS Toggle
     document.getElementById('enable-sms-toggle').addEventListener('change', async (e) => {
+        if(e.target.checked && !state.smsReady){
+            e.target.checked=false;
+            await notificationSetup('Save Twilio credentials and a recipient before enabling SMS.','twilio-sid');
+            return;
+        }
         await updateNotificationSettings({ enable_sms: e.target.checked });
     });
 
     // Webhook Toggle
     document.getElementById('enable-webhook-toggle').addEventListener('change', async (e) => {
-        await updateNotificationSettings({ enable_webhook: e.target.checked });
+        const field=document.getElementById('webhook-url');
+        if(e.target.checked && (!/^https?:\/\/./i.test(field.value) || !field.checkValidity())){
+            e.target.checked=false;
+            await notificationSetup('Enter a valid webhook URL first.','webhook-url');
+            return;
+        }
+        await updateNotificationSettings({ enable_webhook: e.target.checked, webhook_url:field.value.trim() });
     });
 
     const webhookUrlInput = document.getElementById('webhook-url');
@@ -788,7 +547,7 @@ function initializeEventListeners() {
                     updateRiskStatus(data.status);
                 }
             } else {
-                showToast('Failed to save: ' + data.error, 'error');
+                uiActions.notice(data.error || 'Missing required fields');
             }
         } catch (error) {
             console.error('Save config error:', error);
@@ -797,12 +556,11 @@ function initializeEventListeners() {
     });
 
     // Apply Device Settings
-    const deviceControls=['video-device-select','audio-device-select','enable-audio-toggle'].map(id=>document.getElementById(id));
-    async function applyDeviceSettings(event) {
+    const deviceControls=['video-device-select','audio-device-select'].map(id=>document.getElementById(id));
+    async function applyDeviceSettings() {
         deviceControls.forEach(control=>control.disabled=true);
         const videoDevice = document.getElementById('video-device-select').value;
         const audioDevice = document.getElementById('audio-device-select').value;
-        const enableAudio = document.getElementById('enable-audio-toggle').checked;
 
         try {
             const response = await fetch('/api/devices/switch', {
@@ -810,31 +568,25 @@ function initializeEventListeners() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     video_device: videoDevice,
-                    audio_device: audioDevice,
-                    enable_audio: enableAudio
+                    audio_device: state.decisionMode==='describe' ? undefined : audioDevice || 'default'
                 })
             });
             const data = await response.json();
             if (data.success) {
                 showToast(data.message);
-                // Reload video player after device switch
-                setTimeout(() => {
-                    if (hls) {
-                        hls.destroy();
-                    }
-                    initializeVideoPlayer();
-                }, 1000);
+                loadSources();
             } else {
-                showToast('Failed to switch: ' + data.error, 'error');
-                if(event.target.type==='checkbox')event.target.checked=!enableAudio;
+                uiActions.notice(data.error || 'Failed to switch device');
                 await Promise.all([loadVideoDevices(),loadAudioDevices()]);
             }
         } catch (error) {
             console.error('Device switch error:', error);
-            showToast('Failed to switch device', 'error');
-            if(event.target.type==='checkbox')event.target.checked=!enableAudio;
+            uiActions.notice('Failed to switch device');
                 await Promise.all([loadVideoDevices(),loadAudioDevices()]);
-        } finally {deviceControls.forEach(control=>control.disabled=false);}
+        } finally {
+            deviceControls[0].disabled=deviceControls[0].options.length===0;
+            syncAudioControls();
+        }
     }
     deviceControls.forEach(control=>control.addEventListener('change',applyDeviceSettings));
 
@@ -848,21 +600,34 @@ function initializeEventListeners() {
     });
 }
 
-async function applyPromptText(text) {
+let promptSaving = Promise.resolve(true), pendingPrompt = null;
+function applyPromptText(value) {
+    const text = value.trim();
+    if (pendingPrompt === text) return promptSaving;
+    pendingPrompt = text;
+    promptSaving = promptSaving.then(() => savePromptText(text)).finally(() => {
+        if (pendingPrompt === text) pendingPrompt = null;
+    });
+    return promptSaving;
+}
+
+async function savePromptText(text) {
     try {
         const response = await fetch('/api/prompt/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text })
+            body: JSON.stringify({ text,epoch:state.analysisEpoch })
         });
         const data = await response.json();
         if (data.success) {
-            showToast('偵測條件已套用');
+            const input = document.getElementById('prompt-textarea');
+            if(input.value.trim() === text) input.value = text;
             document.dispatchEvent(new CustomEvent('prompt-applied', {detail: text}));
             if (data.status) {
                 updateRiskStatus(data.status);
             }
             loadPromptHistory();
+            return true;
         } else {
             showToast('Failed to update: ' + data.error, 'error');
         }
@@ -870,44 +635,11 @@ async function applyPromptText(text) {
         console.error('Prompt update error:', error);
         showToast('Failed to update prompt', 'error');
     }
+    setText('prompt-state','Failed to update prompt');
+    return false;
 }
 
 // ==================== Data Loading ====================
-async function loadInitialData() {
-    await Promise.all([
-        loadPublicUrls(),
-        loadStatus(),
-        loadSources(),
-        loadMetrics(),
-        loadVisionModels(),
-        loadVideoDevices(),
-        loadAudioDevices(),
-        loadCurrentPrompt(),
-        loadPromptHistory()
-    ]);
-}
-
-async function loadPublicUrls() {
-    try {
-        const response = await fetch('/api/public-urls');
-        const data = await response.json();
-        const previousWebRtc = state.publicUrls.webrtc;
-        state.publicUrls = {
-            ui: data.ui || '',
-            webrtc: data.webrtc || ''
-        };
-        if (window.location.protocol === 'https:' && state.publicUrls.webrtc) {
-            console.log('Using secure WebRTC base URL:', state.publicUrls.webrtc);
-        }
-        if (previousWebRtc !== state.publicUrls.webrtc) {
-            state.gridSignature = '';
-            renderSourceGrid();
-        }
-    } catch (error) {
-        console.error('Load public URLs error:', error);
-    }
-}
-
 async function loadStatus() {
     try {
         const response = await fetch('/api/status');
@@ -918,19 +650,32 @@ async function loadStatus() {
     }
 }
 
+let sourceRequest = false, sourcesDirty = false, retrySources;
 async function loadSources() {
+    if (sourceRequest) { sourcesDirty = true; return; }
+    clearTimeout(retrySources);
+    sourceRequest = true;
     try {
-        const response = await fetch('/api/sources');
-        const data = await response.json();
-        updateSources(data);
-    } catch (error) {
-        console.error('Load sources error:', error);
+        const data = await cameraService.cameras();
+        state.sources = data.sources;
+        if (data.sources.some(s => !s.is_local && s.status==='online' && s.ready===false)) {
+            retrySources = setTimeout(loadSources, 1000);
+        }
+        state.selectedSourceId = data.selected_source_id;
+        renderSourceGrid();
+        document.dispatchEvent(new Event('camera-list'));
+    } catch {
+        setText('stream-status','Cannot connect to host.');
+    } finally {
+        sourceRequest = false;
+        if (sourcesDirty) { sourcesDirty=false; loadSources(); }
     }
 }
 
 async function loadMetrics() {
     try {
         const response = await fetch('/api/metrics');
+        if (!response.ok) return;
         const data = await response.json();
         updateSystemMetrics(data);
     } catch (error) {
@@ -983,6 +728,9 @@ async function loadAudioDevices() {
         const response = await fetch('/api/devices/audio');
         const data = await response.json();
         const select = document.getElementById('audio-device-select');
+        state.audioAvailable=!!data.available;
+        syncAudioControls();
+        setText('microphone-help',data.available?'Volume detection only. The host video has no audio.':'No microphone available to the host.');
         select.innerHTML = '';
         data.devices.forEach(device => {
             const option = document.createElement('option');
@@ -1002,7 +750,11 @@ async function loadCurrentPrompt() {
     try {
         const response = await fetch('/api/prompt/current');
         const data = await response.json();
-        document.getElementById('prompt-textarea').value = data.text;
+        const input = document.getElementById('prompt-textarea');
+        if (!input.value && !pendingPrompt && !appliedPrompt) {
+            input.value = data.text;
+            markScenario(data.text);
+        }
     } catch (error) {
         console.error('Load prompt error:', error);
     }
@@ -1027,7 +779,29 @@ async function loadPromptHistory() {
 
 // ==================== Update Functions ====================
 function updateRiskStatus(data) {
-    const isRisk = data.risk;
+    if (!data.decision_settings) return;
+    // HTTP responses may arrive after a newer broadcast from the same server.
+    if(data.timestamp && state.lastStatusStamp && data.timestamp < state.lastStatusStamp)return;
+    if(data.timestamp)state.lastStatusStamp=data.timestamp;
+    state.receivedAt=Date.now();
+    state.waitMs=data.continuous_analysis?0:(data.analysis_interval||0)*1000;
+    state.eventNames=Object.fromEntries(scenarios.map(([key,,label])=>[key,i18n.t(label)]));
+    for(const item of data.decision_settings.custom_scenarios||[])state.eventNames[item.id]=item.name;
+    state.loaded = true;
+    const changed=state.analysisEpoch!==data.analysis_epoch || state.decisionMode!==data.decision_settings.mode ||
+        (data.source_id && data.source_id!==state.selectedSourceId);
+    if (changed) state.inferenceOverlayText='';
+    state.decisionMode = data.decision_settings.mode;
+    state.analysisEpoch = data.analysis_epoch;
+    const describing=state.decisionMode==='describe';
+    state.focusDescription=describing ? data.last_inference_text : '';
+    state.results = data.source_results || {};
+    state.granted = data.cloud_granted_sources || [];
+    const result=data.last_inference_error?null:state.results[data.source_id||state.selectedSourceId];
+    state.soundRisk=!describing && !!data.sound_risk;
+    state.analysisError=!!data.last_inference_error;
+    const isRisk = !describing && (!!data.risk || !!result?.triggers?.length);
+    const verdict=!describing && {yes:'YES · Match', no:'NO · No match', unknown:'Inconclusive'}[result?.verdict];
     const score = data.score || 0;
     const isRunning = !!data.analysis_running;
     const explanation = data.last_inference_error || data.explanation || window.i18n.t('選擇情境後開始分析。');
@@ -1036,7 +810,7 @@ function updateRiskStatus(data) {
     state.analysisRunning = !!data.analysis_running;
     state.inferenceOverlayEnabled = !!data.show_inference_overlay;
     state.overlaySourceId = data.source_id || state.overlaySourceId;
-    if (!state.analysisRunning && data.streaming_inference_text !== undefined) {
+    if ((!state.analysisRunning || changed) && data.streaming_inference_text !== undefined) {
         state.inferenceOverlayText = data.streaming_inference_text || '';
     }
 
@@ -1044,21 +818,21 @@ function updateRiskStatus(data) {
     const statusIndicator = document.getElementById('status-indicator');
     const statusText = document.getElementById('status-text');
 
-    if (isRunning) {
-        statusIndicator.classList.remove('risk');
-        statusIndicator.classList.add('analyzing');
-        window.i18n.text(statusText, '正在分析');
-    } else if (isRisk) {
-        statusIndicator.classList.remove('analyzing');
-        statusIndicator.classList.add('risk');
-        window.i18n.text(statusText, '偵測到目標');
-    } else {
-        statusIndicator.classList.remove('analyzing');
-        statusIndicator.classList.remove('risk');
-        window.i18n.text(statusText, data.last_inference_error ? '分析失敗' : (data.last_inference_text ? '未偵測到目標' : '尚未分析'));
-    }
-
-    statusIndicator.classList.toggle('idle', !isRunning && !isRisk && !data.last_inference_text);
+    const label=state.analysisError?'分析失敗':state.soundRisk?'Volume trigger':
+        verdict || (isRisk?'偵測到目標':isRunning?'正在分析':data.last_inference_text?
+            (state.decisionMode==='describe'?'Description ready':'未偵測到目標'):'尚未分析');
+    statusIndicator.classList.toggle('risk',isRisk);
+    statusIndicator.classList.toggle('analyzing',isRunning && !isRisk && !verdict && !state.analysisError);
+    statusIndicator.classList.toggle('error',state.analysisError);
+    statusIndicator.classList.toggle('idle',result?.verdict==='unknown' || (!isRunning && !isRisk && !data.last_inference_text));
+    i18n.text(statusText,label);
+    const answer=document.getElementById('live-answer');
+    const confirmed=!describing && result?.triggers?.map(id=>state.eventNames[id]||id).join('、');
+    const description=state.analysisError||state.soundRisk||verdict?i18n.t(label):
+        confirmed?i18n.t('Triggered')+' · '+confirmed:data.decision_result?i18n.t('Scores ready'):i18n.t(label);
+    const message=[description,result?.latency_ms ? result.latency_ms+' ms' : '',
+        state.decisionMode==='direct'?data.last_inference_text:''].filter(Boolean).join(' · ');
+    if(answer.textContent!==message)answer.textContent=message;
 
     // Update confidence meter
     const confidenceFill = document.getElementById('confidence-fill');
@@ -1077,6 +851,12 @@ function updateRiskStatus(data) {
 
     state.currentRisk = isRisk;
     state.autoAnalysis = !!data.auto_analyze;
+    if(state.autoAnalysis && scenePreview.selected){
+        scenePreview.select(false);
+        showToast('Monitoring started on the host. CV preview stopped.');
+        if(document.body.dataset.page==='settings')analysisProfile.open();
+    }
+    state.smsReady=!!data.sms_ready;
     syncAnalysisControls(data);
     updateSourceTileStates();
     document.dispatchEvent(new CustomEvent('monitor-status', {detail: data}));
@@ -1096,7 +876,7 @@ function updateSoundThresholdMarker(threshold) {
 
 function updateSoundMeter(data) {
     const soundInfo = document.getElementById('sound-info');
-    const enabled = !!data.sound_detection_enabled;
+    const enabled = state.decisionMode!=='describe' && !!data.sound_detection_enabled;
     if (soundInfo) {
         soundInfo.style.display = enabled ? 'flex' : 'none';
     }
@@ -1125,9 +905,9 @@ function updateSoundMeter(data) {
 }
 
 function updateInferenceMeta(data) {
-    const currentModel = data.scoring_model || data.last_inference_model || '--';
+    const currentModel = data.last_inference_model || data.active_model || data.scoring_model || '--';
     setText('inference-model', currentModel);
-    if (data.analysis_running) {
+    if (data.analysis_running && !(data.auto_analyze && data.last_inference_latency_ms)) {
         setText('inference-latency', 'Running...');
     } else if (data.last_inference_latency_ms) {
         setText('inference-latency', `${(data.last_inference_latency_ms / 1000).toFixed(1)}s`);
@@ -1143,16 +923,51 @@ function updateInferenceMeta(data) {
     }
 }
 
+const descriptionReason='Descriptions do not trigger events.';
+function syncAudioControls() {
+    const describing=state.decisionMode==='describe';
+    const reason=describing ? descriptionReason : state.audioAvailable ? '' : 'No microphone available to the host.';
+    for(const id of ['audio-device-select','sound-detection-toggle','sound-threshold-slider']) {
+        const control=document.getElementById(id);
+        control.disabled=!!reason;
+        uiActions.reason(control,reason);
+    }
+}
+function syncEventControls(describing) {
+    const section=document.getElementById('notification-settings');
+    const header=document.querySelector('[data-target="notification-settings"]');
+    if(describing) {
+        header.classList.remove('active');
+        header.setAttribute('aria-expanded','false');
+        section.classList.remove('active');
+    }
+    const controls=document.querySelectorAll('#threshold-slider, #notification-controls input, '+
+        '#notification-settings :is(input,button), #save-prompt-scenario, #describe-add, .scenario-card');
+    for (const control of [header,...controls]) {
+        control.disabled=describing;
+        uiActions.reason(control,describing ? descriptionReason : '');
+    }
+    syncAudioControls();
+    const overlayLabel=document.querySelector('label[for="show-inference-overlay-toggle"]');
+    i18n.text(overlayLabel,describing?'Show the description as it is generated':'在影像上顯示即時推論文字');
+}
+
 function syncAnalysisControls(data) {
-    const autoToggle = document.getElementById('auto-analysis-toggle');
-    const analyzeButton = document.getElementById('analyze-once-btn');
+    const describing=data.decision_settings.mode==='describe';
+    if (state.controlsMode!==state.decisionMode) {
+        state.controlsMode=state.decisionMode;
+        syncEventControls(describing);
+    }
     const notificationControls = document.getElementById('notification-controls');
     const smsToggle = document.getElementById('enable-sms-toggle');
     const webhookToggle = document.getElementById('enable-webhook-toggle');
     const intervalSlider = document.getElementById('interval-slider');
     const continuous=document.getElementById('continuous-analysis-toggle');
     if(continuous)continuous.checked=!!data.continuous_analysis;
-    if(intervalSlider)intervalSlider.disabled=!!data.continuous_analysis;
+    if(intervalSlider) {
+        intervalSlider.disabled=!!data.continuous_analysis;
+        uiActions.reason(intervalSlider,intervalSlider.disabled?'Turn off continuous analysis to set an interval.':'');
+    }
     const thresholdSlider = document.getElementById('threshold-slider');
     const overlayToggle = document.getElementById('show-inference-overlay-toggle');
     const modelSelect = document.getElementById('model-select');
@@ -1161,21 +976,14 @@ function syncAnalysisControls(data) {
     const cooldownInput = document.getElementById('cooldown-input');
     const customMessage = document.getElementById('custom-msg');
 
-    if (autoToggle) {
-        autoToggle.checked = !!data.auto_analyze;
-    }
-    if (analyzeButton) {
-        analyzeButton.disabled = !!data.analysis_running;
-        analyzeButton.classList.toggle('disabled', !!data.analysis_running);
-    }
     if (notificationControls) {
         notificationControls.style.display = data.auto_analyze ? 'block' : 'none';
     }
     if (smsToggle) {
-        smsToggle.checked = !!data.enable_sms;
+        smsToggle.checked = !describing && !!data.enable_sms;
     }
     if (webhookToggle) {
-        webhookToggle.checked = !!data.enable_webhook;
+        webhookToggle.checked = !describing && !!data.enable_webhook;
     }
     if (intervalSlider && document.activeElement !== intervalSlider && typeof data.analysis_interval === 'number') {
         intervalSlider.value = String(data.analysis_interval);
@@ -1188,16 +996,16 @@ function syncAnalysisControls(data) {
     if (modelSelect && document.activeElement !== modelSelect && data.scoring_model) {
         modelSelect.value = data.scoring_model;
     }
-    if (webhookUrl && document.activeElement !== webhookUrl) {
+    if ('webhook_url' in data && webhookUrl && document.activeElement !== webhookUrl) {
         webhookUrl.value = data.webhook_url || '';
     }
-    if (toNumber && document.activeElement !== toNumber) {
+    if ('alert_receiver' in data && toNumber && document.activeElement !== toNumber) {
         toNumber.value = data.alert_receiver || '';
     }
     if (cooldownInput && document.activeElement !== cooldownInput && typeof data.alert_cooldown === 'number') {
         cooldownInput.value = String(data.alert_cooldown);
     }
-    if (customMessage && document.activeElement !== customMessage) {
+    if ('custom_msg' in data && customMessage && document.activeElement !== customMessage) {
         customMessage.value = data.custom_msg || '';
     }
     if (overlayToggle) {
@@ -1205,34 +1013,17 @@ function syncAnalysisControls(data) {
     }
 }
 
-function updateCameraSecurityHint() {
-    const status = document.getElementById('camera-publish-status');
-    const button = document.getElementById('reload-camera-src-btn');
-    const needsHttps = window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-    if (needsHttps) {
-        if (status) {
-            status.textContent = 'Phone camera sharing requires HTTPS. Open the Public UI HTTPS link from run.sh before starting Camera SRC.';
-        }
-        if (button) {
-            button.disabled = true;
-        }
-    } else if (button) {
-        button.disabled = false;
-    }
-}
-
 function updateSystemMetrics(data) {
+    window.modelPerformance?.sample(data);
     document.getElementById('cpu-usage').textContent = (data.cpu_percent || 0) + '%';
 
     if (data.ram) {
         document.getElementById('ram-usage').textContent = (data.ram.percent || 0) + '%';
     }
 
-    if (data.gpu) {
-        document.getElementById('gpu-usage').textContent = (data.gpu.utilization_percent || 0) + '%';
-    } else {
-        document.getElementById('gpu-usage').textContent = 'N/A';
-    }
+    const utilization = data.gpu?.utilization_percent;
+    const valid = Number.isFinite(utilization) && utilization >= 0 && utilization <= 100;
+    document.getElementById('gpu-usage').textContent = valid ? utilization + '%' : 'N/A';
 }
 
 async function updateAnalysisConfig(config) {
@@ -1244,12 +1035,14 @@ async function updateAnalysisConfig(config) {
         });
         const data = await response.json();
         if (!data.success) {
-            showToast('Failed to update config', 'error');
+            uiActions.notice(data.error || 'Failed to update config');
+            loadStatus();
         } else if (data.status) {
             updateRiskStatus(data.status);
         }
     } catch (error) {
-        console.error('Update config error:', error);
+        uiActions.notice('Failed to update config');
+        loadStatus();
     }
 }
 
@@ -1262,12 +1055,14 @@ async function updateNotificationSettings(settings) {
         });
         const data = await response.json();
         if (!data.success) {
-            showToast('Failed to update notifications', 'error');
+            uiActions.notice(data.error || 'Failed to update notifications');
+            loadStatus();
         } else if (data.status) {
             updateRiskStatus(data.status);
         }
     } catch (error) {
-        console.error('Update notifications error:', error);
+        uiActions.notice('Failed to update notifications');
+        loadStatus();
     }
 }
 
@@ -1276,18 +1071,22 @@ function initializeAccordion() {
     const headers = document.querySelectorAll('.accordion-header');
 
     headers.forEach(header => {
+        header.setAttribute('aria-controls',header.dataset.target);
+        header.setAttribute('aria-expanded',String(header.classList.contains('active')));
+        header.querySelector('.accordion-icon')?.setAttribute('aria-hidden','true');
         header.addEventListener('click', () => {
             const target = header.getAttribute('data-target');
             const content = document.getElementById(target);
             const isActive = header.classList.contains('active');
 
             // Close all accordions
-            document.querySelectorAll('.accordion-header').forEach(h => h.classList.remove('active'));
+            headers.forEach(h => {h.classList.remove('active');h.setAttribute('aria-expanded','false');});
             document.querySelectorAll('.accordion-content').forEach(c => c.classList.remove('active'));
 
             // Open clicked accordion if it wasn't active
             if (!isActive) {
                 header.classList.add('active');
+                header.setAttribute('aria-expanded','true');
                 content.classList.add('active');
             }
         });
@@ -1295,15 +1094,17 @@ function initializeAccordion() {
 }
 
 // ==================== Toast Notification ====================
+let toastTimer;
 function showToast(message, type = 'success') {
     const toast = document.getElementById('toast');
     window.i18n.text(toast, message);
     toast.classList.add('show');
-
-    setTimeout(() => {
+    toast.dataset.type = type;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
         toast.classList.remove('show');
     }, 3000);
 }
 
 document.addEventListener("language-changed",()=>{updateStreamUrls();updateSourceTileStates();});
-window.addEventListener("pagehide",()=>sourcePlayerCleanups.forEach(cleanup=>cleanup()));
+window.addEventListener("pagehide",()=>tiles.forEach(releaseTile));

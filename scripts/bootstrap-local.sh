@@ -13,7 +13,7 @@ while [[ $# -gt 0 ]]; do
 done
 case "$arch" in
   x86|x86_64|amd64) arch=x86_64; asset=amd64;;
-  aarch64|arm64) arch=aarch64; asset=arm64v8;;
+  aarch64|arm64) arch=aarch64; asset=arm64;;
   *) echo "Unsupported architecture: $arch" >&2; exit 2;;
 esac
 printf 'Architecture: %s\nMediaMTX: linux_%s\nOllama: official Linux installer (architecture auto-detected)\nCamera: portable software encoder, automatic device mode detection\n' "$arch" "$asset"
@@ -21,6 +21,7 @@ if $with_vllm && [[ "$arch" != x86_64 ]]; then
   echo 'This pinned CUDA 12.6 vLLM profile supports x86_64 only. ARM requires a hardware/JetPack-specific vLLM installation; configure VLLM_BASE_URL for an existing server.' >&2
   exit 2
 fi
+echo "原生預設拉取 Ollama 視覺模型 ${INSTALL_OLLAMA_MODEL:-qwen2.5vl:3b}。另選模型請執行 ./run.sh models。"
 $dry_run && exit 0
 [[ "$(uname -s)" == Linux && "$(uname -m)" == "$arch" ]] || { echo 'Selected architecture does not match this Linux host.' >&2; exit 2; }
 mkdir -p temp logs
@@ -36,11 +37,7 @@ fi
 uv_bin="$PWD/temp/bootstrap/bin/uv"
 if [[ ! -x .venv/bin/python ]]; then "$uv_bin" venv --python /usr/bin/python3 .venv; fi
 "$uv_bin" pip install --python .venv/bin/python -r requirements-service.txt
-if [[ ! -x temp/mediamtx ]]; then
-  curl -fsSL --retry 2 "https://github.com/bluenviron/mediamtx/releases/download/v1.21.1/mediamtx_v1.21.1_linux_${asset}.tar.gz" -o temp/mediamtx.tar.gz
-  tar -xzf temp/mediamtx.tar.gz -C temp mediamtx
-  chmod +x temp/mediamtx
-fi
+bash scripts/install-media.sh temp/mediamtx
 [[ -f .env ]] || cp config/local.env.example .env
 [[ -f .env.vllm ]] || cp config/vllm.env.example .env.vllm
 if ! command -v ollama >/dev/null; then
@@ -60,4 +57,4 @@ if ! command -v tailscale >/dev/null; then
   curl -fsSL --retry 2 https://tailscale.com/install.sh -o temp/install-tailscale.sh
   sh temp/install-tailscale.sh
 fi
-echo 'Ready. Run ./run.sh local-up. Review .env if your camera needs a specific video mode.'
+echo '原生環境已就緒。執行 ./run.sh local-up，或用 ./run.sh models 加裝其他模型。'

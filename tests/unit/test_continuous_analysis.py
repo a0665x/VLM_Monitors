@@ -1,4 +1,5 @@
 import json
+import time
 import numpy as np
 import src.server as server
 from src.shared.state import AppState
@@ -13,14 +14,14 @@ def test_continuous_latest_frame_only_and_no_status_churn(monkeypatch):
     monkeypatch.setattr(worker,'_run_inference',infer)
     worker._analyze()
     assert not calls and not updates
-    state.latest_frame=np.zeros((8,8,3),dtype=np.uint8);state.latest_frame_at=1
+    state.latest_frame=np.zeros((8,8,3),dtype=np.uint8);state.latest_frame_at=time.time()-1
     worker._analyze();count=len(updates);worker._analyze()
     assert len(calls)==1 and len(updates)==count
-    state.latest_frame_at=4 # Intermediate frames are superseded, never queued.
+    state.latest_frame_at=time.time() # Intermediate frames are superseded, never queued.
     worker._analyze();assert len(calls)==2
-    state.selected_source_id='phone';state.selected_frame=state.latest_frame;state.selected_frame_at=1
+    state.selected_source_id='phone';state.selected_frame=state.latest_frame;state.selected_frame_at=time.time()-1
     worker._analyze();worker._analyze();assert len(calls)==3
-    state.selected_frame_at=2;worker._analyze();assert len(calls)==4
+    state.selected_frame_at=time.time();worker._analyze();assert len(calls)==4
 
 
 def test_continuous_checkbox_preserves_interval_and_persists(monkeypatch,tmp_path):

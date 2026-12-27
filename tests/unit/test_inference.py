@@ -4,7 +4,7 @@ import pytest
 
 from src.adapters.ollama_client import OllamaResponse
 from src.pipelines.camera import FrameCapture
-from src.pipelines.inference import InferenceEngine
+from src.pipelines.inference import InferenceEngine, parse_verdict
 from src.services.prompts import PromptStore, RiskPrompt
 
 import numpy as np
@@ -51,7 +51,7 @@ class DummyClient:
 
     async def generate(self, system_prompt: str, user_prompt: str, image_bytes=None) -> OllamaResponse:
         return OllamaResponse(
-            text="unsafe" if self._risk else "clear",
+            text="YES. Object detected" if self._risk else "NO, clear",
             model="dummy",
             latency_ms=100,
             confidence=0.9 if self._risk else 0.1,
@@ -88,3 +88,22 @@ def test_engine_clears_after_acknowledgement():
     engine.ollama_client = DummyClient(risk=False)  # type: ignore
     asyncio.run(engine.process_next_frame())
     assert engine.alert_state.state == "monitoring"
+
+@pytest.mark.parametrize(("answer", "verdict"), [
+    ("  yEs. A cat", "yes"), ("**YES**：有貓", "yes"), ("NO, sign says yes", "no"),
+    ("no", "no"), ("昨日 yes", "unknown"), ("yesterday", "unknown"), ("Not yes", "unknown"),
+    ("YES or NO", "unknown"), ("YES/NO", "unknown"), ("<think>YES</think> NO", "unknown"),
+])
+def test_parse_leading_verdict(answer, verdict):
+    assert parse_verdict(answer) == verdict
+
+
+def test_unstructured_text_cannot_use_adapter_risk_or_explanation_as_verdict():
+    class Ambiguous(DummyClient):
+        async def generate(self, **kwargs):
+            return OllamaResponse(text="The sign says yes", model="test", latency_ms=1, confidence=1, risk=True)
+
+    engine = InferenceEngine(DummyCamera(_jpeg_bytes()), DummyPromptStore(RiskPrompt(text="alert")), Ambiguous(True))
+    _, result, alert = asyncio.run(engine.process_next_frame())
+    assert result.verdict == "unknown" and not result.risk
+    assert alert.message == "Inconclusive"

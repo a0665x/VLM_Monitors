@@ -1,45 +1,19 @@
-# Documentation Inventory
+# 文件維護清單
 
-## Purpose
+[專案導覽](../PROJECT_MAP.md) 是第一層入口。[文件索引](../DOCUMENTATION_INDEX.md) 依讀者和用途組織。功能契約只在對應文件維護，其他文件連結到該處，避免複製整份規格。
 
-This file classifies current Markdown documents so agents know what to read, link, or update without scattering project knowledge again.
+| 變更 | 需同步核對 |
+| --- | --- |
+| 啟動、平台、掛載與模型安裝 | [README](../../README.md)、[SERVICE](../SERVICE.md)、[RUNTIME](../RUNTIME.md)、[TROUBLESHOOTING](../TROUBLESHOOTING.md) |
+| UI 版面與呈現 | [設計規範](../design.md)、[修改前盤點](ui-baseline.md)、[操作契約](../WEBUI_EXPERIENCE.md) |
+| 功能與使用方式 | [PRD](../PRD.md)、[USER_MANUAL](../USER_MANUAL.md)、[SITUATION_ROOM](../SITUATION_ROOM.md)、[WEBUI_EXPERIENCE](../WEBUI_EXPERIENCE.md)、[示意圖](../../docs/DEMO_ASSETS.md) |
+| 來源與權限 | [CLIENT_NETWORK](../CLIENT_NETWORK.md)、[ACCOUNTS_ARCHIVE](../ACCOUNTS_ARCHIVE.md)、[API](../API.md)、[IOS_CLIENT](../IOS_CLIENT.md)、[OpenAPI](../openapi-v1.json) |
+| 結構、引擎、影格排程 | [ARCHITECTURE](../ARCHITECTURE.md)、[MODULES](../MODULES.md)、[ANALYSIS](../ANALYSIS.md) |
+| 回歸及交接 | [BDD](../BDD.md)、[TESTING](../TESTING.md)、[ACCEPTANCE](../ACCEPTANCE.md)、[KNOWN_ISSUES](../KNOWN_ISSUES.md)、[TODO](../TODO.md) |
+| 專案偏好及導覽 | [開發偏好](../ai-dev-experience-preferences.md)、[Graphify](../GRAPHIFY.md)、[專案內既有 onboarding 技能](../../skills/project-spec-onboarding/SKILL.md) |
 
-## Canonical Progressive-Disclosure Entry
+## 歷史邊界
 
-- `spec/PROJECT_MAP.md`: Level 1 onboarding map.
-- `spec/ARCHITECTURE.md`: Level 2 system architecture.
-- `spec/MODULES.md`: Level 2 source ownership map.
-- `spec/RUNTIME.md`: Level 2 runtime and operations reference.
-- `spec/API.md`: Level 2 backend interface map.
-- `spec/TROUBLESHOOTING.md`: operational field notes and bug reminders.
-- `spec/TODO.md`: pending engineering and optimization work.
-- `spec/TESTING.md`: Level 2 verification guidance.
+[PROJECT_OVERVIEW](../PROJECT_OVERVIEW.md) 是演進摘要。[LOCAL_VALIDATION](../LOCAL_VALIDATION.md)、[STRUCTURED_DECISIONS](../STRUCTURED_DECISIONS.md) 與 [CLEANUP_SUMMARY](CLEANUP_SUMMARY.md) 屬當時的測量和設計脈絡。保留量測日期、機型與適用範圍。變更實作時檢查引用路徑和測試證據，再一起更新圖譜與兩份瀏覽器視圖。
 
-## Existing Root Docs
-
-- `README.md`: user-facing Chinese quick start and feature summary. Keep concise and aligned with current port `5000`.
-
-## Spec Supplemental Docs
-
-- `spec/PROJECT_OVERVIEW.md`: broad technical reference. Useful for architecture context, but some details can drift from source; verify against code.
-- `spec/DOCUMENTATION_INDEX.md`: human-facing doc index.
-- `spec/PRD.md`: product requirements and intent.
-- `spec/USER_MANUAL.md`: end-user operation guidance.
-- `spec/references/CLEANUP_SUMMARY.md`: historical cleanup notes.
-
-## Existing `specs/`
-
-- `specs/FAQ.md`: critical troubleshooting and lessons learned. Keep in place for now because existing docs reference it. Link from `spec/PROJECT_MAP.md`.
-
-## Missing Or Stale References Found During Spec Setup
-
-- `AGENTS.md` was referenced by older docs but was not present in the project root.
-- `README_FLASK.md` was referenced by older docs but was not present in the project root.
-- Some older docs referenced Streamlit port `8501`; the current Docker runtime serves Flask on `5000`.
-
-## Update Rules
-
-- Keep the public GitHub landing document at the project root as `README.md`.
-- Add architecture and agent-onboarding summaries under `spec/`.
-- Update `spec/PROJECT_MAP.md` whenever adding, renaming, or deprecating spec files.
-- Before changing MediaMTX/HLS/camera behavior, read `specs/FAQ.md`.
+不把測試帳號、密鑰、QR 私人網址、原始相機畫面、模型或快取納入文件索引。圖譜與當次驗證器的詳細輸出保留於本機。

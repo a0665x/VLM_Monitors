@@ -1,144 +1,19 @@
-# Situation Room
+# 多相機工作台
 
-## Summary
+| 選擇 | 作用範圍 | 可變更者 | 切換後 |
+| --- | --- | --- | --- |
+| 觀看／放大 | 當前裝置與分頁 | 已登入使用者 | 只替換播放器，其他裝置不受影響。 |
+| AI 來源 | 整台主機 | 管理員 | 取消舊分析結果、更新世代，變更全站選擇。 |
+| 錄影相機 | 當前帳號 | 帳號本人 | 僅切換檢視不會更改錄影。確認改錄另一台後才清除前一台的取樣上下文。 |
 
-This document describes the current multi-source runtime, not a future plan.
+持續監控時，全站一個模式套用於各路鏡頭。Jev 限制在確認清單內。每張卡片顯示處理時間，焦點相機顯示完整判斷。下方的[事件時間軸](../static/js/timeline.js)獨立選擇來源，平移時間不會更動任何相機設定。詳見[監控契約](ANALYSIS.md)。
 
-## Current Roles
+## 來源狀態
 
-The browser UI now has two explicit roles:
+- 本機 ID 是 `agx-local`，媒體 path 是 `camera`。遠端 ID 和 path 相同。標籤可翻譯或重新命名，關聯依據始終是 ID。
+- [來源登記](../src/server.py) 管理線上與離線，控制 API 的 ready 狀態才代表可播放。可在 [API](API.md) 比較 false 與 null。心跳更新本身不重建播放連線。
+- 主機 [app.js](../static/js/app.js) 維護來源卡片和單一 AI 提示。[client.js](../static/js/client.js) 把觀看和分享分開，放大時釋放縮圖訂閱，切到分享頁暫停隱藏畫面的播放器。分享仍可在觀看頁持續。
+- 明確斷開會移除遠端來源，意外失聯約 30 秒後標記離線。選中來源失效會切回主機，即使 USB 尚無畫面也只能顯示等待。雲端模式必須停止並重新同意。
+- [錄影](ACCOUNTS_ARCHIVE.md) 不隨 AI 改變。離線來源在錄影頁可保留原名稱和歷史記錄，使用者仍能停止錄影。
 
-- `Situation Room`
-- `Camera SRC`
-
-Browsers first land on a role gate. The selected role is stored in browser `localStorage` so the same device usually returns to the same role on reload.
-
-## Situation Room
-
-Situation Room is the shared operator dashboard hosted by the service-host backend.
-
-Current rules:
-
-- multiple browsers can open Situation Room at the same time
-- these browsers are controlling the same backend state
-- clients see the same source grid and Risk Intelligence state
-- clients can select exactly one source for VLM analysis
-- clients can disconnect remote source tiles manually
-
-Per-tile behavior:
-
-- selected source -> green border + `MONITORED`
-- selected source action button -> `Monitoring`
-- selected source with risk -> red flashing border
-- offline source -> dimmed
-- remote source -> `Disconnect` button
-
-## Camera SRC
-
-Camera SRC is for browser-based camera publishing only.
-
-Current flow:
-
-1. operator selects `Camera SRC`
-2. browser stays idle; it does not auto-register a source just by entering the role
-3. operator fills `source id` and `label`
-4. operator presses `Start Camera Sharing`
-5. frontend registers the source, starts heartbeat, and opens the MediaMTX publish page in a new tab/window
-6. operator grants camera permission there and starts publishing
-
-## Why Publish Opens In A New Tab
-
-For iPhone/Safari, camera permission is unreliable when the publish page is embedded as a cross-origin iframe.
-
-The current implementation therefore opens:
-
-```text
-https://<public-webrtc-base>/<source_id>/publish
-```
-
-in a top-level tab/window so Safari can prompt for camera access more reliably.
-
-## URLs
-
-Local service-host operator URL:
-
-```text
-http://localhost:5000
-```
-
-Remote phone Camera SRC URL:
-
-```text
-Public UI printed by ./run.sh up
-(through either ngrok or Tailscale, depending on the startup tunnel selection)
-```
-
-The frontend internally uses the printed `Public RTC` base URL for:
-
-- source tile playback
-- Camera SRC publish page
-
-For HTTPS `Situation Room` viewing on phones, the frontend can use same-origin proxied HLS playback to avoid ngrok/WebRTC iframe problems. `run.sh` is now responsible for choosing and printing the correct HTTPS entry path first.
-
-## Mobile Layout Contract
-
-`static/css/style.css` defines a dedicated phone layout at `max-width: 600px`:
-
-- all Situation Room source grids collapse to one column
-- header metrics compact without hiding runtime status
-- source actions use touch-sized controls with a 44 px minimum target
-- the control panel returns to normal document scrolling rather than a nested viewport-height scroller
-- the role gate behaves as a bottom sheet
-- toasts span the available width above the device safe area and announce updates through an ARIA live region
-- keyboard focus remains visible and touch presses receive tactile feedback
-- coarse-pointer devices do not inherit hover-only transforms
-- `viewport-fit=cover` and `env(safe-area-inset-*)` support notched iOS devices
-- `prefers-reduced-motion` disables nonessential animation
-
-Treat 390x844 and 360x800 as the minimum phone smoke-test viewports. Mobile controls must not depend on hover or create horizontal document overflow.
-
-## Source Registry
-
-Backend source registry fields currently include:
-
-- `id`
-- `label`
-- `kind`
-- `status`
-- `is_local`
-- `last_seen`
-- `rtsp_url`
-- `webrtc_url`
-- `publish_url`
-- `hls_url`
-
-Current important IDs:
-
-- `agx-local`: service host local camera source
-- browser-provided source ids such as `phone-a`, `front-door`, `warehouse-2`
-
-## Analysis Routing
-
-Only one source is analyzed at a time.
-
-Rules:
-
-- if selected source is `agx-local`, VLM uses the local `latest_frame`
-- if selected source is remote, backend starts a selected-source frame tap from the remote MediaMTX path
-- newly selected remote sources may need a short warm-up before the first analysis frame is available
-- if selected remote source disappears, backend falls back to `agx-local`
-
-Source switching resets visible risk state so the old source result is not shown on the new source.
-
-## Tunnel-Related Notes
-
-- `ngrok` is simple but can hit request or plan limits during long-running phone sessions.
-- `Tailscale` is now supported directly from `run.sh` as another HTTPS path.
-- If Tailscale operator permission is missing, `run.sh` can prompt to run the required `sudo` commands for `5000` and `8889`.
-
-## Known Constraints
-
-- Browser role persistence is local to each browser profile.
-- Browser pop-up blocking can interfere with opening the publish page.
-- End-to-end mobile browser testing is still manual.
-- Local LAN HTTP URLs are useful for desktop debugging but are not the preferred phone Camera SRC path.
+驗證時先用兩個獨立工作階段觀看，再發布手機、切換 AI、啟用該手機錄影、停止分享並從離線錄影頁關閉。對應 [瀏覽器驗收](../scripts/validate-platform.cjs) 與 [來源行為測試](../tests/behavior/platform.feature)。

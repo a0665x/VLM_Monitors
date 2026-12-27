@@ -16,6 +16,10 @@ def safe_destination(value):
     allowed={'/','/#monitor','/#settings','/#connect','/join','/join?mode=watch','/join?mode=publish','/archive'}
     return value if value in allowed else '/join'
 
+PUBLISH_ROUTES = {prefix + action for prefix in ('/api/sources/', '/api/v1/sources/')
+                  for action in ('register', 'heartbeat', 'disconnect')}
+
+
 class Accounts:
     def __init__(self, directory):
         self.root=Path(directory);self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -61,6 +65,11 @@ class Accounts:
             row=db.execute('SELECT count FROM attempts WHERE key=?',(key,)).fetchone()
             if row and row['count']>=10:abort(429,description='Too many attempts. Try again in 15 minutes.')
             db.execute('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1',(key,now+900))
+        return key
+    def accept_attempt(self, key):
+        # Only failures consume the 15-minute allowance. Keep prior failed attempts.
+        with self.connect() as db:
+            db.execute('UPDATE attempts SET count=MAX(0, count-1) WHERE key=?', (key,))
     def bootstrap(self,token,email,name,password):
         if not secrets.compare_digest(str(token),self.setup_token):raise ValueError('Invalid setup code')
         if not isinstance(password,str) or not 6<=len(password)<=128:raise ValueError('Use a password with 6–128 characters')
@@ -102,16 +111,18 @@ def init_accounts(app,directory=None):
         return jsonify(user=store.current(),csrf=session['csrf'],setup_required=not store.initialized(),google_enabled=bool(oauth))
     @bp.route('/auth/setup',methods=['POST'])
     def setup():
-        store.rate_limit();data=request.get_json(silent=True) or {}
+        attempt=store.rate_limit();data=request.get_json(silent=True) or {}
         try:uid=store.bootstrap(data.get('code',''),data.get('email',''),data.get('name',''),data.get('password',''))
         except ValueError as exc:return jsonify(error=str(exc)),400
+        store.accept_attempt(attempt)
         store.login(uid);return jsonify(success=True)
     @bp.route('/auth/login',methods=['POST'])
     def login():
-        store.rate_limit();data=request.get_json(silent=True) or {};password=data.get('password','')
-        if not isinstance(password,str) or len(password)>128:abort(400)
+        attempt=store.rate_limit();data=request.get_json(silent=True) or {};password=data.get('password','')
+        if not isinstance(password,str) or len(password)>128:return jsonify(error='Invalid password'),400
         with store.connect() as db:row=db.execute('SELECT id,password FROM users WHERE email=?',(str(data.get('email','')).lower().strip(),)).fetchone()
         if not row or not row['password'] or not check_password_hash(row['password'],password):return jsonify(error='Email or password is incorrect'),401
+        store.accept_attempt(attempt)
         store.login(row['id']);return jsonify(success=True)
     @bp.route('/auth/logout',methods=['POST'])
     def logout():
@@ -149,6 +160,8 @@ def init_accounts(app,directory=None):
     app.register_blueprint(bp)
     @app.before_request
     def guard():
+        if request.method in ('GET', 'HEAD') and (request.path.startswith('/static/') or request.path == '/healthz'):
+            return
         g.user=store.current()
         if request.method not in ('GET','HEAD','OPTIONS'):
             expected=session.get('csrf','');provided=request.headers.get('X-CSRF-Token','')
@@ -158,15 +171,24 @@ def init_accounts(app,directory=None):
             origin_ok=origin in {request.host_url.rstrip('/'),public} and bool(origin)
             if not ((expected and secrets.compare_digest(expected,provided)) or (signaling and origin_ok)):
                 return jsonify(error='Request expired. Reload the page.'),403
-        if request.path.startswith('/static/') or request.path in {'/login','/setup','/auth/status','/auth/setup','/auth/login','/auth/google','/auth/google/callback'}:return
+            if request.is_json and not isinstance(request.get_json(silent=True), dict):
+                return jsonify(error='Expected a JSON object'), 400
+        if request.path.startswith('/static/') or request.path in {'/healthz','/login','/setup','/auth/status','/auth/setup','/auth/login','/auth/google','/auth/google/callback'}:return
         if not g.user:
             if request.path.startswith(('/api/','/proxy/','/auth/')):return jsonify(error='Sign in required'),401
             return redirect('/login?'+urlencode({'next':safe_destination(request.full_path.rstrip('?'))}))
+        if request.path=='/' and g.user['role']!='admin':
+            return redirect('/join')
         if request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith('/api/'):
-            if request.path in {'/api/sources/register','/api/sources/heartbeat','/api/sources/disconnect'}:
+            if request.path in PUBLISH_ROUTES:
                 import re
-                data=request.get_json(silent=True) or {};source=str(data.get('source_id',''))
-                if not re.fullmatch(r'[a-z0-9_-]{1,100}',source) or source in {'camera','agx-local'}:return jsonify(error='Invalid source'),400
+                data=request.get_json(silent=True)
+                if not isinstance(data,dict) or not isinstance(data.get('label',''),str):
+                    return jsonify(error='Invalid source'),400
+                source=data.get('source_id')
+                if not isinstance(source,str) or not isinstance(data.get('media_connected',False),bool) or len(data.get('label',''))>80:
+                    return jsonify(error='Invalid source'),400
+                if not re.fullmatch(r'[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?',source) or source in {'camera','agx-local'}:return jsonify(error='Invalid source'),400
                 with store.connect() as db:
                     db.execute('BEGIN IMMEDIATE')
                     owner=db.execute('SELECT user_id FROM source_owners WHERE source_id=?',(source,)).fetchone()
@@ -178,8 +200,7 @@ def init_accounts(app,directory=None):
             with store.connect() as db:owner=db.execute('SELECT user_id FROM source_owners WHERE source_id=?',(source,)).fetchone()
             if not owner or (owner['user_id']!=g.user['id'] and g.user['role']!='admin'):return jsonify(error='Camera publishing is not authorized'),403
         if request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith('/api/'):
-            member_routes={'/api/sources/register','/api/sources/heartbeat','/api/sources/disconnect'}
-            if not request.path.startswith('/api/archive') and request.path not in member_routes and g.user['role']!='admin':return jsonify(error='Administrator access required'),403
+            if not request.path.startswith('/api/archive') and request.path not in PUBLISH_ROUTES and g.user['role']!='admin':return jsonify(error='Administrator access required'),403
     @app.after_request
     def headers(response):
         if request.path.startswith(('/api/','/auth/','/proxy/')):response.headers['Cache-Control']='no-store'

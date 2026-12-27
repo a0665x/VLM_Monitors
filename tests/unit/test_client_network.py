@@ -36,7 +36,7 @@ def test_webrtc_proxy_preserves_patch_and_location(monkeypatch):
     assert response.headers['Location']=='/proxy/webrtc/phone-test/whip/session-id'
     assert response.headers['ETag']=='"session"'
     assert calls[0][0]=='PATCH'
-    assert calls[0][1]=='http://127.0.0.1:8889/phone-test/whip/session-id?test=1'
+    assert calls[0][1]=='http://127.0.0.1:18889/phone-test/whip/session-id?test=1'
     assert calls[0][2]['headers']['If-Match']=='"session"'
     assert calls[0][2]['content']==b'candidate'
 
@@ -70,3 +70,81 @@ def test_join_serves_without_device_role_gate():
     assert response.status_code==200
     assert b'id="role-gate"' not in response.data
     assert b'https://console.tailscale.com/admin/machines' in response.data
+
+
+def route_script():
+    import runpy
+    from pathlib import Path
+    return runpy.run_path(str(Path(__file__).resolve().parents[2]/'scripts/docker-tailnet.py'))
+
+
+def test_private_serve_retries_only_the_exact_proxy_on_authorization_denial(monkeypatch):
+    from types import SimpleNamespace
+    runner = route_script()
+    calls=[]
+    def run(args,**kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=int(len(calls)==1),
+                               stderr='401 Unauthorized: must be root to serve a path or Unix socket')
+    monkeypatch.setattr(runner['subprocess'],'run',run)
+    monkeypatch.setattr(runner['shutil'],'which',lambda _: '/usr/bin/sudo')
+    monkeypatch.setattr(runner['os'],'geteuid',lambda: 1000)
+    monkeypatch.setattr(runner['os'],'access',lambda path,mode: path=='/usr/bin/tailscale')
+    monkeypatch.setattr(runner['sys'],'stdin',SimpleNamespace(isatty=lambda:False))
+    runner['enable_serve'](15443,15050)
+    args=['serve','--bg','--https=15443','http://127.0.0.1:15050']
+    assert calls==[['tailscale',*args],['sudo','-n','/usr/bin/tailscale',*args]]
+
+
+def test_no_sudo_on_unrelated_errors_or_existing_public_routes(monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+    runner=route_script()
+    calls=[]
+    def run(args,**kw):
+        calls.append(args)
+        return SimpleNamespace(returncode=1,stderr='port busy')
+    monkeypatch.setattr(runner['subprocess'],'run',run)
+    with pytest.raises(SystemExit, match='port busy'):
+        runner['enable_serve'](15443,15050)
+    assert len(calls)==1
+    status=dict(BackendState='Running',Self={'DNSName':'example.ts.net.'})
+    host='example.ts.net:15443'
+    config={'AllowFunnel':{host:True}}
+    monkeypatch.setitem(runner['configure'].__globals__,'read_config',lambda *args: status if args[0]=='status' else config)
+    with pytest.raises(SystemExit,match='HTTPS'):
+        runner['configure'](True)
+    config['Web']={host:{'Handlers':{'/':{'Proxy':'http://127.0.0.1:15050'}}}}
+    with pytest.raises(SystemExit,match='Funnel'):
+        runner['configure'](True)
+    assert len(calls)==1
+
+
+def test_live_ice_patch_is_scoped_idempotent_and_rejects_unrelated_profiles(monkeypatch):
+    import io
+    import json
+    import pytest
+    runner=route_script()
+    changes=[]
+    config=dict(webrtcAddress='127.0.0.1:18889', webrtcIPsFromInterfaces=False, rtspAddress='127.0.0.1:8554',
+                webrtcLocalUDPAddress='127.0.0.1:8189',webrtcLocalTCPAddress='',webrtcAdditionalHosts=['127.0.0.1'])
+    class API:
+        def open(self,request,timeout):
+            if isinstance(request,str):
+                assert request=='http://127.0.0.1:9997/v3/config/global/get'
+                return io.BytesIO(json.dumps(config).encode())
+            assert request.method=='PATCH' and request.full_url=='http://127.0.0.1:9997/v3/config/global/patch'
+            changes.append(json.loads(request.data))
+            config.update(changes[-1])
+            return io.BytesIO(b'{}')
+    monkeypatch.setitem(runner['activate_ice'].__globals__,'build_opener',lambda *_:API())
+    runner['activate_ice']('100.80.1.2')
+    runner['activate_ice']('100.80.1.2')
+    assert changes==[dict(webrtcLocalUDPAddress='100.80.1.2:8189',webrtcLocalTCPAddress='100.80.1.2:8189',
+                          webrtcAdditionalHosts=['100.80.1.2'])]
+    with pytest.raises(SystemExit):
+        runner['activate_ice']('192.168.1.2')
+    config['rtspAddress']='127.0.0.1:8555'
+    with pytest.raises(SystemExit):
+        runner['activate_ice']('100.80.1.2')
+    assert len(changes)==1

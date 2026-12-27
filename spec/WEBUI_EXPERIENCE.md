@@ -1,52 +1,35 @@
-# Portable installation and monitoring workspace
+# Web 介面與互動規格
 
-## Entry points
+每次修改介面前，先讀[設計規範與最新驗收紀錄](design.md)。本頁定義功能與互動，視覺優先級、間距與按鈕尺寸依設計規範驗收。
 
-Run `./run.sh` in an interactive Linux terminal to select x86_64 or aarch64 installation, start/restart/status, optional vLLM, or Tailscale sharing. Noninteractive invocations without arguments print help. Existing Docker commands remain available for legacy deployments.
+## 入口和資訊層次
 
-`./run.sh setup --arch x86_64 --dry-run` and `--arch aarch64 --dry-run` preview the install plan without modifying the machine. Actual installation rejects an architecture mismatch. Debian/Ubuntu prerequisites are installed via sudo when missing. Existing `.env` files are preserved. New installs use automatic camera mode detection and software H264; explicit camera dimensions can be set in `.env`.
+| 畫面 | 優先資訊與動作 | 限制 |
+| --- | --- | --- |
+| [登入](../static/login.html) | 首次設定與一般登入使用同一表單，按狀態顯示設定碼。 | 成功後只返回支援的站內位置，失敗保留可修正的表單。 |
+| [主機](../static/index.html) | 「AI 智能監控」原位開關在影像上方。模型名稱可進入設定，開關狀態與伺服器同步。啟用後，鏡頭與手機監控頁邊緣顯示流光。每台相機的紅色警報單獨顯示，關閉、斷線或過期時熄燈。 | 只有管理員能更改設定。資源指標描述系統整體負載。 |
+| [設定](../static/js/profiles.js) | 先分 VLM 和 JEV。依分析任務顯示模型、視覺引擎、提示或情境。保留原直播與啟停控制，切換時標示目前生效的組合。 | 有效選擇和完整輸入自動更新。缺少服務時保留原設定，提供前置步驟。下載、刪除與雲端傳圖需要明確動作。沒有麥克風時停用聲音偵測。 |
+| [畫面解說](../static/js/app.js) | 逐路字幕顯示在影像上方，保留解說問題、監控開關和錄影操作。[手機觀看](../static/js/client.js)依來源顯示字幕。 | 事件時間軸收起，停用門檻、通知、聲音與新增情境，切回監控後恢復。 |
+| [情境分數](../static/js/decisions.js) | 監控和設定共用一張圖，監控頁與時間軸等寬。設定中用 1 至 5 級靈敏度控制警報，1 最敏感。X 軸只列啟用情境，柱高使用當次推論的分數。 | 圖表保留高度、表格列和展開狀態。無新結果時顯示空格。每柱只標分數與警報記號，紅框和時間軸只依平滑後的結果。 |
+| [模型表現](../static/js/performance.js) | 「設定 → 模型表現」按模型列出最近一段的平均每幀耗時、每秒推論、系統 GPU 和 RAM。展開「上次結果」可讀取完整回答。所有頁面均只提供連續監控開關。 | 僅計入本瀏覽器收到的聚焦鏡頭成功結果。資源數字為整機取樣。缺值顯示破折號。 |
+| [事件時間軸](../static/js/timeline.js) | 跟隨時「現在」在時間刻度的 75%，支援拖曳。點彩色區間開啟[預覽](../static/js/event-review.js)，斜紋區間可逐筆切換。 | 縮圖邊緣以事件色緩慢旋轉，減少動態時維持靜態。按縮圖或播放才載入影片。更多資訊收在同一視窗。 |
+| [手機連線](../static/js/connect.js) | 顯示私人 HTTPS 狀態、QR、加入網址或下一步指引。 | 位址不可用時不呈現失效 QR 或私人憑證。 |
+| [Client](../static/join.html) | 觀看和提供鏡頭分頁，顯示主機連線、媒體狀態與共享的 AI 結果。僅在觀看時標記聚焦相機的監控狀態。 | 觀看不要求相機權限。分享期間無論分頁皆有停止按鈕和麥克風狀態。 |
+| [個人錄影](../static/archive.html) | 選擇相機、日期與錄影模式。播放器下方按實際時間顯示錄影片段與事件。事件列表預設只顯示時間和類別，點選一筆才展開，鍵盤操作同步 aria-expanded。切換日期或相機會清空舊事件。前後一天按鈕有讀屏名稱，選到今天即停用後一天。 | 來源離線可關閉既有錄影，不能將它當作可用的新來源。 |
 
-The installer uses architecture-specific MediaMTX 1.21.1 and the [official Ollama Linux installer](https://docs.ollama.com/linux), reuses an existing Ollama installation, and pulls `qwen2.5vl:3b` (override with `INSTALL_OLLAMA_MODEL`). ARM64 is a general Linux path, not a Jetson-only path. Physical ARM hardware was not available for validation.
+## 回饋、語言和可及性
 
-The optional pinned vLLM profile targets x86 NVIDIA CUDA 12.6, tested on this RTX 2080 Ti. Other hardware requires an appropriate [vLLM installation](https://docs.vllm.ai/en/stable/getting_started/installation/) and `VLLM_BASE_URL`. ARM installation of this x86 wheel is explicitly rejected. The install menu does not configure NVIDIA drivers or pretend all ARM devices use JetPack.
+- [來源狀態](../static/js/app.js)逐鏡頭顯示偵測中、觸發、等待或錯誤，彩色流光與紅色警報框都附有文字。使用者偏好減少動態時停用巡光與呼吸動畫。監控與設定共用同一個播放器。
+- 條件旁的[口述按鈕](../static/js/workspace.js)僅在按下後啟動。要求 [processLocally](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally) 並先檢查 [available](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/available_static)。無法在裝置端辨識時保留文字輸入，不自動改用遠端辨識。
 
-## Main workflow
+- [決策面板](../static/js/decisions.js) 清楚區分尚未分析、分析中、結果、證據不足和失敗。各情境使用同一張分布圖，另提供表格。多情境畫面不使用二元「安全」燈號。雲端確認對話框顯示所選來源與監控期間的持續分享範圍。
+- 開始分享才要求相機權限，拒絕後回到可重試狀態。[分享模組](../static/js/publisher.js) 在停止操作時先釋放鏡頭與音軌，再處理網路清理。重新連線時顯示等待狀態。離線或服務錯誤不能留下看似正常的播放提示。
+- [i18n.js](../static/js/i18n.js) 配合 [locales.js](../static/js/locales.js) 支援繁中、英、日、韓。語言存於瀏覽器，跨分頁同步，保留相機名稱、帳號、提示詞與模型原始輸出。
+- [版面與設計令牌](../static/css/design.css) 於各頁樣式之後載入。手機底部四個入口預留空間，提示不攔截觸控。窄版先呈現第一路影像與監控操作，其他來源依序排列。切換分頁回到頁首，直播元件持續掛載。
+- 主機五項預設情境在 320 至 430 px 可一次讀完，長名稱可在完整分佈查閱。時間軸色帶按實際時間繪製，點擊區最小 44 × 44。相鄰點擊區重疊時先列出可選時段，確認選取後載入該事件的縮圖。此選單不更改後端事件分組。操作測試見 [layout.cjs](../tests/integration/layout.cjs)。
+- [共用樣式](../static/css/operations.css) 配合各頁 CSS，支援手機安全區、鍵盤焦點、觸控和減少動態。監控群組名稱使用可見標題。設定開關只有一個標籤，點選範圍 50 × 44 CSS 像素，支援空白鍵。切換分頁支援方向鍵、Home 與 End。關閉的進階面板不能收到焦點。
+- 自動檢查覆蓋主機 375、768、1024、1440 像素與用戶端 320、390、430 像素。測量整頁溢出、裁切、主要按鈕高度和焦點可見性。角色定位與 axe 檢查詳見 [TESTING](TESTING.md)。
 
-1. Open the monitoring workspace. Live camera stays visible.
-2. Select person, baby distress, fire, smoke, pet, or custom criteria. Selecting a preset immediately persists its prompt through the existing prompt API; it does not start monitoring automatically.
-3. Edit the prompt if needed and press Apply. Unsaved edits are labeled. Baby distress is visual only; the separate audio feature is an amplitude trigger, not a crying classifier.
-4. Analyze once or start/pause continuous monitoring. The interval is the wait after each inference completes.
-5. Results distinguish waiting, running, error, target detected, and no target detected. The old binary score is no longer presented as a confidence probability.
+## 需要人工判讀的項目
 
-Settings contain the engine/model, analysis interval, consecutive-trigger threshold, overlay, notification and camera/audio controls. Native dialogs support Escape and focus handling. Phone layout stacks controls and camera with two-column scenario cards.
-
-## Engine API
-
-- `GET /api/settings/engine?backend=ollama|vllm`: readiness, models, active backend/model.
-- `POST /api/settings/engine`: `{ "backend": "ollama", "model": "qwen2.5vl:3b" }`.
-- Invalid request: 400. Inference in flight: 409. Unavailable engine/model: 503; old client/settings remain active.
-- Successful changes replace the inference client under the inference lock and atomically persist `temp/engine-settings.json`. Saved engine settings override `.env` defaults on startup. Deleting that settings file restores environment defaults.
-- Engine selection connects to an already running server. It does not start arbitrary processes or download models from the web request. With limited GPU memory, stop/unload the other engine before starting vLLM.
-
-## Private mobile viewing
-
-`GET /api/share` reads local Tailscale status and Serve configuration, with bounded subprocess timeouts. It returns a share URL only when HTTPS port 443 routes `/` to this service's loopback port and Funnel is not enabled. `GET /api/share/qr.svg` generates the QR locally; no camera or URL is sent to a third-party QR service. Inactive sharing returns 409 for QR.
-
-The operator enables sharing with `./run.sh local-tailnet` or the installation menu. Mobile devices need membership and access to the same Tailnet. HTTPS viewing uses the existing same-origin HLS proxy. This is a shared control workspace, not per-user authentication or a read-only viewer.
-
-## Validation
-
-36 tests passed, 1 legacy Gradio test module skipped. Tests cover atomic engine settings, busy/unavailable behavior, matching/private Serve routes, SVG QR generation, and existing API/playback regressions. Browser tests cover preset application and live Ollama analysis (about 2.9 seconds in this run); vLLM unavailable state disables Apply. x86/ARM64 installer plans and shell/JavaScript syntax checked. Full clean-machine/physical ARM installation and a remote iPhone scan require those devices and active Tailscale Serve.
-
-Final browser pass also verified start/pause, saved Ollama settings after service restart, and a 390 px viewport with no horizontal overflow. Sharing remains inactive pending explicit permission; no remote scan has been claimed.
-
-新版手機掃碼與相機網路參見 [CLIENT_NETWORK.md](CLIENT_NETWORK.md)。QR 現在指向 `/join`，本機 Tailscale Serve 已由使用者啟用。
-
-## Sidebar and languages (2026-09-26)
-
-- Host navigation: **Monitor**, **Connect phones**, **Settings**, with hash links; bottom navigation on narrow screens.
-- Settings owns the runtime Ollama/vLLM engine and model selector. Apply verifies availability, saves the selection, and affects subsequent inference without a service restart. An unavailable engine cannot be applied. Engine processes must already be running.
-- Display languages: English (default), Traditional Chinese, Japanese, Korean. Stored per browser/origin as `vlm-language`; language changes also synchronize same-origin tabs.
-- Host and `/join` share `locales.js` and `i18n.js`. User prompts, source names, model identifiers and raw model output are preserved. Switching language does not restart camera publishing.
-- Static text is annotated once and dynamic status text uses `i18n.text`. Translation uses text nodes, never HTML from model output.
-- Browser checks: all four locales, runtime Ollama apply, unavailable vLLM, desktop and 390px mobile layouts. Real iOS testing remains separate from browser viewport checks.
+由熟悉行動輔助功能的使用者確認 VoiceOver 朗讀順序、長翻譯下的按鈕語意、低光畫面上的狀態對比及持續分析時的播報頻率。實機 iOS 前背景切換、軟鍵盤、橫向顯示和鏡頭權限提示仍需另外測試。可比較 [合成示範](../docs/DEMO_ASSETS.md) 與 [自動驗收結果](ACCEPTANCE.md)。

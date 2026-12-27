@@ -1,13 +1,30 @@
-window.navigateHost = async function(page) {
+window.navigateHost = async function(page, preset) {
     if(!['monitor','connect','settings'].includes(page))page='monitor';
+    stopDictation?.();
+    if(document.body.dataset.page==='settings' && page!=='settings')await analysisProfile.leave();
+    const changed = document.body.dataset.page !== page;
     document.body.dataset.page=page;
+    if (changed) window.scrollTo({top:0,behavior:'instant'});
     document.getElementById('settings-dialog').hidden=page!=='settings';
     document.querySelectorAll('[data-page-link]').forEach(b=>{if(b.dataset.pageLink===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
     if(location.hash!=='#'+page) history.replaceState(null,'','#'+page);
+    // Move only the chart. The live player and the chart's expanded table keep their state.
+    const chart=document.getElementById('decision-panel');
+    if(chart){
+        const slot=page==='settings'?document.getElementById('settings-chart'):document.getElementById('monitor-chart');
+        if(chart.parentElement!==slot)slot.append(chart);
+    }
+    renderSourceGrid();
+    if(page==='monitor')loadSources();
     if(page==='connect')updateConnectEntry();
     if(page==='settings'){
-        try{const r=await fetch('/api/service');const d=await r.json();document.getElementById('engine-select').value=d.inference_backend;}catch{}
-        refreshEngine();
+        window.modelPerformance.render();
+        window.refreshRecordingLimit();
+        loadVideoDevices();
+        loadAudioDevices();
+        const opening=window.analysisProfile.open(preset);
+        window.scrollTo(0,0);
+        await opening;
     }
 };
 document.addEventListener('DOMContentLoaded',()=>{

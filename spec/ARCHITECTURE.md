@@ -1,154 +1,49 @@
-# Architecture
+# 系統架構
 
-## Summary
+**觀看按裝置、AI 按全站、錄影按帳號。** 手機與主機共用登入和來源識別碼。讀取影像只建立播放連線，不更動分析或錄影設定。
 
-VLM_Monitors is a Jetson-targeted local monitoring stack. The current production-shaped path is Docker -> `src/server.py` -> Flask/Socket.IO UI -> GStreamer camera capture -> MediaMTX RTSP/HLS/WebRTC -> Ollama VLM analysis and notifications.
-
-## Runtime Boundary
-
-Current primary entrypoint:
-
-```text
-Dockerfile CMD ["python", "src/server.py"]
+```mermaid
+flowchart LR
+    U["USB 相機"] --> G["GStreamer tee"]
+    G -->|"RGB 取樣"| C["CameraThread"]
+    G -->|"H.264 / RTSP"| M["MediaMTX"]
+    P["手機或瀏覽器"] -->|"HTTPS /join 與 API"| F["Flask + Socket.IO"]
+    F -->|"受保護的 WHEP / WHIP 訊號"| M
+    M <-->|"WebRTC 媒體"| P
+    M -->|"HLS 相容播放"| F
+    F --> K["帳號、角色、來源所有權"]
+    C -->|"最新 RGB"| T["AppState 與影格快照"]
+    M -->|"選定遠端的 RTSP"| T
+    T -->|"焦點來源與全站模式"| A["AnalysisWorker"]
+    A --> L["本機 SigLIP 2"]
+    A -->|"本機 JPEG"| Y["Laya 按需子程序"]
+    A -->|"同意後才送圖"| J["TypeSafe Jev 預覽"]
+    A --> V["Ollama 或 vLLM，選用 Qwen 分類"]
+    A -->|"狀態與結果"| F
+    A -->|"直接提示達門檻"| N["通知"]
+    T -->|"共用最新畫面"| R["ArchiveCapture"]
+    M -->|"其他相機取樣"| R
+    R -->|"共用遠端最新影格"| A
+    A -->|"七天觸發區間"| H["管理員事件時間軸"]
+    M -->|"已開啟循環錄影的 RTSP 影像軌"| S["FFmpeg 串流複製"]
+    S -->|"封閉的 MP4 或 WebM 片段"| B
+    R --> B["每帳號 Archive"]
+    A -->|"相同來源事件"| B
+    B --> D["SQLite、JPEG、MP4、JSON"]
 ```
 
-Legacy or alternate Streamlit entrypoint:
+## 啟動順序
 
-```text
-src/app.py
-```
+1. [run.sh](../run.sh) 選擇 [Docker](../scripts/docker-service.sh) 或 [原生](../scripts/start-local.sh)。兩者以單一 Gunicorn worker 載入 [WSGI](../src/wsgi.py)，呼叫 [initialize_backend](../src/server.py)。
+2. [帳號](../src/services/accounts.py) 裝入請求守衛。[MediaRuntime](../src/services/media_runtime.py) 啟動本服務擁有的 MediaMTX，等控制 API 可回應才開始擷取。[私人路由](../src/services/tailnet.py) 決定哪些 ICE 位址可用。
+3. 建立 [AppState](../src/shared/state.py)，依 [RUNTIME](RUNTIME.md) 還原設定。啟動 [CameraThread](../src/shared/camera.py)、提示詞、推論 adapter、[AnalysisWorker](../src/services/analysis.py) 與 [Archive](../src/services/archive.py)。[mobile.py](../src/services/mobile.py) 提供與 DOM 無關的快照。
+4. `metrics_emitter` 約每 2 秒檢查工作階段撤銷、失聯來源、已退出的媒體子程序並推送系統資源。MediaMTX 異常重啟採退避。Docker 的 [GStreamer 管線](../src/shared/camera.py) 只開一次 USB，解碼後由 tee 分流。每路佇列最多一幀，滿時丟棄舊幀。直播走 x264enc 和 rtspclientsink，另一支以 videorate 取樣後才轉 RGB，供 AI 及錄影共用。管線退出時整組退避重試。原生預設保留分段重試的 legacy 管線。
 
-Do not assume Streamlit is the active runtime unless the task specifically names it. The Docker and shell scripts expose the Flask server on `http://localhost:5000`.
+## 資料所有權與併發
 
-## Component Flow
+- [frames.py](../src/shared/frames.py) 的單格佇列替換未消費畫面。僅短暫鎖住最新影格及其時間、來源和世代，編碼、推論與 I/O 在鎖外進行。原圖唯讀，顯示用覆圖和錄影取樣不修改 AI 輸入。
+- `source_lock` 保護切換。`frame_ready` 讓分析端等待首個可解碼遠端影格或世代變更。`analysis_lock` 序列化模型變更和推論。切換後不套用舊世代結果。詳見 [分析與同意](ANALYSIS.md)。
+- [ArchiveCapture](../src/services/archive_capture.py) 重用本機與已選遠端影格。其他來源才開額外 RTSP 取樣器，同來源可共享。啟用 [循環錄影](../src/services/loop_recording.py) 的帳號各有一個獨立的 RTSP 串流複製程序，關閉即結束，不啟用音訊或重編碼。帳號、工作階段、來源所有權、錄影設定及索引在 SQLite，錄影檔依帳號區隔。
+- 瀏覽器由 [媒體代理](../src/services/stream_gateway.py) 取得同站訊號，WebRTC 直接傳送媒體。伺服器沒有經由 Socket.IO 逐幀轉發影片。用戶端無須知道內部 RTSP、引擎網址或模型金鑰。
 
-```text
-AGX local camera (/dev/video0)
-  -> GStreamer v4l2src pipeline
-  -> CameraThread raw queue
-  -> frame processor overlays local risk/sound state
-  -> latest local frame stored in AppState
-  -> FFmpeg publishes RTSP path `camera`
-  -> MediaMTX serves RTSP, HLS, and WebRTC
-
-browser Camera SRC
-  -> operator selects Camera SRC role
-  -> browser opens MediaMTX publish page on path <source_id>/publish
-  -> MediaMTX receives remote stream on dynamic path <source_id>
-  -> backend source registry marks source online
-  -> Situation Room renders source tile from dynamic WebRTC or proxied HLS, depending on client context
-
-selected source
-  -> AnalysisThread
-  -> local latest frame or selected remote frame tap
-  -> InferenceEngine
-  -> OllamaClient
-  -> Ollama VLM on host
-  -> AppState risk fields
-  -> Socket.IO status_update
-  -> Twilio/webhook alert if thresholds pass
-```
-
-## Camera And Streaming
-
-`src/shared/camera.py` owns camera capture. It uses:
-
-- `v4l2src` with `/dev/video0` by default.
-- `queue max-size-buffers=1 leaky=downstream` to avoid stale frames.
-- `videoconvert` to BGR.
-- aggressive `v4l2-ctl` camera controls to stabilize FPS.
-- a small raw queue and a one-frame RTSP queue.
-
-The critical lesson from `specs/FAQ.md`: MediaMTX must load `mediamtx.yml`, and HLS web playback depends on `hlsAlwaysRemux: yes`.
-
-## Backend
-
-`src/server.py` initializes and owns:
-
-- MediaMTX with `./temp/mediamtx ./mediamtx.yml`.
-- `AppState`.
-- `CameraThread`.
-- `PromptStore`.
-- `OllamaClient`.
-- `InferenceEngine`.
-- `AnalysisThread`.
-- selected-source remote frame tap management.
-- source registry and source selection/fallback logic.
-- periodic metrics emitter.
-
-The Flask app serves `static/index.html` and REST APIs. Socket.IO emits live risk/status/metrics/source updates.
-
-## Multi-Source Situation Room
-
-Current behavior:
-
-- Multiple browsers can enter `Situation Room`.
-- These browsers control the same AGX-hosted monitoring state.
-- Browsers still land on a role gate before joining either path.
-- Browser role selection is persisted locally in the browser.
-- Situation Room shows a responsive source grid:
-  - `1` source -> `1x1`
-  - `2` sources -> `1x2`
-  - `3-4` sources -> `2x2`
-  - `5+` sources -> `3x3`
-- The selected source is highlighted and is the only source analyzed by VLM.
-- If the selected remote source disconnects, analysis falls back to `AGX Local Camera`.
-
-## Browser Publishing Model
-
-The browser Camera SRC flow is intentionally split into two steps:
-
-1. choose `Camera SRC` role
-2. press `Start Camera Sharing`
-
-Only step 2 registers the source and starts heartbeats.
-
-For Safari/iPhone, the publish page is opened in a top-level tab/window because cross-origin iframe permission prompts are unreliable for camera access.
-
-For HTTPS `Situation Room` clients, playback may use a same-origin HLS proxy route instead of direct cross-origin WebRTC iframe playback.
-
-## Secure Remote Access
-
-For same-network desktop debugging, LAN `http://<agx-ip>:5000` still works.
-
-For iPhone/Safari Camera SRC, the preferred operator path is:
-
-- `run.sh` starts ngrok UI and WebRTC tunnels
-- the browser opens the printed `Public UI` HTTPS URL
-- frontend uses the printed `Public RTC` HTTPS base for MediaMTX WebRTC/publish pages
-
-This secure-origin path is the current recommended remote flow.
-
-## Inference
-
-`src/pipelines/inference.py` uses a one-stage VLM prompt. It asks the selected model to answer `YES` or `NO` against the current risk criteria, then parses the response into `risk=True/False`.
-
-Important behavior:
-
-- If no frame is available, inference returns a safe non-risk result with an explanation.
-- When a remote source is newly selected, analysis now waits briefly for the first tapped frame before surfacing `No frame available yet`.
-- Latest analyzed frame is saved to `temp/short_cut.jpg`.
-- Interactions are logged to `temp/llm.log`.
-- Confidence is currently binary: `1.0` for risk, `0.0` for non-risk.
-
-## Notifications
-
-Risk alerts are controlled by shared state:
-
-- `risk_threshold`: required consecutive risk count.
-- `alert_cooldown`: minimum seconds between alerts.
-- `enable_sms`: Twilio SMS toggle.
-- `enable_webhook`: webhook toggle.
-- `webhook_url`: n8n/Zapier-compatible endpoint.
-
-Alerts should be changed carefully because camera inference, sound risk, and UI status share the same `AppState`.
-
-## External Dependencies
-
-- NVIDIA Jetson or compatible Linux + NVIDIA runtime.
-- Docker and Docker Compose.
-- USB camera, usually `/dev/video0`.
-- Ollama running on the host at `localhost:11434`.
-- MediaMTX binary at `temp/mediamtx`.
-- Optional ngrok for public UI URL.
-- Optional Twilio credentials for SMS.
+[模組地圖](MODULES.md) · [驗收證據](ACCEPTANCE.md) · [圖譜](GRAPHIFY.md)。早期 [draw.io 圖](../docs/diagrams/architecture.drawio) 保留舊部署背景，現行流程以上方 Mermaid 和實作為準。

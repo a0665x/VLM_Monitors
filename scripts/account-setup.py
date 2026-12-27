@@ -8,5 +8,5 @@ store=Accounts(os.getenv('VLM_ACCOUNT_DIR','data/private'))
 if store.initialized():
     print('Host account is already set up. Open /login to sign in.')
 else:
-    print('Open http://127.0.0.1:5000/setup and create your administrator account.')
+    print('Open http://' + os.getenv('SERVICE_BIND','127.0.0.1:15050') + '/setup and create your administrator account.')
     print('One-time setup code (keep private): '+store.setup_token)

@@ -1,4 +1,64 @@
 window.UI_TRANSLATIONS = [
+ ["Reference contours","基準輪廓","基準の輪郭","기준 윤곽"],
+ ["Fixed camera changes", "定點環境變化", "固定カメラの変化", "고정 카메라 변화"],
+ ["Largest change", "最大變化區", "最大変化領域", "최대 변화 영역"],
+ ["Minimum area", "最小變化區", "最小変化領域", "최소 변화 영역"],
+ ["Edge change", "輪廓變化", "輪郭の変化", "윤곽 변화"],
+ ["Equivalent square", "等面積方框", "等面積の正方形", "동일 면적 정사각형"],
+ ["Reset reference", "重設基準", "基準を再設定", "기준 재설정"],
+ ["Setting reference…", "建立基準中…", "基準を設定中…", "기준 설정 중…"],
+ ["Scene changed", "環境變化", "環境の変化", "환경 변화"],
+ ["Smaller changes", "較小物體", "小さい物体", "작은 물체"],
+ ["Larger changes", "較大物體", "大きい物体", "큰 물체"],
+ ["Keep the camera still. Turn monitoring on with the scene clear. Reset the reference after moving the camera.", "固定鏡頭，等畫面淨空後開啟監控。移動鏡頭後請重設基準。", "カメラを固定し、画面が空の状態で監視を開始します。移動後は基準を再設定してください。", "카메라를 고정하고 화면이 비었을 때 모니터링을 시작하세요. 이동 후 기준을 재설정하세요."],
+ ["Canny + Laplacian · Local preview", "Canny + Laplacian · 本機預覽", "Canny + Laplacian · ローカルプレビュー", "Canny + Laplacian · 로컬 미리보기"],
+ ["Preview in this tab only. No timeline events.", "僅在此分頁預覽，不寫入時間軸。", "このタブ内でのプレビューのみ。イベントは保存されません。", "이 탭에서만 미리 봅니다. 이벤트는 저장되지 않습니다."],
+ ["Switch to CV preview?", "切換至 CV 預覽？", "CV プレビューに切り替えますか？", "CV 미리보기로 전환할까요?"],
+ ["Pause AI monitoring on the host? CV runs only while this tab is visible and does not save events. Recording continues.", "將暫停全站 AI 監控。CV 只在此分頁顯示時運作，不儲存事件。錄影會繼續。", "ホストの AI 監視を一時停止します。CV はこのタブの表示中のみ動作し、イベントは保存しません。録画は継続します。", "호스트 AI 모니터링이 일시 중지됩니다. CV는 이 탭이 보일 때만 작동하며 이벤트를 저장하지 않습니다. 녹화는 계속됩니다."],
+ ["Pause and preview", "暫停並預覽", "一時停止してプレビュー", "일시 중지 후 미리보기"],
+ ["Local preview", "分頁預覽", "ローカルプレビュー", "로컬 미리보기"],
+ ["Could not read the video. Reconnect the camera.", "無法讀取畫面，請重新連線相機。", "映像を読み取れません。カメラを再接続してください。", "영상을 읽을 수 없습니다. 카메라를 다시 연결하세요."],
+ ["Monitoring started on the host. CV preview stopped.", "主機已啟動監控，已停止 CV 預覽。", "ホストが監視を開始したため CV プレビューを終了しました。", "호스트에서 모니터링을 시작하여 CV 미리보기를 중지했습니다."],
+ ["Turn on monitoring to set the reference.", "開啟監控以建立基準。", "監視を開始して基準を設定してください。", "모니터링을 켜서 기준을 설정하세요."],
+ ["AI monitoring","AI 智能監控","AI 監視","AI 모니터링"],
+ ["Alert sensitivity","靈敏度","感度","민감도"],
+ ["Most sensitive","最敏感","高感度","가장 민감"],
+ ["Most selective","最保守","低感度","가장 신중"],
+ ["Model performance","模型表現","モデルの性能","모델 성능"],
+ ["Latest run per model in this browser. GPU and RAM are system averages.","此瀏覽器各模型最近一次的統計。GPU 與 RAM 為整機平均。","このブラウザでの直近の実行。GPU と RAM はシステム全体の平均です。","이 브라우저에서 모델별로 마지막 실행한 통계입니다. GPU와 RAM은 시스템 평균입니다."],
+ ["Last result","上次結果","前回の結果","최근 결과"],
+ ["Waiting for the first completed inference.","等待第一筆推論結果","最初の推論結果を待っています","첫 추론 결과 대기 중"],
+ ["Avg per frame","平均每幀","平均時間／フレーム","프레임당 평균"],
+ ["Inferences/s","每秒推論","推論回数／秒","초당 추론"],
+ ["{n} samples","{n} 筆","{n} 件","{n}개"],
+ ["Turn on AI monitoring to see scores.","開啟 AI 智能監控後顯示分數","AI 監視をオンにしてスコアを表示","점수를 보려면 AI 모니터링을 켜세요"],
+
+ ["Custom prompt · VLM", "自訂提示詞 · VLM", "カスタム指示 · VLM", "사용자 프롬프트 · VLM"],
+ ["Describe image · VLM", "畫面解說 · VLM", "映像の説明 · VLM", "화면 설명 · VLM"],
+ ["Laya · Local image decisions", "Laya · 本機影像判斷", "Laya · ローカル画像判定", "Laya · 로컬 이미지 판정"],
+ ["Laya runs on this host. Uncertain answers are marked unknown.", "Laya 在本機判斷畫面，無法確定時會標示為未知。", "Laya はローカルで判定し、確信がない場合は不明と表示します。", "Laya는 로컬에서 분석하고 불확실한 경우 알 수 없음으로 표시합니다."],
+ ["Describe the camera view", "畫面解說", "映像の説明", "화면 설명"],
+ ["Ask about the image. Descriptions do not trigger alerts.", "輸入你想問的問題，留空會直接描述畫面。解說不會觸發警報。", "映像について質問できます。空欄の場合は映像を説明します。通知は行いません。", "화면에 대해 질문하세요. 비워 두면 화면을 설명합니다. 알림은 보내지 않습니다."],
+ ["Describe what you see.", "例如，桌面上有哪些物品？", "例：机の上に何がありますか？", "예를 들어 책상 위에 무엇이 있나요?"],
+ ["Description ready", "已完成畫面解說", "説明が完了しました", "화면 설명 완료"],
+ ["Install a vision model", "安裝視覺模型", "視覚モデルをインストール", "비전 모델 설치"],
+ ["Downloads to this host. Choose the installed model above to use it.", "模型會下載到這台主機。完成後，在上方選取模型即可使用。", "この端末に保存されます。完了後に上のリストから選んでください。", "이 호스트에 다운로드합니다. 완료 후 위에서 모델을 선택하세요."],
+ ["Ollama model", "Ollama 模型", "Ollama モデル", "Ollama 모델"],
+ ["Download model", "下載模型", "モデルをダウンロード", "모델 다운로드"],
+ ["Downloading", "正在下載", "ダウンロード中", "다운로드 중"],
+ ["Installed", "已安裝", "インストール済み", "설치됨"],
+ ["Download failed. Check Ollama and available disk space.", "下載失敗，請確認 Ollama 服務和剩餘磁碟空間。", "Ollama とディスクの空き容量を確認してください。", "Ollama 및 디스크 공간을 확인하세요."],
+ ["This model requires a newer version of Ollama.", "此模型需要更新版本的 Ollama。", "このモデルには新しい Ollama が必要です。", "이 모델을 사용하려면 Ollama를 업데이트하세요."],
+ ["Choose an installed vision model.", "請選擇已安裝的視覺模型。", "インストール済みの視覚モデルを選択してください。", "설치된 비전 모델을 선택하세요."],
+ ["Laya unavailable. Run ./run.sh decision-setup and ./run.sh decision-up.", "Laya 尚未就緒。請依序執行 ./run.sh decision-setup 和 ./run.sh decision-up。", "Laya の準備ができていません。./run.sh decision-setup と ./run.sh decision-up を実行してください。", "Laya가 준비되지 않았습니다. ./run.sh decision-setup 및 ./run.sh decision-up 을 실행하세요."],
+ ["Vision model timed out. Choose a smaller model or retry.", "視覺模型回應逾時，請選小一點的模型或重試。", "応答がタイムアウトしました。小さいモデルを選ぶか、再試行してください。", "시간이 초과되었습니다. 더 작은 모델을 선택하거나 다시 시도하세요."],
+ ["Vision model returned an empty answer", "視覺模型沒有輸出，請重試或更換模型。", "視覚モデルから回答がありません。", "비전 모델이 응답하지 않았습니다."],
+ ["Enter 1–1000 characters.", "請輸入 1 至 1000 個字。", "1～1000 文字を入力してください。", "1~1000자를 입력하세요."],
+ ["Laya image analysis failed. Check the local decision service.", "Laya 分析失敗，請檢查本機分類服務。", "Laya による分析が失敗しました。ローカルサービスを確認してください。", "Laya 분석에 실패했습니다. 로컬 서비스를 확인하세요."],
+ ["Unavailable", "無法使用", "利用不可", "사용할 수 없음"],
+ ["A model is already downloading.", "另一個模型正在下載。", "別のモデルをダウンロード中です。", "다른 모델을 다운로드하는 중입니다."],
+ ["Install models on the Ollama host.", "請在運行 Ollama 的主機上安裝模型。", "Ollama のホストにインストールしてください。", "Ollama 호스트에 모델을 설치하세요."],
+
  [
   "Monitor",
   "監控",
@@ -193,12 +253,6 @@ window.UI_TRANSLATIONS = [
   "監控操作",
   "操作",
   "제어"
- ],
- [
-  "Analyze once",
-  "分析一次",
-  "一度分析",
-  "한 번 분석"
  ],
  [
   "Start monitoring",
@@ -655,9 +709,10 @@ window.UI_TRANSLATIONS = [
  ],
  [
   "Use for AI analysis",
-  "交給主機 AI 監控",
+  "設為 AI 來源",
   "AI 分析に使用",
-  "AI 분석에 사용"
+  "AI 분석에 사용",
+  "交給主機 AI 監控"
  ],
  [
   "AI results",
@@ -667,9 +722,10 @@ window.UI_TRANSLATIONS = [
  ],
  [
   "Start sharing and allow camera access.",
-  "按「開始分享相機」並允許鏡頭。其他手機就能在「查看所有相機」看到這個畫面。",
+  "按「開始分享」並允許使用相機，已登入的裝置就能觀看。",
   "共有を開始し、カメラへのアクセスを許可してください。",
-  "공유를 시작하고 카메라 접근을 허용하세요."
+  "공유를 시작하고 카메라 접근을 허용하세요.",
+  "按「開始分享相機」並允許鏡頭。其他手機就能在「查看所有相機」看到這個畫面。"
  ],
  [
   "Camera name",
@@ -753,7 +809,7 @@ window.UI_TRANSLATIONS = [
  ],
  [
   "Connected to host",
-  "已連上主機 · 私人分享已啟用",
+  "已連上主機",
   "ホストに接続済み",
   "호스트 연결됨"
  ],
@@ -1406,12 +1462,6 @@ window.UI_TRANSLATIONS = [
   "불확실"
  ],
  [
-  "Run analysis to start the curves.",
-  "按分析一次或開始監控，產生曲線。",
-  "分析を実行すると推移が表示されます。",
-  "분석을 실행하면 추이가 표시됩니다."
- ],
- [
   "Analysis unavailable. Previous curves are historical.",
   "分析無法完成；曲線僅為過去結果。",
   "分析できません。グラフは過去の結果です。",
@@ -1455,21 +1505,15 @@ window.UI_TRANSLATIONS = [
  ],
  [
   "Scenario scores",
-  "情境機率分佈",
+  "情境分數",
   "シナリオ別スコア",
   "상황별 점수"
  ],
  [
-  "Score (%)",
-  "機率 (%)",
-  "確率 (%)",
-  "확률 (%)"
- ],
- [
-  "Run one analysis to see scores.",
-  "按「分析一次」查看分數。",
-  "分析を実行してスコアを表示。",
-  "한 번 분석하여 점수를 확인하세요."
+  "Relative score (0–100)",
+  "相對分數（0–100）",
+  "相対スコア（0–100）",
+  "상대 점수 (0–100)"
  ],
  [
   "Analysis unavailable. Try again.",
@@ -1548,3 +1592,363 @@ window.UI_TRANSLATIONS.push(...[["Connecting camera…", "正在連接相機…"
 window.UI_TRANSLATIONS.push(["Saving…","儲存中…","保存中…","저장 중…"],["Settings saved automatically","設定會自動儲存","設定は自動保存されます","설정이 자동 저장됩니다"],["Finish editing to save","完成編輯後自動儲存","編集完了後に自動保存","편집 완료 후 자동 저장"]);
 
 window.UI_TRANSLATIONS.push(["Continuous analysis","連續分析","連続解析","연속 분석"],["No wait","不等待","待機なし","대기 없음"],["Analyze the latest frame as soon as the previous analysis finishes.","每輪分析完成後立即分析最新影格。","解析完了後、最新フレームをすぐに解析します。","분석이 끝나면 최신 프레임을 즉시 분석합니다."]);
+
+window.UI_TRANSLATIONS.push(
+  ["Server console","主機控制台","サーバー管理","서버 관리"],
+  ["Open client","開啟用戶端","クライアントを開く","클라이언트 열기"],
+  ["Camera client","相機用戶端","カメラビューア","카메라 클라이언트"],
+  ["AI source","AI 分析來源","AI 解析元","AI 분석 대상"],
+  ["AI source updated","已更新 AI 分析來源","AI 解析元を変更しました","AI 분석 대상이 변경되었습니다"],
+  ["Server processing","主機處理","サーバー処理","서버 처리"],
+  ["Wait after each analysis","每次分析後等待","解析後の待ち時間","분석 후 대기"],
+  ["Cloud preview","雲端預覽版","クラウド試用版","클라우드 미리 보기"],
+  ["Preview client","預覽用戶端","クライアントを確認","클라이언트 미리 보기"],
+  ["SigLIP 2 · Local image analysis","SigLIP 2 · 本機多情境影像分析","SigLIP 2 · ローカル画像解析","SigLIP 2 · 로컬 이미지 분석"],
+  ["Jev · Cloud preview","Jev · 雲端預覽版","Jev · クラウド試用版","Jev · 클라우드 미리 보기"],
+  ["Vision + Qwen · Local classifier","視覺模型 + Qwen · 本機分類器","視覚モデル + Qwen · ローカル分類","비전 + Qwen · 로컬 분류기"],
+  ["Analyze several scenarios locally. The first analysis loads the model.","在主機上一次分析多個情境。首次分析需要載入模型。","複数の条件を端末上で解析します。初回のみモデルを読み込みます。","서버에서 여러 상황을 동시에 분석합니다. 처음에 모델을 불러옵니다."],
+  ["Use one prompt with the selected vision model.","使用所選視覺模型，依照一個提示詞判斷。","選択した視覚モデルで一つの条件を判定します。","선택한 비전 모델에 한 가지 조건을 적용합니다."],
+  ["Check the vision engine below.","請確認下方的視覺引擎狀態。","以下の視覚エンジンを確認してください。","아래 비전 엔진을 확인하세요."],
+  ["Install SigLIP 2 with ./run.sh docker-setup","請在主機執行 ./run.sh docker-setup 安裝 SigLIP 2。","./run.sh docker-setup で SigLIP 2 を導入してください。","./run.sh docker-setup 명령으로 SigLIP 2를 설치하세요."],
+  ["Jev requires TYPESAFE_API_KEY and ALLOW_JEV_IMAGES=1 on the server.","如需 Jev，請在主機設定 TYPESAFE_API_KEY 和 ALLOW_JEV_IMAGES=1。","Jev にはサーバーで TYPESAFE_API_KEY と ALLOW_JEV_IMAGES=1 の設定が必要です。","Jev를 사용하려면 서버에서 TYPESAFE_API_KEY 및 ALLOW_JEV_IMAGES=1을 설정하세요."],
+  ["Jev image transfer disabled by host","主機未啟用 Jev 影像傳送。","サーバー側で Jev への画像送信が無効です。","서버에서 Jev 이미지 전송을 비활성화했습니다."],
+  ["Jev configured. Connection not tested.","Jev 已設定，尚未驗證雲端連線。","Jev 設定済み。接続は未確認です。","Jev 설정 완료. 연결은 확인되지 않았습니다."],
+  ["Each analysis sends an image to TypeSafe. You must confirm before starting.","每次分析都會傳送一張影像到 TypeSafe，啟動前需確認。","解析ごとに画像を TypeSafe に送信します。開始前に確認が必要です。","분석할 때마다 TypeSafe로 이미지를 전송합니다. 시작 전 동의가 필요합니다."],
+  ["Send images to Jev?","允許傳送影像給 Jev？","Jev に画像を送信しますか？","Jev로 이미지를 전송할까요?"],
+  ["Share frames until you pause monitoring or switch cameras.","持續傳送影像，直到暫停監控或切換相機。","監視を一時停止するかカメラを切り替えるまで画像を送信します。","모니터링을 중지하거나 카메라를 전환할 때까지 이미지를 전송합니다."],
+  ["TypeSafe processes these images outside your network. Charges may apply.","TypeSafe 會在你的網路之外處理影像，可能產生費用。","外部の TypeSafe で画像が処理され、料金が発生する場合があります。","외부 TypeSafe에서 이미지를 처리하며 요금이 발생할 수 있습니다."],
+  ["Pause monitoring before enabling cloud analysis.","請先暫停監控，再切換到雲端分析。","クラウド解析への変更前に監視を一時停止してください。","클라우드 분석으로 전환하기 전에 모니터링을 일시 중지하세요."],
+  ["Cancel","取消","キャンセル","취소"],
+  ["Allow transfer","同意傳送","送信を許可","전송 허용"],
+  ["Relative scores only. Verify important events. Notifications are off in this mode.","分數只供比較，重要事件請人工確認。此模式不發送通知。","スコアは相対値です。重要な事象は目視で確認してください。このモードでは通知はありません。","상대 점수입니다. 중요한 상황은 직접 확인하세요. 이 모드에서는 알림이 전송되지 않습니다."],
+  ["Check the USB camera. Retrying automatically.","請檢查 USB 相機，系統會自動重試。","USB カメラを確認してください。自動で再接続します。","USB 카메라를 확인하세요. 자동으로 다시 연결합니다."],
+  ["Waiting for this device to share video.","等待此裝置開始分享影像。","この端末からの映像を待っています。","기기의 영상 공유를 기다리는 중입니다."],
+  ["Trying HLS compatibility…","正在切換至 HLS 相容模式…","HLS 互換モードに切り替え中…","HLS 호환 모드로 전환 중…"],
+  ["This browser cannot share video. Use Safari or Chrome.","此瀏覽器不支援分享影像，請使用 Safari 或 Chrome。","映像を共有できません。Safari または Chrome を使用してください。","이 브라우저에서 영상을 공유할 수 없습니다. Safari 또는 Chrome을 사용하세요."],
+  ["Video service unavailable. Retrying…","影像服務暫時無法使用，正在重試…","映像サービスに再接続中…","영상 서비스에 다시 연결 중…"],
+  ["Enable private HTTPS on the server to create a QR code.","請在主機啟用私人 HTTPS 以產生 QR code。","サーバーで非公開 HTTPS を有効にして QR コードを作成してください。","서버에서 비공개 HTTPS를 켜면 QR 코드가 생성됩니다."],
+  ["For a native installation, use ./run.sh local-tailnet.","原生安裝請改用 ./run.sh local-tailnet。","ネイティブ環境では ./run.sh local-tailnet を実行してください。","직접 설치한 경우 ./run.sh local-tailnet을 사용하세요."],
+  ["Sign in on a trusted device. Watching does not turn on your camera.","請在信任的裝置登入。觀看影像不會開啟這台裝置的鏡頭。","信頼できる端末からログインしてください。視聴だけではカメラは起動しません。","신뢰할 수 있는 기기에서 로그인하세요. 시청만으로 카메라가 켜지지 않습니다."],
+  ["Use the one-time code shown by ./run.sh docker-account or ./run.sh account-setup on the server.","請在主機執行 ./run.sh docker-account 或 ./run.sh account-setup 取得一次性設定碼。","サーバーで ./run.sh docker-account または ./run.sh account-setup を実行して初期コードを取得してください。","서버에서 ./run.sh docker-account 또는 ./run.sh account-setup을 실행해 일회용 코드를 받으세요."],
+  ["Show password","顯示密碼","パスワードを表示","비밀번호 표시"],
+  ["Hide password","隱藏密碼","パスワードを隠す","비밀번호 숨기기"]
+);
+
+window.UI_TRANSLATIONS.push(
+  ["Administrator","管理員","管理者","관리자"],
+  ["Link Google account","連結 Google 帳號","Google アカウントを連携","Google 계정 연결"],
+  ["Sharing via WebRTC","正在透過 WebRTC 分享","WebRTC で共有中","WebRTC 공유 중"],
+  ["Mic on","麥克風已開啟","マイクオン","마이크 켜짐"],
+  ["Mic off","麥克風已關閉","マイクオフ","마이크 꺼짐"],
+  ["Waiting for permission…","等待相機授權…","カメラの許可を待機中…","카메라 권한 대기 중…"]
+);
+window.UI_TRANSLATIONS.push(
+  ["No microphone available to the host.","主機目前沒有可用的麥克風。","ホストに利用可能なマイクがありません。","호스트에 사용할 수 있는 마이크가 없습니다."],
+  ["Microphone unavailable","無法開啟麥克風","マイクを利用できません","마이크를 사용할 수 없습니다"],
+  ["Volume threshold","音量門檻","音量のしきい値","볼륨 임곗값"],
+  ["Volume detection only. The host video has no audio.","僅偵測音量，主機視訊不包含聲音。","音量検知のみ。ホストの映像には音声が含まれません。","볼륨만 감지합니다. 호스트 영상에는 소리가 없습니다."]
+);
+
+window.UI_TRANSLATIONS.push(
+  ["Offline","已離線","オフライン","오프라인"],
+  ["One camera at a time","每個帳號一次可錄製一台相機","アカウントごとにカメラ1台","계정당 카메라 한 대씩 녹화"],
+  ["Storage used","已用儲存空間","使用中の容量","사용 중인 저장 공간"]
+);
+
+window.UI_TRANSLATIONS.push(
+ ["Record and analyze the same camera to save AI events.","開啟錄影，並讓 AI 分析同一台相機，即可保存事件。","録画と AI 分析で同じカメラを選ぶと、イベントが保存されます。","같은 카메라로 녹화와 AI 분석을 켜면 이벤트가 저장됩니다."],
+ ["Download this video segment","下載事件所在片段","この録画区間をダウンロード","해당 영상 구간 다운로드"],
+ ["Loop recording","循環錄影","ループ録画","순환 녹화"],
+ ["Recording mode","錄影模式","録画モード","녹화 모드"],
+ ["Playback type","回放類型","再生の種類","재생 유형"],
+ ["Recording camera","錄影相機","録画カメラ","녹화 카메라"],
+ ["Video playback","影片回放","動画再生","영상 재생"],
+ ["Recorded video","連續錄影","連続録画","연속 녹화"],
+ ["Event timeline","事件時間軸","イベントタイムライン","이벤트 타임라인"],
+ ["−10s · Back 10 seconds","−10s · 倒退 10 秒","−10s · 10 秒戻る","−10s · 10초 뒤로"],
+ ["+10s · Forward 10 seconds","+10s · 前進 10 秒","+10s · 10 秒進む","+10s · 10초 앞으로"],
+ ["Timeline scale","時間軸範圍","時間軸の範囲","타임라인 범위"],
+ ["Recorded","有錄影","録画あり","녹화됨"],
+ ["All footage","全部時段","すべての時間帯","전체 시간"],
+ ["1 hour","1 小時","1 時間","1시간"],
+ ["10 minutes","10 分鐘","10 分","10분"],
+ ["1 minute","1 分鐘","1 分","1분"],
+ ["Gaps in recording are skipped.","播放時會跳過沒有錄影的時段。","録画のない時間帯はスキップします。","녹화되지 않은 구간은 건너뜁니다."],
+ ["No video here. Moved to the nearest recording.","此時沒有影片，已移至鄰近的錄影。","この時刻の動画がないため、近い録画に移動しました。","가까운 녹화 구간으로 이동했습니다."],
+ ["Full screen","全螢幕","全画面","전체 화면"],
+ ["Exit full screen","退出全螢幕","全画面を終了","전체 화면 종료"],
+ ["Older events","載入更早的事件","以前のイベントを表示","이전 이벤트 보기"],
+ ["Loading event…","正在讀取事件…","イベントを読み込み中…","이벤트 불러오는 중…"],
+ ["Snapshot expired.","事件截圖已過期。","画像の保存期限が切れています。","스냅샷이 만료되었습니다."],
+ ["Event time","發生時間","発生時刻","발생 시각"],
+ ["Analysis time","分析耗時","分析時間","분석 시간"],
+ ["Model","模型","モデル","모델"],
+ ["Relative scores","各情境出現分數","各項目の相対スコア","상대 점수"],
+ ["Scores are not calibrated probabilities.","分數未經校準，請以畫面確認。","スコアは未校正です。映像を確認してください。","보정되지 않은 점수입니다. 영상을 확인하세요."],
+ ["No analysis details were saved for this event.","這筆事件沒有保存分析細節。","このイベントに分析の詳細はありません。","저장된 분석 세부 정보가 없습니다."],
+ ["No continuous video at this time.","此時沒有連續錄影。","この時刻の連続録画はありません。","이 시각의 연속 녹화가 없습니다."],
+ ["Replay from 5 s before","從事件前 5 秒回放","5 秒前から再生","5초 전부터 재생"],
+ ["Waiting for the first recording…","正在等待第一段錄影…","最初の録画を待っています…","첫 녹화를 기다리는 중…"],
+ ["Choose another day or start recording.","請選別的日期，或開啟錄影。","別の日を選ぶか、録画を開始してください。","다른 날짜를 선택하거나 녹화를 시작하세요."],
+ ["Video interrupted. Retrying…","錄影暫時中斷，正在重試…","録画が中断されました。再試行中…","녹화가 중단되어 다시 시도 중…"],
+ ["Loop recording saves video without sound. Old footage is overwritten when storage fills up.","循環錄影只保存影像。容量不足時會先覆寫最舊的錄影。","ループ録画は映像のみ保存し、容量が不足すると古い録画から上書きします。","순환 녹화는 영상만 저장하고 공간이 부족하면 오래된 녹화부터 덮어씁니다."],
+ ["Daily exports use the sampled frames.","每日 MP4 匯出使用縮時影格。","日別の MP4 出力にはタイムラプスを使用します。","일일 MP4 내보내기는 타임랩스 영상을 사용합니다."]
+);
+
+window.UI_TRANSLATIONS.push(
+ ["Event timeline","事件時間軸","イベントのタイムライン","이벤트 타임라인"],
+ ["Time range","時間範圍","表示期間","시간 범위"],
+ ["Earlier","往前","過去へ","이전"],
+ ["Later","往後","未来へ","다음"],
+ ["Now","現在","現在","현재"],
+ ["Drag or use arrow keys to pan","拖曳或用左右鍵移動時間軸","ドラッグまたは左右キーで移動","드래그 또는 방향키로 이동"],
+ ["Drag to move · Select an event for details","左右拖曳移動時間，點選事件查看詳情","ドラッグで移動、選択して詳細を表示","드래그로 이동 · 이벤트를 선택하여 자세히 보기"],
+ ["Trigger intervals","觸發區間","検出区間","감지 구간"],
+ ["No triggers in this range","此範圍沒有觸發紀錄","この期間の検出なし","이 범위에 감지 없음"],
+ ["Timeline unavailable","時間軸暫時無法讀取","タイムラインを取得できません","타임라인을 불러올 수 없습니다"],
+ ["Trigger samples","觸發次數","検出回数","감지 횟수"],
+ ["Peak score","最高相對分數","最高スコア","최고 점수"],
+ ["Replay at event","從事件回放","検出時から再生","이벤트부터 재생"],
+ ["No recording at this time","這個時段沒有錄影","この時間に録画なし","이 시간에 녹화 없음"],
+ ["Last inference","最近推論","最新の推論","최근 추론"],
+ ["Focus camera","聚焦此鏡頭","このカメラを表示","이 카메라 집중"],
+ ["Focused","目前聚焦","選択中","선택됨"],
+ ["One mode for all live cameras","所有上線鏡頭共用同一分析模式","全カメラで同じ分析モードを使用","모든 카메라에 동일한 분석 모드 사용"],
+ ["Share frames from the listed cameras until paused or switched. New cameras require confirmation.","持續傳送上列鏡頭的影格，直到暫停或切換鏡頭。新鏡頭需要再次確認。","停止または切り替えまで上記のカメラの画像を送信。新規カメラは再確認が必要です。","일시 정지 또는 전환 전까지 위 카메라 영상을 전송합니다. 새 카메라는 확인이 필요합니다."],
+ ["Waiting for permission","待確認傳送","許可待ち","승인 대기"],
+ ["Applying…","套用中…","適用中…","적용 중…"],
+ ["Event type","事件類型","イベント種別","이벤트 유형"],
+ ["Next event","下一個事件","次のイベント","다음 이벤트"],
+ ["Previous event","上一個事件","前のイベント","이전 이벤트"]
+);
+
+window.UI_TRANSLATIONS.push(
+ ["Before you continue","操作前請確認","操作の前に","계속하기 전에"],
+ ["Connect this camera first. Check the USB connection or start sharing on the phone.","請先接好 USB 相機，或在手機上開始分享影像。","USB カメラを接続するか、スマートフォンで映像の共有を開始してください。","USB 카메라를 연결하거나 휴대폰에서 영상 공유를 시작하세요."],
+ ["Saved footage stays available. New events will have no video.","已儲存的畫面仍可回放。停止後，新事件將沒有錄影。","保存済みの映像は残ります。以降のイベントは録画されません。","저장된 영상은 남습니다. 이후 이벤트는 녹화되지 않습니다."],
+ ["Timelapse saves snapshots only. New events will have no continuous video.","縮時只儲存定時擷取的畫面。之後的事件將沒有連續影片。","タイムラプスでは静止画のみ保存されます。以降のイベントに連続映像はありません。","타임랩스는 사진만 저장합니다. 이후 이벤트에는 연속 영상이 없습니다."],
+ ["Stop recording","停止錄影","録画を停止","녹화 중지"],
+ ["Switch recording","切換錄影","録画を切り替える","녹화 전환"],
+ ["Start loop recording","開啟循環錄影","ループ録画を開始","순환 녹화 시작"],
+ ["Start timelapse","開啟縮時錄影","タイムラプスを開始","타임랩스 시작"],
+ ["Loop recording on","循環錄影中","ループ録画中","순환 녹화 중"],
+ ["Check recording","查看錄影狀態","録画状態を確認","녹화 상태 확인"],
+ ["Request failed","連線失敗，請檢查主機後重試。","接続に失敗しました。ホストを確認してください。","연결에 실패했습니다. 호스트를 확인하세요."],
+ ["Recording changed in another window. Check the camera and try again.","其他視窗已變更錄影設定。請檢查目前的相機再重試。","別の画面で録画設定が変わりました。カメラを確認してください。","다른 창에서 녹화 설정을 변경했습니다. 카메라를 확인하세요."],
+ ["Drag to move · Select an event to replay","拖曳平移 · 點選事件回放","ドラッグで移動 · イベントを選択して再生","드래그하여 이동 · 이벤트를 눌러 재생"],
+ ["Replay this event?","要回放這個事件嗎？","このイベントを再生しますか？","이 이벤트를 재생할까요?"],
+ ["No footage was saved here or it has been overwritten. Recording only saves future footage.","當時未錄影，或影片已被覆寫。現在開啟錄影只能保存之後的畫面。","未録画または上書き済みです。録画を開始すると今後の映像が保存されます。","녹화되지 않았거나 이미 덮어썼습니다. 지금 녹화를 켜면 이후 영상만 저장됩니다."],
+ ["Only a snapshot is available for this event.","這個事件只保留了快照，要查看嗎？","このイベントには静止画のみ残っています。","이 이벤트에는 사진만 남아 있습니다."],
+ ["View snapshot","查看快照","静止画を表示","사진 보기"],
+ ["Play from 10 s before the event until 10 s after it ends.","從事件開始前 10 秒播放，到事件結束後 10 秒自動停止。","イベント開始の10秒前から終了の10秒後まで再生します。","이벤트 시작 10초 전부터 종료 10초 후까지 재생합니다."],
+ ["The latest segment is still being saved. Playback will continue when it is ready.","最新片段仍在寫入，存好後會自動接續播放。","最新の映像を保存中です。完了後に再生が続きます。","최신 구간을 저장 중입니다. 저장이 끝나면 자동으로 재생합니다."],
+ ["Only part of this time range was recorded.","此時段錄影不完整，只播放連續且涵蓋事件的部分。","この時間帯は一部のみ録画されています。イベントを含む連続部分を再生します。","이 시간대의 일부만 녹화되었습니다. 이벤트를 포함한 연속 구간만 재생합니다."],
+ ["Play when ready","存好後自動播放","保存後に再生","저장 후 자동 재생"],
+ ["Waiting for the next segment…","正在等待錄影片段寫入…","映像の保存を待っています…","구간을 저장하는 중입니다…"],
+ ["Press Play to continue.","請按「播放」繼續。","再生ボタンを押してください。","재생 버튼을 눌러 계속하세요."],
+ ["Today is the latest available day.","已到今天，請選擇今天或更早的日期。","今日以前の日付を選んでください。","오늘 또는 이전 날짜를 선택하세요."],
+ ["Analysis is already running","分析進行中，請等這一輪完成再試。","分析が終わるまでお待ちください。","현재 분석이 끝날 때까지 기다리세요."],
+ ["Switch camera","切換相機","カメラを切り替える","카메라 전환"],
+ ["Switching cameras pauses Jev. Start monitoring again to confirm the new cameras.","切換相機會暫停 Jev。切換後請重新啟動監控，確認要傳送畫面的相機。","切り替えると Jev は一時停止します。監視を再開して送信するカメラを確認してください。","카메라 전환 시 Jev가 일시 정지됩니다. 모니터링을 다시 시작해 전송할 카메라를 확인하세요."],
+ ["This camera is already selected.","目前已選取這台相機。","このカメラは選択済みです。","이미 선택한 카메라입니다."],
+ ["Enter a prompt first.","請先輸入自訂提示詞。","先にプロンプトを入力してください。","먼저 프롬프트를 입력하세요."],
+ ["Open settings","前往設定","設定を開く","설정 열기"],
+ ["Pause monitoring?","要暫停持續監控嗎？","監視を一時停止しますか？","모니터링을 일시 정지할까요?"],
+ ["Settings changed. Check the camera and try again.","設定已變更，請確認相機後再試。","設定が変わりました。カメラを確認してください。","설정이 변경되었습니다. 카메라를 확인하세요."],
+ ["Save Twilio credentials and a recipient before enabling SMS.","請先在通知設定儲存 Twilio 帳號資料和收件人號碼，再啟用簡訊通知。","通知設定に Twilio の情報と宛先を保存してから SMS を有効にしてください。","알림 설정에 Twilio 정보와 수신자 번호를 저장한 후 SMS를 켜세요."],
+ ["Enter a valid webhook URL first.","請先在通知設定填入有效的 Webhook 網址。","通知設定に有効な Webhook URL を入力してください。","알림 설정에 올바른 Webhook URL을 입력하세요."],
+ ["Turn off continuous analysis to set an interval.","請先關閉「連續分析」，再調整分析間隔。","間隔を設定するには連続分析をオフにしてください。","간격을 설정하려면 연속 분석을 끄세요."],
+ ["Jev needs a new transfer confirmation. Pause monitoring before changing these settings.","Jev 必須重新確認影像傳送。套用設定後，請按「開始持續監控」確認要傳送的相機。","Jev は映像送信の再確認が必要です。設定後に監視を開始してカメラを確認してください。","Jev는 전송을 다시 확인해야 합니다. 설정 후 모니터링을 시작하고 카메라를 확인하세요."],
+ ["Check Twilio credentials and try again.","請檢查 Twilio 帳號資料後重試。","Twilio の認証情報を確認してください。","Twilio 계정 정보를 확인하세요."],
+ ["Missing required fields","請填妥帳號、權杖及發送號碼。","アカウント、トークン、発信番号を入力してください。","계정, 토큰, 발신자 번호를 입력하세요."],
+ ["Failed to update config","設定更新失敗，請確認連線後重試。","設定を更新できません。接続を確認してください。","설정을 업데이트할 수 없습니다. 연결을 확인하세요."],
+ ["Failed to update notifications","通知設定更新失敗，請確認連線後重試。","通知設定を更新できません。接続を確認してください。","알림 설정을 업데이트할 수 없습니다. 연결을 확인하세요."],
+ ["Failed to switch device","切換失敗，請確認裝置已連線。","機器の接続を確認してください。","기기 연결을 확인하세요."],
+ ["Failed to trigger analysis","無法開始分析，請檢查相機與模型設定。","カメラとモデル設定を確認してください。","카메라와 모델 설정을 확인하세요."],
+ ["Failed to update prompt","提示詞更新失敗，請檢查內容後重試。","プロンプトの内容を確認してください。","프롬프트 내용을 확인하세요."]
+);
+window.UI_TRANSLATIONS.push(
+ ["Only the last seven days of event history are available.","事件紀錄只保留最近七天。","イベント履歴は過去7日間のみです。","이벤트 기록은 최근 7일만 표시됩니다."],
+ ["You are viewing the latest events. Drag right to see earlier times.","已在最新時間。往右拖曳可查看更早的事件。","最新の時刻です。右へドラッグすると過去に移動できます。","최신 시점입니다. 오른쪽으로 끌어 이전 기록을 보세요."],
+ ["This is the first event in this group.","這是此群組的第一個事件。","このグループの最初のイベントです。","이 그룹의 첫 이벤트입니다."],
+ ["This is the last event in this group.","這是此群組的最後一個事件。","このグループの最後のイベントです。","이 그룹의 마지막 이벤트입니다."],
+ ["Full screen is unavailable for this recording.","此裝置無法全螢幕播放這段錄影，請使用頁面播放器。","この録画は全画面にできません。ページ内で再生してください。","이 녹화는 전체 화면을 지원하지 않습니다. 페이지에서 재생하세요."]
+);
+window.UI_TRANSLATIONS.push(
+ ["Latest playable stretch","此視野最近可回放的連續時段","表示範囲内の最新の連続録画","현재 범위의 최신 연속 녹화"],
+ ["No video in this view","此視野尚無可回放的影片","表示範囲に動画はありません","현재 범위에 재생할 영상이 없습니다"]
+);
+window.UI_TRANSLATIONS.push(
+ ["Configure analysis","設定分析","分析を設定","분석 설정"],
+ ["Applied configuration","目前生效","適用中の設定","현재 적용된 설정"],
+ ["Analysis category","分析類別","分析の種類","분석 유형"],
+ ["Custom prompts and descriptions","自訂提示詞與畫面解說","カスタム指示と映像の説明","사용자 프롬프트 및 화면 설명"],
+ ["Multi-scenario decisions","多情境判斷","複数のシナリオの判定","다중 시나리오 판단"],
+ ["Vision task","視覺任務","映像タスク","시각 작업"],
+ ["Decision model","判斷模型","判定モデル","판단 모델"],
+ ["Vision engine","視覺引擎","映像エンジン","비전 엔진"],
+ ["Custom prompt","自訂提示詞","カスタム指示","사용자 프롬프트"],
+ ["Description question","畫面解說問題","映像についての質問","화면 설명 질문"],
+ ["Scenarios","情境","シナリオ","시나리오"],
+ ["Proposed configuration","準備套用","変更後の設定","적용할 설정"],
+ ["Discard changes","還原","変更を破棄","변경 취소"],
+ ["Apply settings","套用設定","設定を適用","설정 적용"],
+ ["Changes not applied","尚未套用，監控仍沿用原設定","未適用です。監視は元の設定で続きます。","적용 전입니다. 기존 설정으로 모니터링합니다."],
+ ["Settings match the active configuration.","與目前生效的設定相同","適用中の設定と同じです。","현재 설정과 동일합니다."],
+ ["Needs setup","需設定","要設定","설정 필요"],
+ ["Local image decisions in one batch. Noncommercial weights (CC BY-NC-SA 4.0).","本機一次判斷多個情境。權重限非商業用途（CC BY-NC-SA 4.0）。","複数の判定を端末で一括実行。重みは非商用限定（CC BY-NC-SA 4.0）。","여러 항목을 로컬에서 한 번에 판단합니다. 가중치는 비상업용입니다(CC BY-NC-SA 4.0)."],
+ ["A vision model describes the frame. Qwen scores the observations locally.","先由視覺模型描述畫面，再由本機 Qwen 判斷各個情境。","映像モデルの説明を元に端末の Qwen が判定します。","비전 모델의 설명을 로컬 Qwen이 평가합니다."],
+ ["TypeSafe Jev · Cloud","TypeSafe Jev · 雲端","TypeSafe Jev · クラウド","TypeSafe Jev · 클라우드"],
+ ["A vision model describes the frame. Ollama Laya judges the text locally.","先由視覺模型描述畫面，再交給本機 Ollama Laya 判讀文字。","映像モデルの説明文を端末の Ollama Laya が判定します。","비전 모델이 설명한 텍스트를 로컬 Ollama Laya가 판단합니다."],
+ ["Install Laya Vision with ./run.sh decision-setup --model smolvlm","請在主機執行 ./run.sh decision-setup --model smolvlm 安裝 Laya Vision","ホストで ./run.sh decision-setup --model smolvlm を実行してください。","호스트에서 ./run.sh decision-setup --model smolvlm 을 실행하세요."],
+ ["Ollama Laya requires Ollama 0.40.4+ and ollama pull laya.","請先將 Ollama 更新到 0.40.4 以上，再執行 ollama pull laya。","Ollama 0.40.4 以降に更新し、ollama pull laya を実行してください。","Ollama 0.40.4 이상으로 업데이트 후 ollama pull laya 를 실행하세요."],
+ ["Model loaded","模型已載入","モデル読み込み済み","모델 로드됨"],
+ ["Ready on this host","本機已就緒","ホストで準備完了","호스트 준비 완료"],
+ ["Vision engine ready","視覺引擎已就緒","映像エンジンの準備完了","비전 엔진 준비 완료"],
+ ["Refresh settings and try again.","請重新讀取設定後再試。","設定を再読込してお試しください。","설정을 새로 고친 뒤 다시 시도하세요."],
+ ["Settings changed. Refresh before applying.","其他設定已變更。請先按「檢查服務」重新讀取。","設定が変わりました。サービス確認で再読込してください。","설정이 변경되었습니다. 서비스를 확인하여 새로 고치세요."],
+ ["Settings changed. The latest configuration was reloaded.","設定已變更，已重新載入最新設定。","変更後の設定を再読込しました。","변경된 최신 설정을 불러왔습니다."],
+ ["Start monitoring to confirm image transfer.","開始監控時會再次確認是否傳送影像。","監視開始時に映像の送信を確認します。","모니터링 시작 전 이미지 전송을 확인합니다."],
+ ["Could not save settings; previous mode retained.","儲存失敗，已保留原本設定。","保存できないため、元の設定を維持しました。","저장에 실패하여 이전 설정이 유지됩니다."],
+ ["Updating · previous scores","更新中，暫時顯示上次分數","更新中。前回のスコアを表示中","업데이트 중으로 이전 점수를 표시합니다"],
+ ["Updating scores…","正在更新分數…","スコアを更新中…","점수 업데이트 중…"],
+ ["Off","未啟用","オフ","꺼짐"]
+);
+window.UI_TRANSLATIONS.push(["On demand","隨需啟動","オンデマンド","필요할 때 시작"]);
+window.UI_TRANSLATIONS.push(["For lower memory use, try qwen3-vl:2b.","若要節省記憶體，可選 qwen3-vl:2b。","メモリ使用量を抑えるには qwen3-vl:2b を選択できます。","메모리 사용량을 줄이려면 qwen3-vl:2b를 선택하세요."]);
+window.UI_TRANSLATIONS.push(
+ ["Add scenario","新增情境","シナリオを追加","시나리오 추가"],
+ ["Custom scenario","自訂情境","カスタムシナリオ","사용자 시나리오"],
+ ["Name it and add a score","命名後新增獨立分數欄","名前とスコア欄を追加","이름을 지정하고 점수 열 추가"],
+ ["Edit VLM prompt","編輯 VLM 單題提示詞","VLM の指示を編集","VLM 프롬프트 편집"],
+ ["Save as new scenario","另存為新情境","新しいシナリオとして保存","새 시나리오로 저장"],
+ ["Edit scenario","編輯情境","シナリオを編集","시나리오 편집"],
+ ["Edit","編輯","編集","편집"],
+ ["Remove","移除","削除","삭제"],
+ ["Remove scenario?","要移除這個情境嗎？","このシナリオを削除しますか？","이 시나리오를 삭제할까요?"],
+ ["Earlier events will remain available.","已記錄的事件仍可回放。","過去のイベントは残ります。","이전 이벤트는 유지됩니다."],
+ ["Scenario name","情境名稱","シナリオ名","시나리오 이름"],
+ ["Delivery package","例如，門口包裹","例：玄関の荷物","예시) 현관 앞 택배"],
+ ["Visible condition","判斷條件（描述畫面中看得到的事物）","判定条件（映像で確認できるもの）","판단 조건 (화면에 보이는 내용)"],
+ ["Is a package visible by the door?","例如，門口地上是否有包裹？","例：玄関に荷物がありますか？","예시) 현관 앞에 택배가 있나요?"],
+ ["Enter a name (1–24 characters) and a condition (1–240 characters).","請填寫情境名稱（1–24 字）和判斷條件（1–240 字）。","名前を1～24文字、条件を1～240文字で入力してください。","이름(1~24자)과 조건(1~240자)을 입력하세요."],
+ ["This scenario name is already in use.","已有同名情境，請換個名稱。","この名前はすでに使われています。","이미 사용 중인 이름입니다."],
+ ["You can save up to 12 custom scenarios.","最多可儲存 12 個自訂情境。","カスタムシナリオは12件まで保存できます。","사용자 시나리오는 12개까지 저장할 수 있습니다."],
+ ["Update draft","更新草稿","下書きを更新","초안 업데이트"],
+ ["Add to draft","加入草稿","下書きに追加","초안에 추가"],
+ ["Add and enable","新增並啟用","追加して有効化","추가 및 활성화"],
+ ["Add and switch to JEV","新增並切換到 JEV","追加して JEV に切り替え","추가하고 JEV로 전환"],
+ ["Apply settings to update monitoring. Earlier events keep their original names.","按「套用設定」後才會更新監控，歷史事件保留原名。","設定の適用後に監視を更新します。過去のイベント名は変わりません。","설정을 적용하면 모니터링이 바뀝니다. 이전 이벤트 이름은 그대로 유지됩니다."],
+ ["Scenario added. Waiting for the next frame.","已新增情境，等待下一次分析。","追加しました。次の分析を待っています。","추가했습니다. 다음 분석을 기다리는 중입니다."],
+ ["Scenario added. Turn on AI monitoring to see scores.","已新增情境。開啟 AI 智能監控即可查看分數。","追加しました。AI 監視をオンにするとスコアが表示されます。","추가했습니다. AI 모니터링을 켜면 점수가 표시됩니다."],
+ ["Each scenario gets a score and a timeline row.","每個情境都有獨立分數欄和事件時間軸列。","シナリオごとにスコアとタイムライン行を追加します。","시나리오별로 점수와 타임라인 행을 추가합니다."],
+ ["Switch to local multi-scenario analysis. Your VLM prompt is kept. Each scenario gets a score and a timeline row.","確認後會切換為本機 JEV 多情境分析，保留原本的 VLM 提示詞。每個情境都有獨立分數欄和事件時間軸列。","ローカルの複数判定に切り替え、VLM の指示は残します。各項目にスコアとタイムライン行が付きます。","로컬 다중 분석으로 전환하고 VLM 프롬프트를 유지합니다. 항목별 점수와 타임라인 행을 추가합니다."],
+ ["Configure a local JEV model in Settings first.","請先到設定完成本機 JEV 模型配置。","先に設定でローカル JEV モデルを構成してください。","먼저 설정에서 로컬 JEV 모델을 구성하세요."],
+ ["Select scenarios to score. Edit names and conditions in Settings.","點選卡片可啟用或停用計分。要修改名稱或判斷條件，請到「設定」。","カードで判定を切り替え、設定で名前や条件を編集します。","카드로 점수를 켜고 끌 수 있습니다. 이름과 조건은 설정에서 편집하세요."],
+ ["One VLM prompt at a time. Add a scenario for multiple scores.","VLM 每次判斷一題。需要多個分數欄，請按「新增情境」。","VLM は1回に1問です。複数のスコアにはシナリオを追加してください。","VLM은 한 번에 한 항목을 판단합니다. 여러 점수를 보려면 시나리오를 추가하세요."],
+ ["Vega reads the image directly with Qwen3.5-0.8B. Uncertain answers are marked unknown.","Vega 透過 Qwen3.5-0.8B 直接判讀影像，無法確定時標為未知。","Vega が Qwen3.5-0.8B で画像を直接判定し、不確実なら不明とします。","Vega가 Qwen3.5-0.8B로 영상을 직접 판단하며 불확실하면 알 수 없음으로 표시합니다."],
+ ["A vision model describes the frame. Laya uses ModernBERT-large to judge the text locally.","先由視覺模型描述畫面，再由 Laya 的 ModernBERT-large 在本機判斷文字。","視覚モデルの説明文を Laya の ModernBERT-large がローカルで判定します。","비전 모델의 설명을 Laya의 ModernBERT-large가 로컬에서 판단합니다."],
+ ["Each analysis sends the image and selected conditions to TypeSafe. Confirm before starting.","每次分析會傳送影像和已勾選的判斷條件到 TypeSafe，開始前須確認。","画像と選択した条件を毎回 TypeSafe に送信します。開始前に確認してください。","분석마다 이미지와 선택한 조건을 TypeSafe에 전송합니다. 시작 전에 확인하세요."]
+);
+window.UI_TRANSLATIONS.push(["Waiting for the current analysis to finish…","正在等這次分析完成，隨後會套用設定…","現在の分析が終わり次第、設定を適用します…","현재 분석이 끝나면 설정을 적용합니다…"]);
+window.UI_TRANSLATIONS.push(
+ ["Event triggers","事件觸發條件","イベントの発生条件","이벤트 발생 조건"],
+ ["Restore trigger defaults","還原預設觸發條件","発生条件を初期値に戻す","발생 조건 초기화"],
+ ["Minimum score","最低分數","最低スコア","최소 점수"],
+ ["Consecutive rounds","連續輪數","連続回数","연속 횟수"],
+ ["Merge gap (s)","合併間隔（秒）","統合間隔（秒）","병합 간격(초)"],
+ ["Record an event after the present score reaches the minimum for consecutive rounds. A miss resets the count.","模型連續判為「出現」且每輪都達到最低分數，才會記錄事件。未達標或未知會重新計數。","「あり」のスコアが指定回数連続で最低値に達すると記録します。未達や不明で回数をリセットします。","지정한 횟수만큼 연속으로 감지되고 매번 최소 점수를 충족하면 기록합니다. 미달 또는 알 수 없음이면 횟수가 초기화됩니다."],
+ ["Merge a new qualifying run into the same event if it starts within the gap. Set 0 to keep runs separate.","中斷後在合併間隔內再次開始連續達標，就併入同一事件。設為 0 秒可分開記錄。","中断後、指定時間内に始まった連続検出は同じイベントに統合します。0 秒で別々に記録します。","중단 후 지정한 간격 안에 다시 연속 감지가 시작되면 같은 이벤트로 병합합니다. 0초로 설정하면 따로 기록합니다."],
+ ["Use whole numbers for score (0–100), rounds (1–30) and merge time (0–300 s).","請輸入整數，分數為 0–100、連續輪數為 1–30、合併間隔為 0–300 秒。","スコアは0～100、連続回数は1～30、統合間隔は0～300秒の整数を指定してください。","점수는 0~100, 연속 횟수는 1~30, 병합 간격은 0~300초 범위의 정수로 입력하세요."],
+ ["Dashed line = minimum score. The count shows consecutive rounds. A check marks a confirmed event.","虛線為分數門檻，下方顯示連續達標輪數。出現 ✓ 才會記錄事件。","破線は最低スコア、下の数字は連続回数です。✓ でイベントを記録します。","점선은 최소 점수이며 아래 숫자는 연속 횟수입니다. ✓ 표시가 나오면 이벤트가 기록됩니다."],
+ ["Not triggered","未觸發","未検出","미발생"],
+ ["Confirming","確認中","確認中","확인 중"],
+ ["Triggered","已觸發","検出済み","발생"]
+);
+window.UI_TRANSLATIONS.push(
+ ["Try rule","試算","試算","미리 보기"],
+ ["Trial on recent scores","近期分數試算","最近のスコアで試算","최근 점수로 미리 보기"],
+ ["Refresh preview","更新試算","再計算","새로 고침"],
+ ["Events · current → draft","事件數 · 目前 → 草稿","イベント数・現在 → 下書き","이벤트 수 · 현재 → 초안"],
+ ["Qualifying rounds","達標輪數","条件を満たした回数","기준 충족 횟수"],
+ ["Longest streak","最長連續輪數","最多連続回数","최장 연속 횟수"],
+ ["Revert this row","復原此列","この行を元に戻す","이 행 되돌리기"],
+ ["How do rounds and merging work?","連續輪數與合併間隔怎麼算？","連続回数と統合間隔の仕組み","연속 횟수와 병합 간격 계산 방법"],
+ ["Last sample","最後取樣","最終サンプル","마지막 샘플"],
+ ["Typical wait after first hit","首次達標後約需等待","初回検出後の待ち時間","첫 감지 후 예상 대기"],
+ ["Select a scenario name to try a new threshold on recent camera scores.","點選情境名稱，可用目前相機的近期分數試算新門檻。","シナリオ名を選ぶと、現在のカメラの直近のスコアで新しい条件を試せます。","시나리오 이름을 선택해 현재 카메라의 최근 점수로 새 기준을 시험하세요."],
+ ["No scores yet. Run monitoring on this camera first.","還沒有分數，請先為這台相機啟動監控。","スコアがありません。このカメラの監視を開始してください。","점수가 없습니다. 이 카메라의 모니터링을 시작하세요."],
+ ["No round qualified. Check the score or the model answer.","沒有任何一輪達標。請查看分數門檻和模型判定。","条件を満たした回がありません。しきい値と判定を確認してください。","기준에 도달한 회차가 없습니다. 기준 점수와 모델 판정을 확인하세요."],
+ ["The qualifying rounds were too short to confirm an event.","有達標，但連續輪數不足。","条件を満たしましたが、連続回数が足りません。","기준을 충족했으나 연속 횟수가 부족합니다."],
+ ["A dot marks a new event. Short interruptions are merged.","白點代表新事件，間隔內再次達標會合併。","白い点は新しいイベントです。短い中断は統合されます。","흰 점은 새 이벤트입니다. 짧은 중단은 병합됩니다."],
+ ["Enable this scenario and run monitoring first.","請先啟用這個情境、套用設定並開始監控。","シナリオを有効にし、設定を適用してから監視を開始してください。","먼저 시나리오를 활성화하고 설정을 적용한 후 모니터링을 시작하세요."],
+ ["Apply the new model or condition before trying recent scores.","模型或判斷條件已變更，請先套用並取得新分數。","新しいモデルや条件を適用してからスコアを取得してください。","새 모델이나 조건을 적용하고 새 점수를 받으세요."],
+ ["Up to 120 recent rounds on this camera. No events are saved. Apply settings to use the draft.","取目前相機最近最多 120 輪，從零開始試算，不寫入事件。按「套用設定」才生效。","現在のカメラの直近最大120回を使い、ゼロから試算します。イベントは保存されません。設定を適用すると有効になります。","이 카메라의 최근 최대 120회를 처음부터 계산합니다. 이벤트를 저장하지 않습니다. 설정을 적용하면 반영됩니다."]
+);
+
+window.UI_TRANSLATIONS.push(
+ ["Watch a condition · YES / NO","條件監控 · YES / NO","条件監視 · YES / NO","조건 모니터링 · YES / NO"],
+ ["Watch for a visible condition every round.","每輪依照你寫的條件比對畫面。","毎回、指定条件と映像を照合します。","매번 지정한 조건과 화면을 비교합니다."],
+ ["Live preview","即時預覽","ライブプレビュー","실시간 미리보기"],
+ ["Back to monitor","返回監控","監視に戻る","모니터로 돌아가기"],
+ ["Update scenario","更新情境","シナリオを更新","시나리오 업데이트"],
+ ["Selections take effect automatically. Text updates when you stop typing.","選好就會切換，文字和數字會在停筆後自動更新。","選択は自動反映され、入力が止まると内容が更新されます。","선택은 바로 적용되고 입력을 멈추면 내용이 갱신됩니다."],
+ ["Changes are automatic. Earlier events keep their original names.","情境會自動更新，過去的事件保留原名。","変更は自動反映され、過去のイベントは元の名前を保持します。","변경 사항은 자동으로 적용되며 이전 이벤트의 이름은 유지됩니다."],
+ ["Return to active model","回到目前使用的設定","現在の設定に戻る","현재 설정으로 돌아가기"],
+ ["Previous configuration stays active.","監控仍使用上一次成功的設定。","前の設定で監視を続けます。","기존 설정으로 계속 모니터링합니다."],
+ ["Retry","重試","再試行","재시도"],
+ ["Switching…","切換中…","切り替え中…","전환 중…"],
+ ["Editing…","輸入中…","入力中…","입력 중…"],
+ ["Detecting","偵測中","検出中","감지 중"],
+ ["Describing","解說中","説明中","설명 중"],
+ ["Inconclusive","無法判讀","判定不能","판단 불가"],
+ ["Waiting for a result","等待分析結果","結果を待機中","결과 대기 중"],
+ ["YES · Match","YES · 條件符合","YES · 一致","YES · 일치"],
+ ["NO · No match","NO · 條件不符","NO · 不一致","NO · 불일치"],
+ ["NO · Watching","NO · 持續偵測中","NO · 監視中","NO · 감지 중"],
+ ["Describe what to watch for. Each round starts with YES or NO. Only YES opens an event.","用一句話描述要留意的狀況。每輪只看回答開頭的 YES 或 NO，只有 YES 會觸發影像事件。","監視条件を入力します。毎回、回答の先頭が YES の場合のみ映像イベントが発生します。","감시할 조건을 입력하세요. 매번 답변이 YES로 시작할 때만 영상 이벤트가 발생합니다."],
+ ["For example, is a package visible by the door?","例如，門口地上有沒有包裹？","例：玄関に荷物がありますか？","예를 들어 문 앞에 소포가 있나요?"],
+ ["Dictate","口述取代條件","音声入力","음성 입력"],
+ ["Stop","停止","停止","중지"],
+ ["Listening on this device…","正在本機聆聽…","端末で聞き取り中…","기기에서 듣는 중…"],
+ ["Local dictation unavailable. Type the condition or use keyboard dictation.","無法在此裝置使用本機語音辨識，可打字或用鍵盤的聽寫功能。","端末での音声認識は利用できません。文字入力かキーボードの音声入力をご利用ください。","기기 음성 인식이 불가능합니다. 직접 입력하거나 키보드 음성 입력을 사용하세요."],
+ ["Recent scores are simulated only. Editing a rule updates monitoring automatically.","最多試算最近 120 輪，不會補發事件。修改門檻會自動用於接下來的監控。","直近120回の試算はイベントを記録しません。設定は自動反映されます。","최근 120회 모의 결과는 기록하지 않습니다. 변경 사항은 자동 적용됩니다."],
+ ["Events · before → after","事件數 · 修改前 → 修改後","イベント数・変更前 → 変更後","이벤트 수 · 변경 전 → 변경 후"]
+);
+
+window.UI_TRANSLATIONS.push(["Switch to VLM","切換到 VLM","VLM に切り替え","VLM으로 전환"]);
+
+window.UI_TRANSLATIONS.push(["Install Llama Vision or Qwen","安裝 Llama Vision 或 Qwen","Llama Vision または Qwen をインストール","Llama Vision 또는 Qwen 설치"]);
+
+window.UI_TRANSLATIONS.push(
+    ['Latest inference scores','本次推論分數','今回の推論スコア','이번 추론 점수'],
+    ['Last {size} inferences · {count} hits to alert','最近 {size} 次推論，命中 {count} 次觸發','直近 {size} 回の推論で {count} 回一致すると発報','최근 추론 {size}회 중 {count}회 감지 시 경보'],
+    ['Alarm smoothing','警報平滑','アラートの平滑化','경보 평활화'],
+    ['Inference window','推論視窗','推論ウィンドウ','추론 구간'],
+    ['Each camera counts matches per scenario. They do not have to be consecutive.','每台相機分別計算各情境的命中次數，無須連續命中。','カメラとシナリオごとに一致を数えます。連続する必要はありません。','카메라와 상황별로 따로 집계합니다. 연속 감지할 필요는 없습니다.'],
+    ['Only the red border and timeline use smoothing. Bars show the latest scores.','紅框與時間軸使用平滑結果，柱狀圖顯示本次推論的分數。','赤枠とタイムラインは平滑化し、棒グラフは最新のスコアを表示します。','빨간 테두리와 타임라인에만 적용됩니다. 막대는 최신 점수입니다.'],
+    ['Model questions','模型判斷的問題','モデルへの質問','모델 질문'],
+    ['Hit','命中','一致','감지'],['Miss','未命中','不一致','미감지'],['Hits','命中','一致','감지'],
+    ['Alarm','警報','アラート','경보'],['Oldest → Latest','舊 → 新','過去 → 最新','과거 → 최신'],
+    ['Invalid smoothing preset.','請選擇有效的推論視窗。','有効な推論ウィンドウを選択してください。','유효한 추론 구간을 선택하세요.'],
+    ['If prompted, enter your password in the host terminal. The QR code appears automatically.','如需授權，請在主機終端機輸入密碼。完成後會自動顯示 QR code。','必要に応じてホストの端末でパスワードを入力すると、QR コードが自動表示されます。','필요하면 호스트 터미널에 암호를 입력하세요. QR 코드가 자동으로 나타납니다.']
+);
+
+window.UI_TRANSLATIONS.push(
+    ['Hits to alert in the last 5 inferences','近 5 次推論，命中幾次觸發？','直近5回の推論で発報する一致回数','최근 추론 5회 중 경보에 필요한 감지 횟수'],
+    ['Event preview','事件預覽','イベントのプレビュー','이벤트 미리보기'],
+    ['Event details','事件詳情','イベントの詳細','이벤트 상세'],
+    ['Play event','播放事件','イベントを再生','이벤트 재생'],
+    ['Storage limit','容量上限','容量の上限','저장 용량 한도'],
+    ['Storage unit','容量單位','容量の単位','용량 단위'],
+    ['Storage used','已用容量','使用量','사용량'],
+    ['Storage limit changed','錄影已變更，請確認最新容量再試一次。','録画が変更されました。容量を再確認してください。','녹화가 변경되었습니다. 용량을 확인하고 다시 시도하세요.'],
+    ['Reduce storage limit?','調低容量上限？','容量の上限を下げますか？','저장 용량 한도를 줄일까요?'],
+    ['This will remove the oldest {count} clips.','將刪除最舊的 {count} 段錄影，無法復原。','古い録画から {count} 件削除します。元に戻せません。','가장 오래된 녹화 {count}개가 삭제됩니다. 복구할 수 없습니다.'],
+    ['Reduce limit','調低並刪除','上限を下げて削除','한도 줄이고 삭제']
+);
+
+window.UI_TRANSLATIONS.push(
+    ['Descriptions do not trigger events.','畫面解說不觸發事件。','画面解説ではイベントは発生しません。','화면 설명에서는 이벤트가 발생하지 않습니다.'],
+    ['Show the description as it is generated','逐字顯示解說','生成中の解説を逐次表示','생성 중인 설명 실시간 표시']
+);

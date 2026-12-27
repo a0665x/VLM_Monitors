@@ -1,45 +1,35 @@
-FROM mcr.microsoft.com/playwright/python:v1.48.0-jammy
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    libgl1 \
-    libglx-mesa0 \
-    libglib2.0-0 \
-    curl \
-    ffmpeg \
-    libavdevice-dev \
-    libavfilter-dev \
-    libopus-dev \
-    libvpx-dev \
-    pkg-config \
-    libportaudio2 \
-    alsa-utils \
-    pulseaudio-utils \
-    v4l-utils \
-    gstreamer1.0-tools \
-    gstreamer1.0-plugins-base \
-    gstreamer1.0-plugins-good \
-    gstreamer1.0-plugins-bad \
-    gstreamer1.0-plugins-ugly \
-    && rm -rf /var/lib/apt/lists/*
-
+FROM python:3.11-slim-bookworm AS runtime
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    VIDEO_ENCODER=software CAMERA_EXPOSURE_MODE=auto SERVICE_BIND=127.0.0.1:15050 \
+    MEDIAMTX_BIN=/usr/local/bin/mediamtx MEDIAMTX_CONFIG=/app/config/mediamtx.local.yml \
+    OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates ffmpeg v4l-utils procps libportaudio2 alsa-utils \
+    gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+    && rm -rf /var/lib/apt/lists/*
+COPY scripts/install-media.sh scripts/
+RUN bash scripts/install-media.sh /usr/local/bin/mediamtx
+COPY requirements-service.txt requirements-vision.txt ./
+RUN python -m pip install --no-cache-dir -r requirements-service.txt -r requirements-vision.txt sounddevice==0.5.2
+# One GStreamer process owns both RTSP video and sampled RGB frames.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gstreamer1.0-plugins-ugly gstreamer1.0-plugins-bad gstreamer1.0-rtsp \
+    && gst-inspect-1.0 x264enc >/dev/null && gst-inspect-1.0 rtspclientsink >/dev/null \
+    && rm -rf /var/lib/apt/lists/*
+COPY src/ src/
+COPY config/mediamtx.local.yml config/
+COPY scripts/ scripts/
+COPY static/ static/
+RUN mkdir -p temp data
+CMD ["python","-m","gunicorn","--workers","1","--threads","12","--timeout","180","--graceful-timeout","8","--bind","127.0.0.1:15050","src.wsgi:app"]
 
-# Install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+FROM runtime AS test
+COPY requirements-dev.txt .
+RUN python -m pip install --no-cache-dir -r requirements-dev.txt
+COPY tests/ tests/
+COPY spec/openapi-v1.json spec/
+COPY pytest.ini run.sh ./
+CMD ["python","-m","pytest","-q","-rs"]
 
-# Copy application code
-COPY . .
-COPY temp/mediamtx ./temp/mediamtx
-RUN chmod +x ./temp/mediamtx
-
-# Expose ports
-# 5000: Flask Web Server
-# 8554: RTSP (if running in same container, but we use host net)
-# 8888: HLS (MediaMTX)
-EXPOSE 5000
-
-# Run the application
-CMD ["python", "src/server.py"]
+FROM runtime AS monitor

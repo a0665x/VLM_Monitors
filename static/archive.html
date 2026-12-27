@@ -1,13 +1,69 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Recordings · VLM Monitor</title><link rel="stylesheet" href="/static/css/client.css"><link rel="stylesheet" href="/static/css/shell.css?v=sidebar-repair-1"><link rel="stylesheet" href="/static/css/archive.css"><script src="/static/js/locales.js"></script><script src="/static/js/i18n.js"></script><script src="/static/js/account.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Recordings · VLM Monitor</title><link rel="stylesheet" href="/static/css/client.css?v=layout-1"><link rel="stylesheet" href="/static/css/shell.css?v=optics-1"><link rel="stylesheet" href="/static/css/archive.css?v=layout-1"><script src="/static/js/locales.js?v=scene-1"></script><script src="/static/js/i18n.js"></script><script src="/static/js/account.js"></script><link rel="stylesheet" href="/static/css/operations.css?v=glass-1"><link rel="stylesheet" href="/static/css/actions.css?v=layout-1"><link rel="stylesheet" href="/static/css/design.css?v=scene-1">
+<link rel="icon" type="image/svg+xml" href="/static/monitor.svg"></head>
 <body class="host-app" data-page="archive">
-<aside class="app-sidebar" aria-label="Main navigation"><a class="sidebar-brand" href="/#monitor">V · VLM Monitor</a><nav><a class="sidebar-link" href="/#monitor">Monitor</a><a class="sidebar-link" href="/#connect">Connect phones</a><a class="sidebar-link" href="/#settings">Settings</a><a class="sidebar-link" href="/archive" aria-current="page">Recordings</a></nav><div class="sidebar-bottom"></div></aside>
-<header><a class="brand" href="/join">V · VLM Monitor</a><a href="/join">Live view</a><select data-language-select aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select></header>
-<main><div class="recording-heading"><h1>Recordings</h1><label class="record-switch"><input id="archive-enabled" type="checkbox">Record</label></div>
-<label class="camera-label">Choose camera<select id="archive-source"></select></label><p id="recording-state" class="muted" role="status"></p>
-<section class="playback-panel" aria-label="Timelapse playback"><div class="playback-screen"><img id="playback-image" alt="Recorded frame" hidden><div id="playback-empty">No recordings for this day.</div><time id="playback-time"></time><span class="playback-badge">Timelapse</span></div>
-<div class="playback-controls"><button id="play-toggle" disabled>Play</button><input id="playback-seek" type="range" min="0" max="0" value="0" aria-label="Playback time" disabled><select id="playback-speed" aria-label="Playback speed"><option value="1000">1×</option><option value="500">2×</option><option value="250">4×</option></select></div><p class="muted playback-note">Scene changes are kept. Quiet periods are condensed.</p></section>
-<div class="day-picker"><button id="previous-day" class="quiet" aria-label="Previous day">‹</button><input id="playback-day" type="date" aria-label="Recording date"><button id="next-day" class="quiet" aria-label="Next day">›</button></div>
-<p id="archive-message" role="status"></p><section class="events-section"><div class="section-title"><h2>Events</h2><span id="event-count" class="muted"></span></div><div id="timeline"></div></section>
-<details class="panel storage-settings"><summary>Storage & downloads</summary><p>Free · 1 camera</p><p id="retention"></p><progress id="usage-meter" max="100" value="0"></progress><p id="usage" class="muted"></p><p class="muted">Older recordings are removed automatically.</p><form id="export-form"><label>Day (UTC)<select id="export-day"></select></label><button id="export-button">Create MP4</button></form><p id="export-status" role="status"></p><div id="downloads" hidden><a href="/api/archive/download">Download MP4</a> · <a href="/api/archive/metadata">Frame timestamps (JSON)</a></div></details>
-<footer class="client-footer"><a href="/join">All cameras</a></footer></main><script src="/static/js/archive.js"></script></body></html>
+<aside class="app-sidebar" aria-label="Main navigation"><a class="sidebar-brand" href="/#monitor"><span class="brand-mark" aria-hidden="true"></span> VLM Monitor</a><nav><a class="sidebar-link" href="/#monitor">Monitor</a><a class="sidebar-link" href="/#connect">Connect phones</a><a class="sidebar-link" href="/#settings">Settings</a><a class="sidebar-link" href="/archive" aria-current="page">Recordings</a></nav><div class="sidebar-bottom"></div></aside>
+<header><a class="brand" href="/join"><span class="brand-mark" aria-hidden="true"></span> VLM Monitor</a><a href="/join">Live view</a><select data-language-select aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select></header>
+<main>
+  <div class="recording-heading"><h1>Recordings</h1><div class="day-picker"><button id="previous-day" class="quiet" aria-label="Previous day"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input id="playback-day" type="date" aria-label="Recording date"><button id="next-day" class="quiet" aria-label="Next day" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>
+  <div class="recording-tools">
+    <label for="archive-source">Choose camera<select id="archive-source"></select></label>
+    <label for="record-mode">Recording mode<select id="record-mode">
+      <option value="loop">Loop recording</option><option value="timelapse">Timelapse</option>
+    </select></label>
+    <label class="record-switch"><input id="archive-enabled" type="checkbox" disabled>Record</label>
+  </div>
+  <p id="recording-state" class="muted" role="status"></p>
+  <p id="archive-message" role="status"></p>
+  <div class="replay-layout">
+    <section class="playback-panel" aria-label="Video playback">
+      <div class="playback-screen">
+        <video id="playback-video" playsinline muted preload="metadata" aria-label="Recorded video" hidden></video>
+        <img id="playback-image" alt="Recorded frame" hidden>
+        <div id="playback-empty">
+          <svg width="62" height="62" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 27a24 24 0 1 1 4 20M8 15v13h13"/><path d="M27 22v21l16-10.5z"/></svg>
+          <strong>No recordings for this day.</strong>
+          <span id="empty-hint"></span>
+        </div>
+        <time id="playback-time"></time>
+        <span class="playback-badge" hidden></span>
+        <select id="playback-kind" aria-label="Playback type" hidden>
+          <option value="video">Recorded video</option>
+          <option value="frames">Timelapse</option>
+        </select>
+      </div>
+      <div class="playback-controls">
+        <button class="quiet" id="skip-back" aria-label="−10s · Back 10 seconds" disabled>−10s</button>
+        <button id="play-toggle" disabled>Play</button>
+        <button class="quiet" id="skip-forward" aria-label="+10s · Forward 10 seconds" disabled>+10s</button>
+        <select id="playback-speed" aria-label="Playback speed">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="2">2×</option><option value="4">4×</option>
+        </select>
+        <button id="fullscreen" class="quiet" aria-label="Full screen" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
+      </div>
+      <div class="timebar">
+        <div class="timebar-header">
+          <div class="track-key"><span>Recorded</span><span>Events</span></div>
+          <select id="playback-zoom" aria-label="Timeline scale" disabled>
+            <option value="0">All footage</option><option value="3600">1 hour</option>
+            <option value="600">10 minutes</option><option value="60">1 minute</option>
+          </select>
+        </div>
+        <div class="ruler">
+          <div id="event-markers"></div>
+          <div id="recorded-spans" aria-hidden="true"></div>
+          <input id="playback-seek" type="range" step="0.1" min="0" max="1" value="0" aria-label="Playback time" disabled>
+          <div id="ruler-ticks" aria-hidden="true"></div>
+        </div>
+      </div>
+      <p class="muted playback-note"></p>
+    </section>
+    <section class="events-section" aria-labelledby="event-title">
+      <div class="section-title"><h2 id="event-title">Event timeline</h2><span id="event-count">0</span></div>
+      <div id="timeline"></div>
+    </section>
+  </div>
+  <details class="panel storage-settings"><summary>Storage & downloads</summary><p>Loop recording saves video without sound. Old footage is overwritten when storage fills up.</p><p>Daily exports use the sampled frames.</p><p id="retention"></p><progress aria-label="Storage used" id="usage-meter" max="100" value="0"></progress><p id="usage" class="muted"></p><p class="muted">Older recordings are removed automatically.</p><form id="export-form"><label>Day (UTC)<select id="export-day"></select></label><button id="export-button">Create MP4</button></form><p id="export-status" role="status"></p><div id="downloads" hidden><a href="/api/archive/download">Download MP4</a> · <a href="/api/archive/metadata">Frame timestamps (JSON)</a></div></details>
+<footer class="client-footer"><a href="/join">All cameras</a></footer><div id="mobile-account" class="mobile-account"></div></main><script src="/static/js/actions.js"></script><script src="/static/js/event-review.js?v=focus-1"></script>
+<script src="/static/js/replay.js?v=layout-1"></script><script src="/static/js/archive.js?v=review-1"></script></body></html>

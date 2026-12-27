@@ -1,42 +1,14 @@
-# Known Issues
+# 已知限制和驗證界線
 
-## Summary
+| 範圍 | 現況與建議 |
+| --- | --- |
+| 實體手機 | 已驗證同機 Chromium 兩個工作階段與虛擬手機鏡頭。真實 iPhone、Safari、Tailscale 遠端 ICE、鎖屏和跨網切換尚待驗收。請保持頁面在前景。 |
+| 私人網路 | Docker 在啟動時驗證 Serve 狀態並寫入快照。主機規則變動後需重跑啟動指令。啟動前檢查只辨識可讀的 Tailscale 設定，另設的公開轉送需由主機管理員確認。 |
+| 模型 | 本機情境分數未校準。兩張合成樣本只能做回歸檢查。Jev 圖像為預覽，已用模擬 HTTP 驗證，尚未以正式金鑰對外呼叫。[Laya](ANALYSIS.md) 已在 CPU 及隔離 CUDA 環境驗證，會棄答，黑底紅圓也曾誤判為煙霧。不要將此結果視為實際火煙告警。視覺實作使用固定版套件的內部介面，升級前須重測。Qwen 兩階段冷啟可能超過一分鐘。Ollama 0.21.0 對部分 Qwen 小模型回覆需更新。Llama 11B 尚未實際下載驗證。 |
+| 影像 | 遠端解碼依賴首個關鍵影格。切換 AI 後首次分析可能等待數秒。VP8 分享的 HLS 或錄影相容度依媒體服務與解碼器而異。 |
+| 分享與觀看權限 | 所有登入者能看共享畫面。已建立的 WebRTC 串流需用戶端主動關閉，伺服器撤銷 Cookie 不保證立刻終止已建立的對等連線。 |
+| 錄影 | 每個帳號一次一個來源。循環錄影只錄影像，片段封存後才可回放。異常斷電可能丟失最後一段。舊縮時影格不能補回連續影片。每日縮時匯出以 UTC 日為單位，只保留最近完成的檔案。長期容量、多使用者與斷電復原尚未做壓力測試。 |
+| 平台 | 已測 ARM64 主機既有 Docker Engine。全新安裝 Docker、x86_64 新映像實機、原生 vLLM、實體麥克風、Google 登入和真實外部通知未在這個環境完成驗收。 |
+| 可及性 | axe 的自動檢查仍有待人工判讀項。需要實體輔助工具、使用者任務測試和長時間目視觀察，才能進一步評估產品可用性。 |
 
-This file tracks current runtime caveats in the Flask + Socket.IO + MediaMTX implementation.
-
-## Browser And Role Selection
-
-- Device role is now chosen through a browser-local role gate and persisted in `localStorage` under `llm-monitor-role`.
-- If an operator wants to reuse the same browser for a different role, they must switch modes explicitly from the segmented control.
-- If browser storage is cleared, the role gate appears again on next load.
-- Multiple Situation Room clients now share one backend state, so a remote client can change the monitored source for everyone.
-
-## Camera SRC On iPhone / Safari
-
-- iPhone Camera SRC should use the `Public UI` HTTPS URL from `./run.sh up`, not LAN `http://...:5000`.
-- Safari camera permission is more reliable when the MediaMTX publish page opens in a top-level tab/window. The current implementation intentionally avoids relying on an embedded cross-origin iframe for permission prompts.
-- `Start Camera Sharing` opens the publish URL in a new tab/window. Popup blocking can break this flow; if it does, allow popups for the UI origin.
-- Phone Situation Room playback may use HLS proxy playback instead of direct WebRTC iframe playback.
-
-## ngrok
-
-- `run.sh` merges the user's ngrok config with project tunnel config so that the operator's existing `authtoken` is reused.
-- The current ngrok setup expects:
-  - UI tunnel -> local `5000`
-  - WebRTC/publish tunnel -> local `8889`
-- If ngrok auth fails, `run.sh` prints the recent ngrok log tail from `logs/ngrok-ui.log`.
-
-## Source Registry
-
-- A browser entering `Camera SRC` mode no longer auto-registers `Browser SRC`.
-- A source appears in Situation Room only after the operator starts sharing and the browser begins source registration / heartbeat.
-- Remote sources are marked offline after heartbeat timeout and the selected source falls back to `AGX Local Camera`.
-- Remote source analysis can still fail transiently if playback is visible but the backend selected-source frame tap has not produced a frame yet.
-
-## Testing Gaps
-
-- There is still no end-to-end automated browser test for:
-  - ngrok HTTPS camera sharing
-  - iPhone/Safari permission flow
-  - multi-source tile lifecycle
-- These paths still require manual hardware verification.
+[排錯](TROUBLESHOOTING.md) · [驗收方法](TESTING.md) · [實測](ACCEPTANCE.md) · [待辦](TODO.md)

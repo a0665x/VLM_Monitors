@@ -1,42 +1,17 @@
-# VLM_Monitors To Do List
+# 後續驗收與維護
 
-## High Priority
+目前可重跑的範圍與最近結果見 [驗收紀錄](ACCEPTANCE.md)。下列項目仍需實機、額外許可或更長期資料，尚不視為通過。
 
-- Replace the selected remote source OpenCV RTSP tap with a GStreamer-based capture path for better Jetson stability and lower frame-acquisition latency.
-- Separate `current configured model`, `currently running model`, and `last completed inference model` in the UI so model transitions are unambiguous.
-- Split the combined risk indicator into explicit `Vision Risk` and `Sound Risk` states.
-- Add stronger source health signals than browser heartbeat alone, ideally including backend stream-open success and recent frame timestamps.
+| 優先 | 工作 | 完成判準 |
+| --- | --- | --- |
+| 高 | 兩台真實裝置經私人 HTTPS 與 Tailscale ICE 觀看／分享 | 實體 iPhone 掃碼並登入、WHEP 首幀、WHIP 推流、切相機、切網、鎖屏及回前景、登出釋放，記錄成功率和恢復時間。 |
+| 高 | 驗證部署環境 | 一台乾淨的 amd64 與一台乾淨的 ARM64 Linux，各自從 Docker 安裝走到第一幀與一次分析。覆蓋更換相機和備份還原。 |
+| 高 | 選配模型相容性 | 具備下載授權與容量後實測 Llama 3.2 Vision 11B 及較小 Qwen 版本的安裝、首次畫面解說與閒置釋放。記錄 Ollama 版本。 |
+| 高 | 本機情境模型品質 | 使用取得授權的獨立資料集，依類別和光線條件呈現誤報、漏報與棄答。不要用兩張教學圖推斷準確率。 |
+| 高 | Jev 官方預覽連線 | 有服務授權和測試金鑰時只用合成圖確認 API 相容性、模型版本、錯誤和成本。資料送出前仍需明確同意。 |
+| 中 | 長時間穩定度 | 多個觀看端加錄影及推論，收集延遲分位數、資源、斷線復原和容量退避。評估 OpenCV 遠端解碼與 GStreamer 的取捨。 |
+| 中 | 原生 iOS | 依 [接入契約](IOS_CLIENT.md) 建立實作，驗證背景和音訊路由、身分更新及 VoiceOver。 |
+| 中 | 後續營運需求 | 依目標部署驗證 Google OAuth、實體音量偵測和通知供應商。若須逐台觀看權限或強制中斷已協商媒體，先定義授權規格。 |
+| 中 | 可及性人工檢查 | 以實機讀屏、鍵盤、放大字級及強弱光補完 [UI 規格](WEBUI_EXPERIENCE.md) 的人工檢查。 |
 
-## Situation Room And Phone UX
-
-- Add a Safari/iPhone specific playback strategy matrix and choose the most stable default automatically.
-- Reduce or remove the need for ngrok interstitial-sensitive flows where possible.
-- Add clearer in-UI labels distinguishing:
-  - shared Situation Room controller
-  - camera publishing client
-  - source currently selected for analysis
-
-## GStreamer And Remote Access Work
-
-- Prototype a remote-source frame tap using GStreamer instead of OpenCV `VideoCapture`.
-- Evaluate Tailscale as the preferred future remote-access path to replace or reduce ngrok dependence for long-running phone sessions.
-- Benchmark end-to-end latency for:
-  - service-host local camera playback
-  - remote browser Camera SRC playback
-  - remote browser source analysis
-- Investigate whether HLS proxy playback on phones should stay permanent or become a fallback only.
-- Review whether the local camera pipeline can reduce conversion overhead or use more compute-friendly memory flow.
-- Document when Tailscale, HLS proxy, and direct LAN access should each be used operationally.
-
-## Testing
-
-- Add automated tests for `/api/analysis/config` model-switch behavior.
-- Add coverage for shared Situation Room semantics with multiple clients.
-- Add integration checks for source selection, source fallback, and delayed first-frame analysis.
-- Add smoke checks for `/proxy/hls/<path>` routing.
-
-## Documentation
-
-- Keep `spec/` aligned with the actual shared Situation Room design.
-- Add a concise operator troubleshooting flowchart after the runtime stabilizes.
-- Review older root docs for stale Streamlit language and outdated networking assumptions.
+變更後同步更新 [專案導覽](PROJECT_MAP.md)、[BDD](BDD.md) 和 [Graphify](GRAPHIFY.md)。版本管理以實際 Git 工作樹及遠端參照為準，驗收成功不表示已部署或推送。

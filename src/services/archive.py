@@ -1,4 +1,5 @@
 """Account-scoped, change-aware frame archive and on-demand software MP4 export."""
+import atexit
 import json
 import logging
 import os
@@ -10,10 +11,15 @@ import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
+import math
 from pathlib import Path
 import cv2
 import numpy as np
-from flask import Blueprint, abort, g, jsonify, request, send_file, send_from_directory
+
+from services.storage import archive_usage
+from services.timeline import EventTimeline, register_timeline, review_window
+from services.loop_recording import Recorders
+from flask import Blueprint, Response, abort, g, jsonify, request, send_file, send_from_directory
 
 logger=logging.getLogger(__name__)
 
@@ -35,32 +41,45 @@ class Archive:
         self.lock=threading.RLock();self.recent={};self.last={};self.post_until={};self.jobs={};self.cooldowns={};self.errors={}
         self.retention=max(1,min(365,int(os.getenv('ARCHIVE_RETENTION_DAYS','7'))));self.quota=max(16,int(os.getenv('ARCHIVE_QUOTA_MB','1024')))*1024*1024
         self.frame_quota=self.quota//2
+        self.clip_quota=self.quota*2//3
+        self.recorders=Recorders(self)
+        self.timeline = EventTimeline(self.db)
         self.total_quota=max(16,int(os.getenv('ARCHIVE_TOTAL_MB','10240')))*1024*1024
         self.min_free=max(0,int(os.getenv('ARCHIVE_MIN_FREE_MB','1024')))*1024*1024
         self.export_lock=threading.Lock()
+        self.preview_slots=threading.BoundedSemaphore(2)
         self.last_prune={}
         for folder in self.root.iterdir():
             if folder.is_dir() and not folder.is_symlink():
+                for staging in folder.glob('.recording-*'):
+                    if staging.is_dir() and not staging.is_symlink():
+                        shutil.rmtree(staging,ignore_errors=True)
                 shutil.rmtree(folder/'export-work',ignore_errors=True)
                 for name in ('timelapse.pending.mp4','manifest.pending.json'):(folder/name).unlink(missing_ok=True)
                 for path in (folder/'frames').glob('*.tmp'):path.unlink(missing_ok=True)
         with self.db() as db:
             db.executescript('''CREATE TABLE IF NOT EXISTS archive_config(user_id TEXT PRIMARY KEY,source_id TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS archive_limits(user_id TEXT PRIMARY KEY,clip_bytes INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS archive_labels(user_id TEXT NOT NULL, source_id TEXT NOT NULL, label TEXT NOT NULL,
+                PRIMARY KEY(user_id,source_id));
             CREATE TABLE IF NOT EXISTS archive_frames(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,source_id TEXT NOT NULL,ts REAL NOT NULL,path TEXT NOT NULL,bytes INTEGER NOT NULL,reason TEXT NOT NULL,change REAL NOT NULL);
             CREATE INDEX IF NOT EXISTS frames_owner_time ON archive_frames(user_id,ts);
+            CREATE INDEX IF NOT EXISTS frames_source_time ON archive_frames(user_id,source_id,ts,id);
             CREATE TABLE IF NOT EXISTS archive_events(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,source_id TEXT NOT NULL,ts REAL NOT NULL,categories TEXT NOT NULL,frame_id TEXT);
-            CREATE INDEX IF NOT EXISTS events_owner_time ON archive_events(user_id,ts);''')
+            CREATE INDEX IF NOT EXISTS events_owner_time ON archive_events(user_id,ts);
+            CREATE TABLE IF NOT EXISTS archive_event_details(event_id TEXT PRIMARY KEY,details TEXT NOT NULL);
+            CREATE TRIGGER IF NOT EXISTS cleanup_event_details AFTER DELETE ON archive_events
+                BEGIN DELETE FROM archive_event_details WHERE event_id=OLD.id; END;
+            CREATE TABLE IF NOT EXISTS archive_clips(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,source_id TEXT NOT NULL,
+                start REAL NOT NULL,end REAL NOT NULL,path TEXT NOT NULL,bytes INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS clips_owner_time ON archive_clips(user_id,source_id,start);
+            ''')
+            if 'mode' not in {r['name'] for r in db.execute('PRAGMA table_info(archive_config)')}:
+                db.execute("ALTER TABLE archive_config ADD COLUMN mode TEXT NOT NULL DEFAULT 'timelapse'")
     def db(self):return self.accounts.connect()
     def disk_bytes(self, directory=None):
-        # Count hard-linked export snapshots once, including files no longer in the DB.
-        seen=set();total=0
-        for path in (directory or self.root).rglob('*'):
-            if not path.is_file() or path.is_symlink():continue
-            try:stat=path.stat()
-            except FileNotFoundError:continue
-            key=(stat.st_dev,stat.st_ino)
-            if key not in seen:total+=stat.st_size;seen.add(key)
-        return total
+        return archive_usage(directory or self.root)[0]
+
     def storage(self):
         free=shutil.disk_usage(self.root).free
         return dict(used_bytes=self.disk_bytes(),quota_bytes=self.total_quota,free_bytes=free,min_free_bytes=self.min_free,paused=free<=self.min_free)
@@ -68,10 +87,11 @@ class Archive:
         # All frame writes and exports share the same guard. Never remove unrelated files.
         if shutil.disk_usage(self.root).free-amount<self.min_free:
             raise StorageFull('Host disk space is low. Recording paused.')
-        own=self.disk_bytes(self.root/uid);total=self.disk_bytes()
+        total,own=archive_usage(self.root, uid)
         with self.db() as db:
             if own+amount>self.quota or total+amount>self.total_quota:
-                rows=db.execute('SELECT id,user_id,path FROM archive_frames ORDER BY ts').fetchall()
+                rows=db.execute('''SELECT id,user_id,path,ts,0 AS video FROM archive_frames
+                    UNION ALL SELECT id,user_id,path,start,1 FROM archive_clips ORDER BY ts''')
                 for row in rows:
                     if own+amount<=self.quota and total+amount<=self.total_quota:break
                     if own+amount>self.quota and row['user_id']!=uid:continue
@@ -80,31 +100,171 @@ class Archive:
                         stat=path.stat();freed=stat.st_size if stat.st_nlink==1 else 0
                     except FileNotFoundError:freed=0
                     path.unlink(missing_ok=True)
-                    db.execute('DELETE FROM archive_frames WHERE id=?',(row['id'],))
+                    db.execute('DELETE FROM archive_clips WHERE id=?' if row['video'] else
+                               'DELETE FROM archive_frames WHERE id=?',(row['id'],))
                     total-=freed
                     if row['user_id']==uid:own-=freed
         if own+amount>self.quota or total+amount>self.total_quota:
             raise StorageFull('Storage quota reached. Recording paused.')
-    def configure(self,uid,source,enabled):
+    def clip_limit(self, db, uid):
+        row = db.execute('SELECT clip_bytes FROM archive_limits WHERE user_id=?', (uid,)).fetchone()
+        return min(row[0] if row else self.clip_quota, self.quota, self.total_quota)
+
+    def capacity(self, uid, change=None):
+        # Serialize estimates and confirmation with clip commits. A changed oldest
+        # segment must never silently expand a previously confirmed deletion.
+        with self.lock, self.db() as db:
+            current = self.clip_limit(db, uid)
+            used = db.execute('SELECT COALESCE(SUM(bytes),0) FROM archive_clips WHERE user_id=?',
+                              (uid,)).fetchone()[0]
+            info = dict(limit_bytes=current, used_bytes=used, min_bytes=16*1024**2,
+                        max_bytes=min(self.quota,self.total_quota))
+            if change is None:
+                return info, 200
+            limit = change.get('limit_bytes') if isinstance(change, dict) else None
+            if type(limit) is not int or not info['min_bytes'] <= limit <= info['max_bytes']:
+                return dict(info, error='Invalid storage limit'), 400
+            if change.get('expected_bytes') != current:
+                return dict(info, error='Storage limit changed'), 409
+            remove = []
+            if used > limit:
+                for row in db.execute('SELECT id,path,bytes FROM archive_clips WHERE user_id=? ORDER BY start,id',
+                                      (uid,)):
+                    remove.append(row)
+                    used -= row['bytes']
+                    if used <= limit:
+                        break
+                proposal = dict(count=len(remove), through=remove[-1]['id'])
+                if change.get('confirm') != proposal:
+                    return dict(info, confirmation=proposal), 409
+            db.execute('INSERT OR REPLACE INTO archive_limits(user_id,clip_bytes) VALUES(?,?)',(uid,limit))
+            for row in remove:
+                (self.root/row['path']).unlink(missing_ok=True)
+                db.execute('DELETE FROM archive_clips WHERE id=? AND user_id=?',(row['id'],uid))
+            return dict(info, limit_bytes=limit, used_bytes=used), 200
+
+    def thumbnail(self, uid, row_id):
+        event = self.timeline.detail(row_id, uid)
+        # Resolve only finalized segments overlapping the actual event. No
+        # arbitrary source, file or seek position is accepted from the client.
+        clip = next((c for c in event['review']['clips']
+                     if c['end'] > event['start'] and c['start'] <= event['end']), None)
+        if not clip:
+            abort(404)
+        with self.db() as db:
+            row = db.execute('SELECT path FROM archive_clips WHERE id=? AND user_id=? AND source_id=?',
+                             (clip['id'], uid, event['source'])).fetchone()
+        if not row:
+            abort(404)
+        if not self.preview_slots.acquire(blocking=False):
+            abort(503)
+        try:
+            offset = max(0, event['start'] - clip['start'])
+            command = ['ffmpeg','-nostdin','-loglevel','error','-threads','1','-ss',str(offset),
+                       '-i',str(self.root/row['path']),'-frames:v','1','-an','-vf','scale=480:-2',
+                       '-threads','1','-f','image2pipe','-vcodec','mjpeg','pipe:1']
+            result = subprocess.run(command,capture_output=True,timeout=4)
+            if result.returncode or not result.stdout:
+                abort(404)
+            return Response(result.stdout, mimetype='image/jpeg', headers={'Cache-Control':'private, no-store'})
+        except (OSError,subprocess.TimeoutExpired):
+            abort(503)
+        finally:
+            self.preview_slots.release()
+
+    def commit_clip(self,uid,source,start,end,staged):
+        # The temporary file is already included in disk usage. A same-filesystem
+        # rename makes only a finalized video visible to range requests.
+        size=staged.stat().st_size
+        if not size or not start<end or staged.suffix not in {'.webm','.mp4'}:
+            raise ValueError('Invalid or oversized video segment')
+        ident=secrets.token_hex(16)
+        target=self.root/uid/'clips'/(ident+staged.suffix)
+        target.parent.mkdir(exist_ok=True,parents=True,mode=0o700)
+        with self.lock:
+            with self.db() as db:
+                if size > self.clip_limit(db,uid):
+                    raise ValueError('Invalid or oversized video segment')
+            self.reserve(uid,0)
+            staged.replace(target)
+            try:
+                with self.db() as db:
+                    db.execute('INSERT INTO archive_clips VALUES(?,?,?,?,?,?,?)',
+                               (ident,uid,source,start,end,str(target.relative_to(self.root)),size))
+            except Exception:
+                target.unlink(missing_ok=True)
+                raise
+            self.prune(uid,time.time())
+        return ident
+
+    def configure(self,uid,source,enabled,mode=None):
+        if mode is not None and mode not in ('loop','timelapse'):
+            raise ValueError('Invalid recording mode')
         if not isinstance(enabled,bool):raise ValueError('enabled must be true or false')
-        if source not in self.sources():raise ValueError('Camera is unavailable')
+        if not isinstance(source, str) or not source:
+            raise ValueError('Invalid camera')
         with self.lock,self.db() as db:
-            db.execute('INSERT INTO archive_config VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET source_id=excluded.source_id,enabled=excluded.enabled',(uid,source,int(enabled)))
+            cameras = self.sources()
+            if source not in cameras:
+                # A previous publisher can disappear before the owner presses Stop.
+                if enabled or not db.execute('SELECT 1 FROM archive_config WHERE user_id=? AND source_id=?',
+                                             (uid,source)).fetchone():
+                    raise ValueError('Camera is unavailable')
+            elif enabled:
+                camera = cameras[source]
+                label = (camera.get('label') or source) if isinstance(camera,dict) else source
+                db.execute('INSERT OR REPLACE INTO archive_labels VALUES(?,?,?)', (uid,source,label))
+            self.errors.pop(uid,None)
+            previous=db.execute('SELECT mode FROM archive_config WHERE user_id=?',(uid,)).fetchone()
+            mode=mode or (previous['mode'] if previous else 'timelapse')
+            db.execute('''INSERT INTO archive_config(user_id,source_id,enabled,mode) VALUES(?,?,?,?)
+                       ON CONFLICT(user_id) DO UPDATE SET source_id=excluded.source_id,
+                       enabled=excluded.enabled,mode=excluded.mode''',(uid,source,int(enabled),mode))
+            worker=self.recorders.current.get(uid)
+            if worker and (not enabled or source!=worker.source or mode!='loop'):
+                worker.stop()
             self.last.pop(uid,None);self.recent.pop(uid,None);self.post_until.pop(uid,None)
     def configs(self):
         with self.db() as db:return [dict(r) for r in db.execute('SELECT * FROM archive_config WHERE enabled=1')]
+    def recording_status(self, uid):
+        """Small, account-scoped status for the monitor, without loading the day archive."""
+        with self.db() as db:
+            row = db.execute("""SELECT source_id,enabled,mode FROM archive_config
+                WHERE user_id=?""", (uid,)).fetchone()
+            if not row:
+                return dict(config=None, error='', writing=False)
+            config = dict(row)
+            label = db.execute('SELECT label FROM archive_labels WHERE user_id=? AND source_id=?',
+                               (uid, row['source_id'])).fetchone()
+        recorder = self.recorders.current.get(uid)
+        proc = recorder.proc if recorder and recorder.source == row['source_id'] else None
+        error = self.errors.get(uid) or (recorder.error if recorder else '')
+        return dict(config=config, label=label[0] if label else row['source_id'],
+                    error=error if row['enabled'] else '',
+                    writing=bool(row['enabled'] and row['mode']=='loop' and proc
+                                 and proc.poll() is None and not recorder.done.is_set()))
     def info(self,uid):
         with self.db() as db:
             config=db.execute('SELECT * FROM archive_config WHERE user_id=?',(uid,)).fetchone()
             totals=db.execute('SELECT COUNT(*) n,COALESCE(SUM(bytes),0) bytes,MIN(ts) oldest,MAX(ts) latest FROM archive_frames WHERE user_id=?',(uid,)).fetchone()
             events=[dict(r) for r in db.execute('SELECT * FROM archive_events WHERE user_id=? ORDER BY ts DESC LIMIT 100',(uid,))]
             days=[dict(r) for r in db.execute("SELECT strftime('%Y-%m-%d',ts,'unixepoch') day,COUNT(*) frames FROM archive_frames WHERE user_id=? GROUP BY day ORDER BY day DESC",(uid,))]
-        for e in events:e['categories']=json.loads(e['categories'])
-        with self.db() as db:recorded_sources=[r['source_id'] for r in db.execute('SELECT DISTINCT source_id FROM archive_frames WHERE user_id=?',(uid,))]
+            video=db.execute('SELECT COUNT(*) n,COALESCE(SUM(bytes),0) bytes,MAX(end) latest FROM archive_clips WHERE user_id=?',(uid,)).fetchone()
+            recorded_sources = [r['source_id'] for r in db.execute(
+                """SELECT source_id FROM (SELECT source_id,ts FROM archive_frames WHERE user_id=?
+                     UNION ALL SELECT source_id,start FROM archive_clips WHERE user_id=?
+                     UNION ALL SELECT source_id,ts FROM archive_events WHERE user_id=?)
+                     GROUP BY source_id ORDER BY MAX(ts) DESC""",(uid,uid,uid))]
+            source_labels = dict(db.execute('SELECT source_id,label FROM archive_labels WHERE user_id=?',(uid,)))
+        for e in events:e["categories"]=json.loads(e["categories"])
         export_file=self.root/uid/'timelapse.mp4'
         totals=dict(totals);totals['bytes']+=export_file.stat().st_size if export_file.exists() else 0
+        totals['bytes']+=video['bytes']
+        totals['clips']=video['n']
+        totals['latest_clip']=video['latest']
+        recorder=self.recorders.current.get(uid)
         if uid not in self.jobs and export_file.exists():self.jobs[uid]={'state':'ready'}
-        return dict(recorded_sources=recorded_sources,config=dict(config) if config else None,usage=dict(totals),events=events,days=days,quota_bytes=self.quota,retention_days=self.retention,slots=1,job=self.jobs.get(uid),error=self.errors.get(uid,''),storage=self.storage())
+        return dict(recorded_sources=recorded_sources,source_labels=source_labels,config=dict(config) if config else None,usage=dict(totals),events=events,days=days,quota_bytes=self.quota,retention_days=self.retention,slots=1,job=self.jobs.get(uid),error=self.errors.get(uid,'') or (recorder.error if recorder else ''),storage=self.storage())
     def save(self,uid,source,frame,ts,reason,change):
         # Idempotent per account/source/capture timestamp, including pre-trigger replay.
         ident=__import__('hashlib').sha256(f'{uid}/{source}/{ts:.3f}'.encode()).hexdigest()[:32]
@@ -129,12 +289,12 @@ class Archive:
             with self.db() as db:config=db.execute('SELECT * FROM archive_config WHERE user_id=?',(uid,)).fetchone()
             if not config or not config['enabled'] or config['source_id']!=source:return
             signature=scene_signature(frame);last=self.last.get(uid);delta=scene_change(last[1] if last else None,signature)
-            h,w=frame.shape[:2];scale=min(1,960/w,540/h);small=cv2.resize(frame,(max(1,round(w*scale)),max(1,round(h*scale))));ring=self.recent.setdefault(uid,deque(maxlen=5));ring.append((ts,source,small.copy(),delta))
+            h,w=frame.shape[:2];scale=min(1,960/w,540/h);small=cv2.resize(frame,(max(1,round(w*scale)),max(1,round(h*scale))));ring=self.recent.setdefault(uid,deque(maxlen=5));ring.append((ts,source,small,delta))
             reason='event' if ts<=self.post_until.get(uid,0) else 'change' if delta>=.025 else 'heartbeat' if not last or ts-last[0]>=60 else None
             if reason:
                 self.save(uid,source,small,ts,reason,delta);self.last[uid]=(ts,signature)
             if ts-self.last_prune.get(uid,0)>=10:self.prune(uid,ts);self.last_prune[uid]=ts
-    def record_event(self,source,categories,frame,ts=None):
+    def record_event(self,source,categories,frame,ts=None,details=None):
         if not categories:return
         ts=ts or time.time()
         with self.lock:
@@ -142,27 +302,56 @@ class Archive:
                 if config['source_id']!=source:continue
                 uid=config['user_id'];key=(uid,source,tuple(sorted(categories)))
                 self.post_until[uid]=max(time.time(),ts)+10
-                if ts-self.cooldowns.get(key,0)<30:continue
-                self.cooldowns[key]=ts
+                # Multi-scenario events have already passed their own merge windows.
+                if not (details and details.get('confirmed')):
+                    if ts-self.cooldowns.get(key,0)<30:continue
+                    self.cooldowns[key]=ts
                 for stamp,previous_source,previous,delta in self.recent.get(uid,[]):
                     if previous_source==source:self.save(uid,source,previous,stamp,'pre-event' if stamp<=ts else 'event',delta)
                 fid=self.save(uid,source,frame,ts,'trigger',1.0)
-                with self.db() as db:db.execute('INSERT INTO archive_events VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),uid,source,ts,json.dumps(categories),fid))
+                event_id=secrets.token_hex(16)
+                with self.db() as db:
+                    db.execute('INSERT INTO archive_events VALUES(?,?,?,?,?,?)',(event_id,uid,source,ts,json.dumps(categories),fid))
+                    if details:
+                        db.execute('INSERT INTO archive_event_details VALUES(?,?)',(event_id,json.dumps(details)))
                 self.prune(uid,ts)
     def prune(self,uid,now):
         with self.db() as db:
-            rows=db.execute('SELECT id,path,bytes,ts FROM archive_frames WHERE user_id=? ORDER BY ts',(uid,)).fetchall();total=sum(r['bytes'] for r in rows)
+            total=db.execute('SELECT COALESCE(SUM(bytes),0) FROM archive_frames WHERE user_id=?',(uid,)).fetchone()[0]
+            if total <= self.frame_quota:
+                rows=db.execute('SELECT id,path,bytes,ts FROM archive_frames WHERE user_id=? AND ts<? ORDER BY ts',
+                                (uid,now-self.retention*86400)).fetchall()
+            else:
+                rows=db.execute('SELECT id,path,bytes,ts FROM archive_frames WHERE user_id=? ORDER BY ts',(uid,)).fetchall()
             for row in rows:
                 if row['ts']>=now-self.retention*86400 and total<=self.frame_quota:break
                 (self.root/row['path']).unlink(missing_ok=True);db.execute('DELETE FROM archive_frames WHERE id=?',(row['id'],));total-=row['bytes']
+            limit=self.clip_limit(db,uid)
+            clip_bytes=db.execute('SELECT COALESCE(SUM(bytes),0) FROM archive_clips WHERE user_id=?',(uid,)).fetchone()[0]
+            cutoff=now-self.retention*86400
+            clips=db.execute('''SELECT id,path,bytes,end FROM archive_clips WHERE user_id=?
+                              AND (end<? OR ?) ORDER BY start''',(uid,cutoff,clip_bytes>limit)).fetchall()
+            for clip in clips:
+                if clip['end']>=cutoff and clip_bytes<=limit:break
+                (self.root/clip['path']).unlink(missing_ok=True)
+                db.execute('DELETE FROM archive_clips WHERE id=?',(clip['id'],))
+                clip_bytes-=clip['bytes']
             export=self.root/uid/'timelapse.mp4'
             if export.exists() and export.stat().st_mtime<now-self.retention*86400:
                 export.unlink();(self.root/uid/'manifest.json').unlink(missing_ok=True);self.jobs.pop(uid,None)
             db.execute('DELETE FROM archive_events WHERE user_id=? AND ts<?',(uid,now-self.retention*86400))
+            db.execute('''DELETE FROM archive_labels WHERE user_id=? AND source_id NOT IN
+                          (SELECT source_id FROM archive_frames WHERE user_id=? UNION
+                           SELECT source_id FROM archive_config WHERE user_id=? UNION
+                           SELECT source_id FROM archive_clips WHERE user_id=? UNION
+                           SELECT source_id FROM archive_events WHERE user_id=?)''',(uid,uid,uid,uid,uid))
     def run(self):
         last_cleanup=0
         while self.running:
-            configs=self.configs();frames={}
+            with self.lock:
+                configs=self.configs()
+                self.recorders.sync(configs)
+            frames={}
             for config in configs:
                 uid=config['user_id'];source=config['source_id']
                 try:
@@ -173,6 +362,7 @@ class Archive:
                 except Exception as exc:
                     logger.warning('Archive capture failed: %s',exc);self.errors[uid]=str(exc) if isinstance(exc,StorageFull) else 'Recording unavailable; check host storage and camera.'
             if time.time()-last_cleanup>300:
+                self.timeline.prune()
                 with self.lock,self.db() as db:
                     for row in db.execute('SELECT user_id FROM archive_config').fetchall():self.prune(row['user_id'],time.time())
                 last_cleanup=time.time()
@@ -232,39 +422,93 @@ class Archive:
 def init_archive(app,accounts,frame_provider,sources,directory=None,start=True):
     archive=Archive(accounts,directory or os.getenv('ARCHIVE_DIR','data/archive'),frame_provider,sources);app.extensions['archive']=archive
     bp=Blueprint('archive',__name__)
+    register_timeline(bp, archive.timeline)
     @bp.route('/archive')
     def page():return send_from_directory(app.static_folder,'archive.html')
     @bp.route('/api/archive')
     def status():return jsonify(archive.info(g.user['id']))
+    @bp.get('/api/archive/recording')
+    def recording():return jsonify(archive.recording_status(g.user['id']))
+    @bp.route('/api/archive/capacity',methods=['GET','POST'])
+    def capacity():
+        change = (request.get_json(silent=True) or {}) if request.method == 'POST' else None
+        info, status = archive.capacity(g.user['id'], change)
+        return jsonify(info), status
+
+    @bp.get('/api/monitor/timeline/<int:row_id>/thumbnail')
+    def thumbnail(row_id):
+        if g.user['role'] != 'admin':
+            abort(403)
+        return archive.thumbnail(g.user['id'], row_id)
+
     @bp.route('/api/archive/config',methods=['POST'])
     def config():
         data=request.get_json(silent=True) or {}
-        try:archive.configure(g.user['id'],data.get('source_id'),data.get('enabled'))
+        try:
+            with archive.lock:
+                if 'expected' in data and data['expected'] != archive.recording_status(g.user['id'])['config']:
+                    return jsonify(error='Recording changed in another window. Check the camera and try again.'),409
+                archive.configure(g.user['id'],data.get('source_id'),data.get('enabled'),data.get('mode'))
         except ValueError as exc:return jsonify(error=str(exc)),400
-        return jsonify(success=True)
+        return jsonify(success=True, **archive.recording_status(g.user['id']))
     @bp.route('/api/archive/playback')
     def playback():
         try:
             start=float(request.args.get('start',''));end=float(request.args.get('end',''))
-            if not __import__('math').isfinite(start+end) or not 0<end-start<=90000:raise ValueError()
+            if not math.isfinite(start+end) or not 0<end-start<=90000:raise ValueError()
         except ValueError:return jsonify(error='Invalid playback day'),400
         source=request.args.get('source_id','')
         with archive.db() as db:
-            rows=[dict(r) for r in db.execute('SELECT id,ts,reason FROM archive_frames WHERE user_id=? AND source_id=? AND ts>=? AND ts<? ORDER BY ts,id',(g.user['id'],source,start,end))]
-            events=[dict(r) for r in db.execute('SELECT id,ts,categories,frame_id FROM archive_events WHERE user_id=? AND source_id=? AND ts>=? AND ts<? ORDER BY ts DESC LIMIT 100',(g.user['id'],source,start,end))]
-        # A day overview stays bounded; keep event snapshots in the sampled sequence.
-        step=max(1,__import__('math').ceil(len(rows)/2000));selected={r['id']:r for r in rows[::step]}
-        event_ids={e['frame_id'] for e in events}
-        for row in rows:
-            if row['id'] in event_ids:selected[row['id']]=row
-        if rows:selected[rows[-1]['id']]=rows[-1]
+            db.execute('BEGIN')
+            args=(g.user['id'],source,start,end)
+            events=[dict(r) for r in db.execute("""SELECT id,ts,categories,frame_id FROM archive_events
+                    WHERE user_id=? AND source_id=? AND ts>=? AND ts<? ORDER BY ts DESC,id""",args)]
+            clips=[dict(r) for r in db.execute("""SELECT id,start,end FROM archive_clips WHERE user_id=?
+                   AND source_id=? AND start<? AND end>? ORDER BY start,id""",(g.user['id'],source,end,start))]
+            # Stream the cursor instead of allocating one Python dict per second of the day.
+            where=' FROM archive_frames WHERE user_id=? AND source_id=? AND ts>=? AND ts<?'
+            total=db.execute('SELECT COUNT(*)'+where,args).fetchone()[0]
+            step=max(1,math.ceil(total/2000))
+            event_ids={e['frame_id'] for e in events}
+            rows=db.execute('SELECT id,ts,reason'+where+' ORDER BY ts,id',args)
+            selected=[dict(r) for i,r in enumerate(rows) if i%step==0 or i==total-1 or r['id'] in event_ids]
         for event in events:event['categories']=json.loads(event['categories'])
-        return jsonify(frames=sorted(selected.values(),key=lambda r:(r['ts'],r['id'])),events=events,total_frames=len(rows))
+        return jsonify(frames=selected,events=events,clips=clips,total_frames=total)
+    @bp.route('/api/archive/clip/<clip_id>')
+    def video(clip_id):
+        with archive.db() as db:
+            row=db.execute('SELECT path FROM archive_clips WHERE user_id=? AND id=?',(g.user['id'],clip_id)).fetchone()
+        if not row:abort(404)
+        path=archive.root/row['path']
+        try:
+            return send_file(path,mimetype='video/webm' if path.suffix=='.webm' else 'video/mp4',conditional=True)
+        except FileNotFoundError:
+            abort(404)
+
+    @bp.route('/api/archive/event/<event_id>')
+    def event_detail(event_id):
+        with archive.db() as db:
+            row=db.execute('''SELECT e.id,e.source_id,e.ts,e.categories,d.details,f.id AS frame_id,
+                (SELECT c.id FROM archive_clips c WHERE c.user_id=e.user_id AND c.source_id=e.source_id
+                    AND c.start<=e.ts AND c.end>e.ts ORDER BY c.start DESC LIMIT 1) AS clip_id
+                FROM archive_events e LEFT JOIN archive_event_details d ON d.event_id=e.id
+                LEFT JOIN archive_frames f ON f.id=e.frame_id AND f.user_id=e.user_id AND f.source_id=e.source_id
+                WHERE e.user_id=? AND e.id=?''',(g.user['id'],event_id)).fetchone()
+            if not row:abort(404)
+            item=dict(row)
+            item['review']=review_window(db,g.user['id'],row['source_id'],row['ts'],row['ts'])
+        item['categories']=json.loads(item['categories'])
+        if item['details']:item['details']=json.loads(item['details'])
+        return jsonify(item)
+
     @bp.route('/api/archive/frame/<frame_id>')
     def frame(frame_id):
         with archive.db() as db:row=db.execute('SELECT path FROM archive_frames WHERE user_id=? AND id=?',(g.user['id'],frame_id)).fetchone()
         if not row:abort(404)
-        return send_file(archive.root/row['path'],mimetype='image/jpeg')
+        try:
+            return send_file(archive.root/row['path'],mimetype='image/jpeg')
+        except FileNotFoundError:
+            abort(404)
     @bp.route('/api/archive/export',methods=['POST'])
     def export():
         try:archive.export(g.user['id'],(request.get_json(silent=True) or {}).get('day',''))
@@ -278,5 +522,7 @@ def init_archive(app,accounts,frame_provider,sources,directory=None,start=True):
         if not path.exists():abort(404)
         return send_file(path,as_attachment=True,download_name=name)
     app.register_blueprint(bp)
-    if start:threading.Thread(target=archive.run,daemon=True,name='archive').start()
+    if start:
+        atexit.register(archive.recorders.close)
+        threading.Thread(target=archive.run,daemon=True,name='archive').start()
     return archive

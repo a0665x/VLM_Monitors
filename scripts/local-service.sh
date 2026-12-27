@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 install_unit() {
   local unit="$1" launcher="$2"
-  .venv/bin/python - "$unit" "$launcher" <<'UNITPY'
+  python3 - "$unit" "$launcher" <<'UNITPY'
 import os,sys
 from pathlib import Path
 unit,launcher=sys.argv[1:]
@@ -16,11 +16,13 @@ print(target)
 UNITPY
   systemctl --user daemon-reload
 }
+if [[ -f .env ]]; then set -a; source .env; set +a; fi
+base="http://${SERVICE_BIND:-127.0.0.1:15050}"
 wait_local() {
   for ((attempt=0; attempt<30; attempt++)); do
-    if curl -fsS --max-time 1 http://127.0.0.1:5000/auth/status >/dev/null 2>&1; then
-      echo "主機已就緒：http://127.0.0.1:5000/"
-      echo "首頁上方可直接掃 QR code，手機可查看所有相機或分享自己的相機。"
+    if curl -fsS --max-time 1 "$base/healthz" >/dev/null 2>&1; then
+      echo "主機已就緒：$base/"
+      echo "執行 ./run.sh account-setup 取得首次設定碼，完成登入後到「手機連線」查看 QR code。"
       return 0
     fi
     sleep 1
@@ -39,7 +41,7 @@ case "${1:-local-status}" in
   local-status) systemctl --user status vlm-monitor.service --no-pager ;;
   local-logs) journalctl --user -u vlm-monitor.service -n 80 --no-pager ;;
   local-tailnet)
-    tailscale serve --bg --https=443 http://127.0.0.1:5000
+    python3 scripts/docker-tailnet.py --enable
     if systemctl --user is-active --quiet vlm-monitor.service; then
       systemctl --user restart vlm-monitor.service
       wait_local

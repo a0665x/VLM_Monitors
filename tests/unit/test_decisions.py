@@ -57,7 +57,7 @@ def test_parallel_result_history_and_no_alerts(monkeypatch):
     async def classify(*args):
         return {'results':result(),'observations':'A person is visible.','vision_model':'vision', 'decision_model':'text','vision_ms':10,'decision_ms':2,'total_ms':12,'calibrated':False}
     async def alert(): calls.append('alert')
-    monkeypatch.setattr(server,'analyze_decisions',classify)
+    monkeypatch.setattr(thread,'classify',classify)
     monkeypatch.setattr(thread,'_check_alert',alert)
     frame=SimpleNamespace(id='f1',timestamp='2026-09-26T01:00:00Z',preview_bytes=b'jpeg')
     asyncio.run(thread._run_inference(frame,0))
@@ -74,7 +74,7 @@ def test_classifier_failure_not_a_negative_decision(monkeypatch):
     thread=server.AnalysisThread(state,SimpleNamespace(ollama_client=object()))
     state.auto_analyze=True
     async def fail(*args):raise ValueError('model unavailable')
-    monkeypatch.setattr(server,'analyze_decisions',fail)
+    monkeypatch.setattr(thread,'classify',fail)
     asyncio.run(thread._run_inference(SimpleNamespace(preview_bytes=b'jpeg'),0))
     assert state.last_inference_error=='model unavailable'
     assert not state.auto_analyze
@@ -143,3 +143,107 @@ def test_new_analysis_extends_idle_deadline(monkeypatch):
     assert thread.last_model_use==1250 and calls==[]
     clock[0]=1500;thread.release_idle_models();assert calls==[]
     clock[0]=1551;thread.release_idle_models();assert calls==[state.scoring_model]
+
+
+def test_ollama_laya_only_receives_text_and_abstains_on_missing_evidence(monkeypatch):
+    import httpx, json
+    from services import ollama_decisions
+    monkeypatch.setenv('OLLAMA_BASE_URL','http://127.0.0.1:11434')
+    def reply(request):
+        body = json.loads(request.content)
+        assert request.url.path == '/v1/systemone'
+        assert request.url.host == '127.0.0.1'
+        assert 'person: PRESENT, a person visible' in body['questions']['person']['instructions']
+        assert 'person visible' not in body['questions']['pet']['instructions']
+        assert 'image' not in body and 'images' not in body
+        assert set(body['questions']) == {'person','pet','fire'}
+        answer = dict(choice='present', probabilities=result()['person']['probabilities'])
+        return httpx.Response(200,json={'answers':{'person':answer,'pet':answer,'fire':answer}})
+    out=asyncio.run(ollama_decisions.classify('person: PRESENT, a person visible\nfire: ABSENT clear air',['person','pet','fire'],
+                                              transport=httpx.MockTransport(reply)))
+    assert out['results']['person']['state']=='present'
+    assert out['results']['pet']['abstained']
+    assert out['results']['fire']['abstained']  # Conflicting text and model result
+
+
+@pytest.mark.parametrize('version,tags,ready',[('0.21.0',True,False),('0.40.0',True,False),('0.40.4',False,False),('0.41.2',True,True)])
+def test_ollama_laya_version_and_model_gate(monkeypatch,version,tags,ready):
+    import httpx
+    from services import ollama_decisions
+    monkeypatch.setattr(ollama_decisions, "bundled_status", lambda: None)
+    def reply(request):
+        if request.url.path=='/api/version':
+            return httpx.Response(200,json=dict(version=version))
+        return httpx.Response(200,json={'models':[{'name':'laya:latest'}] if tags else []})
+    factory=httpx.Client
+    monkeypatch.setattr(httpx,'Client',lambda **kw:factory(**kw,transport=httpx.MockTransport(reply)))
+    monkeypatch.setenv('OLLAMA_BASE_URL','http://127.0.0.1:11434')
+    assert ollama_decisions.status()['ready'] is ready
+    monkeypatch.setenv('OLLAMA_BASE_URL','https://remote.invalid')
+    assert not ollama_decisions.status()['ready']
+
+
+def test_bundled_ollama_only_accepts_local_systemone_service(monkeypatch):
+    import httpx
+    from services import ollama_decisions, visual_decisions
+    observed = []
+    def reply(request):
+        observed.append(str(request.url))
+        return httpx.Response(200,json={'ollama_laya':dict(method='ollama_systemone',
+                                ready=True,loaded=False,version='0.40.26')})
+    factory=httpx.Client
+    monkeypatch.setattr(httpx,'Client',lambda **kw:factory(**kw,transport=httpx.MockTransport(reply)))
+    monkeypatch.setenv('OLLAMA_BASE_URL','https://remote.invalid')
+    provider = ollama_decisions.status()
+    assert provider['bundled'] and not provider['loaded'] and provider['ready']
+    assert observed==[visual_decisions.LAYA_URL+'/health']
+
+
+def test_ollama_laya_observer_separates_image_from_decision_text(monkeypatch):
+    from services import ollama_decisions, decisions
+    observations = 'person: PRESENT One person'
+    async def generate(**kw):
+        assert kw['image_bytes']==b'jpeg'
+        return SimpleNamespace(text=observations)
+    async def classify(text, selected):
+        assert text==observations and selected==['person']
+        return dict(results=result(),model='laya:latest',elapsed_ms=100)
+    monkeypatch.setattr(ollama_decisions,'status',lambda:dict(ready=True,bundled=True))
+    monkeypatch.setattr(ollama_decisions,'classify_bundled',classify)
+    output=asyncio.run(decisions.analyze_frame(SimpleNamespace(generate=generate),'vision',b'jpeg',
+                                               ['person'],ollama_laya=True))
+    assert output['method']=='ollama_systemone'
+    assert output['vision_model']=='vision' and output['decision_model']=='laya:latest'
+
+
+def test_image_questions_are_model_specific_and_keep_custom_text():
+    from services.decisions import scenario_questions
+    previous = scenario_questions()
+    row = dict(id='user_a0123456789b', name='室內物品', prompt='Are there objects on the table?')
+    questions = scenario_questions([row], mode='smolvlm')
+    assert questions[row['id']] == row['prompt']
+    assert 'puppy' in questions['pet'] and 'kitten' in questions['pet']
+    assert 'squeezed eyes' in questions['baby']
+    assert {k for k, v in previous.items() if questions[k] != v} == {'pet', 'baby', 'person'}
+    questions['pet'] = 'changed by caller'
+    assert 'puppy' in scenario_questions(mode='smolvlm')['pet']
+    assert scenario_questions(mode='laya') == scenario_questions() == previous
+    assert row['id'] not in previous
+
+
+def test_custom_names_conditions_ids_and_bounds():
+    from services.decisions import SCENARIOS, active_custom, scenario_questions
+    row = dict(id='user_a0123456789b',name='  紅色 方塊 ',prompt='Is a red box visible?')
+    base = dict(mode='laya',scenarios=['pet',row['id']])
+    settings = validate_settings({**base,'custom_scenarios':[row]})
+    assert settings['custom_scenarios'][0]['name']=='紅色 方塊'
+    assert row['id'] not in SCENARIOS
+    assert scenario_questions(**active_custom(settings))[row['id']]==row['prompt']
+    assert not active_custom({**settings,'scenarios':['pet']})
+    invalid = [None, [], ['bad'], [row,row], [dict(row,id='pet')], [dict(row,name='煙霧警示')],
+               [dict(row,prompt='  ')], [dict(row,name='x'*25)], [dict(row,prompt='x'*241)],
+               [row,dict(row,id='user_abcdef012345',name='紅色  方塊')],
+               [dict(row,id=f'user_{i:012x}',name=str(i)) for i in range(13)]]
+    for items in invalid:
+        with pytest.raises(ValueError):
+            validate_settings({**base,'custom_scenarios':items})

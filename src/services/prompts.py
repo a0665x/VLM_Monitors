@@ -47,8 +47,8 @@ class PromptStore:
 
     def update(self, text: str, updated_by: str | None = None) -> RiskPrompt:
         text = text.strip()
-        if not text:
-            raise ValueError("Prompt text cannot be empty")
+        if not 1 <= len(text) <= 1000:
+            raise ValueError("Enter 1–1000 characters.")
 
         with self._lock:
             current = self._load_unlocked()

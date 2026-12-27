@@ -1,0 +1,6 @@
+# Optional Linux microphone access for local volume detection. No audio recording.
+services:
+  llm-monitor:
+    devices:
+      - /dev/snd:/dev/snd
+    group_add: ["${AUDIO_GID:?Set AUDIO_GID to the group of the host capture device}"]

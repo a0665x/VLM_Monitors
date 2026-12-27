@@ -1,38 +1,35 @@
-# Accounts and saved moments
+# 帳號與錄影
 
-## First sign-in
+## 首次登入與成員
 
-Start the host, then run `./run.sh account-setup` on that host. Open `/setup`, paste the one-time setup code and choose your administrator email and password (6–128 characters). Private account data stays in `data/private`, outside Git.
+主機執行 `./run.sh docker-account` 或 `./run.sh account-setup` 查看首次設定碼。在 `/setup` 使用該碼、信箱、名稱及 6 至 128 字元密碼建立唯一的初始管理員。[Accounts](../src/services/accounts.py) 以 SQLite 交易保護首次設定。完成後無法再次使用設定碼新增管理員。
 
-Local sign-in works immediately. Google sign-in uses your own Google Cloud OAuth **Web application** credentials. Set these values in the host environment file, then restart the service:
+- 本機登入立即可用。Google 登入需自行設定 Web OAuth 用戶端。設定 `AUTH_PUBLIC_URL=https://host.example.ts.net:15443`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`AUTH_ALLOWED_EMAILS`。回呼 URI 為相同 HTTPS origin 加 `/auth/google/callback`。請換成實際主機與埠，允許名單用逗號分隔。管理員先登入再連結同信箱 Google 帳號，避免依信箱自動合併。
+- 一般成員可以觀看全站共享的即時影像、分享自有來源和管理個人回放。管理員另可切換全站 AI 和設定。帳號隔離適用於個人錄影，不提供每台即時相機的個別觀看名單。
+- 工作階段最長約一天。登出撤銷後端 session。瀏覽器應先釋放 WebRTC 和相機硬體再登出，已協商的媒體連線不會因 Cookie 失效立即被媒體層強制踢除。失敗登入依連線來源計數，15 分鐘內達 10 次會暫時限制。私人反向代理後可能共用該來源。
+- [API](API.md) 描述 CSRF、角色和回應。工作階段、資料庫、設定碼放在 `data/private/`。這些資料和錄影都應限制讀取權限，備份時保護密鑰。
 
-```dotenv
-AUTH_PUBLIC_URL=https://your-host.your-tailnet.ts.net
-GOOGLE_CLIENT_ID=your-client-id
-GOOGLE_CLIENT_SECRET=your-client-secret
-AUTH_ALLOWED_EMAILS=family@example.com,friend@example.com
-```
+## 錄影生命週期
 
-Register `https://your-host.your-tailnet.ts.net/auth/google/callback` as the exact authorized redirect URI in Google Cloud. Sign in locally and choose **Link Google account** to link the administrator. Allowed Google users become members; they can watch shared cameras, publish their own camera and manage their own archive. Host/model controls require the administrator. Connect phones through the existing Tailscale HTTPS address.
+1. [錄影頁](../static/js/archive.js) 每個帳號選一個來源並明確開啟錄影。也可從監控時間軸開啟循環錄影。切換錄影來源或模式要確認。設定寫入資料庫，服務重啟後會重試。AI 與錄影分開控制，暫停 AI 不會停止錄影。
+2. [ArchiveCapture](../src/services/archive_capture.py) 取得新鮮 RGB，使用本機或已選遠端的共享快照。其他遠端來源按需要開 RTSP 解碼。每輪相同來源只取幀一次。
+3. [Archive](../src/services/archive.py) 約每秒比較縮小的亮度影像。變化達 0.025 保存，景物靜止時約每分鐘保留一張。一般取樣縮至最多 960×540。分析事件可保留同來源最近最多 5 次取樣、觸發影格及後續約 10 秒。相同帳號、來源和分類組合有 30 秒事件冷卻。
+4. 選用 `loop` 時，另以 [FFmpeg 分段器](../src/services/loop_recording.py) 從同機 MediaMTX 取得已編碼的影像軌。H.264 寫 MP4，VP8、VP9、AV1 寫 WebM。每帳號一個程序，按關鍵影格約 10 秒切一段，結束後才把檔案移入帳號的 clips 目錄並建索引。首段以 ffprobe 檢查可播放時間。停止錄影時封存最後一小段。服務異常終止可能遺失尚未封存的片段。啟動時清理未完成的暫存目錄。
+5. [播放器](../static/js/replay.js) 使用瀏覽器本地日界，按時間而非影格序號定位。片段與日期只要重疊即列入，播放限制在當日，空檔直接跳過。同日兼有照片與影片時可切換。大量影格只回傳約 2000 張概覽和事件畫面。來源失聯仍可查錄影或停止。手機重新分享可能需重新指定來源。
+6. [分析工作](../src/services/analysis.py) 為相同錄影來源的事件保存當次模型、耗時、判斷與可用的情境分數。列表預設收合，每批呈現 50 筆，依需要顯示更早事件。只有點選才請求單筆詳細資訊和截圖，最多展開一筆。[事件回放](../static/js/event-review.js) 經確認後會從起點前 10 秒播放到終點後 10 秒。若只有快照則提示查看快照。整日播放器可跳過缺口，事件回放只接續同一錄影區間，支援跨午夜。也可下載事件所在原片段。舊事件沒有留存的判斷明示缺漏，已清除的影片不以不相關的畫面代替。
+7. 縮時匯出使用 UTC 日期，CPU 編碼 12 fps 縮時 MP4，畫面右下角為 UTC 時間。JSON 列出各影格的來源、保存原因和原始時間。每日匯出只包含場景取樣。循環影片可從單筆事件另行下載。匯出序列化，保留最近完成的成品。不同帳號不能下載彼此檔案。
 
-Sessions expire after 24 hours and sign-out revokes the server session. Camera pages, API reads and media signaling require sign-in. An already negotiated WebRTC connection should be closed on the client when signing out.
+## 容量與復原
 
-## Saved moments
+| 變數 | 預設 | 含義 |
+| --- | ---: | --- |
+| `ARCHIVE_RETENTION_DAYS` | 7 | 依時間清除 |
+| `ARCHIVE_QUOTA_MB` | 1024 | 每帳號 MiB。影格最多一半，循環影片預設三分之二，共用帳號總額度 |
+| `ARCHIVE_TOTAL_MB` | 10240 | 所有帳號合計 MiB |
+| `ARCHIVE_MIN_FREE_MB` | 1024 | 保留主機可用空間 MiB |
 
-Open **Recordings**, select a camera and turn on **Record**. Each account can record one camera. Choose a date to replay saved scene-change frames immediately, drag the time slider or tap an event thumbnail. The day uses your browser’s local timezone. Storage details and UTC-day MP4 exports are under **Storage & downloads**. Large days show a bounded overview while keeping available event snapshots; exports retain the full saved sequence. Archiving is opt-in and independent of continuous AI analysis. The CPU compares small luminance images once a second; meaningful changes are saved, while an unchanged scene keeps a sample about once a minute. Analysis events preserve recent context and subsequent frames. Packet size/bitrate is not used as a scene detector.
+[錄影設定](../static/js/timeline.js)沿用帳號原有上限，可按 MB 或 GB 調整（分別以 1024² 和 1024³ 位元組換算）。從 16 MB 到帳號與主機額度較小者。只換單位不寫入。調低會移除影片時必須先確認，限本人最舊的完整片段。新片段沿用此上限自動輪替，保留期限及磁碟安全限制仍適用。
 
-Choose a retained UTC day to export a 12 fps MP4 using the CPU. The video has a UTC timestamp at the bottom right. Downloadable JSON maps each video frame to its original capture time, camera and reason. This is timestamp overlay plus a JSON sidecar; it does not embed a binary KLV stream.
+預設根目錄為 `data/archive`。原生使用 `ARCHIVE_DIR`，Docker 可透過 `MONITOR_DATA_DIR` 更換整個資料掛載。[storage.py](../src/services/storage.py) 單次遍歷，硬連結去重並略過符號連結。容量不足可能提前淘汰舊影片或影格，剩餘空間不足時暫停寫入，回復可用後繼續。這些限制僅涵蓋應用程式負責的檔案，若需跨程序硬上限，請使用檔案系統配額。
 
-## Storage policy
-
-| Setting | Default |
-| --- | --- |
-| `ARCHIVE_RETENTION_DAYS` | 7 days |
-| `ARCHIVE_QUOTA_MB` | 1024 MiB per account |
-| `ARCHIVE_TOTAL_MB` | 10240 MiB across accounts |
-| `ARCHIVE_MIN_FREE_MB` | Keep at least 1024 MiB free |
-| `ARCHIVE_DIR` | `data/archive` (can be an external disk or NAS mount) |
-
-Age and capacity both apply: retention can be shorter when capacity is reached. Older frames are removed first. Half the account budget is reserved for frames; remaining space accommodates the latest exported video and its replacement during encoding. Only the latest completed export is retained. Exports are serialized, software encoded, size bounded and stopped on storage pressure. Pending export files are removed on failure or restart. Low free space pauses recording; the page displays the reason and recording resumes when space is available. These limits cover archive files, not other applications or system logs. Use a dedicated filesystem quota for a hard operating-system limit shared with external writers.
-
-No archive is enabled by default, and exporting does not load an AI model onto the GPU.
+[帳號與錄影測試](../tests/unit/test_accounts_archive.py) · [整合測試](../tests/integration/test_ui_states.py) · [實際回放與匯出](ACCEPTANCE.md)

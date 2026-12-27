@@ -1,12 +1,19 @@
 (function(){
     const languages=['en','zh-TW','ja','ko'];
-    let language='en';try{const saved=localStorage.getItem('vlm-language');if(languages.includes(saved))language=saved;}catch{}
+    const locale=(navigator.language||'en').split('-')[0];
+    let language=locale==='zh'?'zh-TW':languages.includes(locale)?locale:'en';
+    try{const saved=localStorage.getItem('vlm-language');if(languages.includes(saved))language=saved;}catch{}
     const catalog=new Map();
     for(const row of window.UI_TRANSLATIONS) {if(!catalog.has(row[0]))catalog.set(row[0],row);catalog.set(row[1],row);if(row[4])catalog.set(row[4],row);}
     const entries=new Map();
     const skip='script,style,textarea,code,[data-no-i18n],#prompt-history,#model-select,#engine-model,.source-tile-title,.source-stream-overlay-text,#explanation-text,#client-result,#view-title,#inference-model,#selected-source-label,#network-engine';
     function t(key){const row=catalog.get(String(key));return row?row[languages.indexOf(language)]:String(key??'');}
-    function text(element,key){if(!element)return;entries.set(element,String(key??''));element.textContent=t(key);}
+    function text(element,key){
+        if(!element)return;
+        const value=t(key);
+        entries.set(element,String(key??''));
+        if(element.textContent!==value)element.textContent=value;
+    }
     function annotate(root=document.body){
         const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
         const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
@@ -40,6 +47,7 @@
                 if(record.type==='characterData')roots.add(record.target.parentElement);
                 else for(const node of record.addedNodes)roots.add(node.nodeType===Node.ELEMENT_NODE?node:node.parentElement);
             }
+            if(entries.size>180)for(const element of entries.keys())if(!element.isConnected)entries.delete(element);
             for(const root of roots)if(root?.isConnected&&!root.closest(skip)&&!root.closest('[data-i18n]'))annotate(root);
         });
         observer.observe(document.body,{childList:true,subtree:true,characterData:true});

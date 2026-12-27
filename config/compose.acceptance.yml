@@ -1,0 +1,15 @@
+# Used only by scripts/check-platform.sh. Keep local production credentials and data out.
+services:
+  llm-monitor:
+    image: vlm-monitor:acceptance
+    restart: "no"
+    environment:
+      ANALYSIS_MODE: siglip2
+      ALLOW_JEV_IMAGES: "0"
+      TYPESAFE_API_KEY: ""
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+      AUTH_PUBLIC_URL: ""
+      AUTH_ALLOWED_EMAILS: ""
+      ARCHIVE_QUOTA_MB: "64"
+      ARCHIVE_TOTAL_MB: "256"

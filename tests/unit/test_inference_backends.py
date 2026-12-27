@@ -86,8 +86,36 @@ def test_hls_proxy_keeps_session_query_and_byte_range(monkeypatch):
         assert request.full_url == 'http://127.0.0.1:8888/camera/part.mp4?session=abc&_HLS_msn=3'
         assert request.get_header('Range') == 'bytes=0-3'
         return Upstream()
-    monkeypatch.setattr(server.urllib_request, 'urlopen', open_upstream)
+    from services import stream_gateway
+    monkeypatch.setattr(stream_gateway.urllib_request, 'urlopen', open_upstream)
     response = server.app.test_client().get('/proxy/hls/camera/part.mp4?session=abc&_HLS_msn=3', headers={'Range':'bytes=0-3'})
     assert response.status_code == 206
     assert response.headers['Content-Range'] == 'bytes 0-3/100'
     assert response.data == b'data'
+
+
+def test_ollama_refreshes_tags_and_only_reuses_unchanged_capabilities(monkeypatch):
+    from src.adapters.ollama_client import OllamaClient, _model_capabilities
+    _model_capabilities.cache_clear()
+    records = [{"name": "vision", "digest": "v1"}, {"name": "text"}]
+    seen = []
+
+    def respond(request):
+        if request.url.path == '/api/tags':
+            return httpx.Response(200, json={"models": records})
+        name = json.loads(request.content)['name']
+        seen.append(name)
+        caps = ["vision"] if name == "vision" and records[0].get("digest") == "v1" else []
+        return httpx.Response(200, json={"capabilities": caps})
+
+    client = httpx.Client
+    monkeypatch.setattr(httpx, 'Client', lambda **kw: client(transport=httpx.MockTransport(respond), **kw))
+    discover = lambda: OllamaClient.get_models(capability="vision")
+    assert discover() == discover() == ["vision"]
+    assert seen == ["vision", "text", "text"]
+    records[0]["digest"] = "v2"
+    assert discover() == []
+    records.clear()
+    assert discover() == []
+    assert seen == ["vision", "text", "text", "vision", "text"]
+    _model_capabilities.cache_clear()

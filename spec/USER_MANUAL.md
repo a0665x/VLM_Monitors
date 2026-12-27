@@ -1,98 +1,81 @@
-# VLM_Monitors - User Manual
+# 使用手冊
 
-## 🛠️ Installation
+## 使用主機
 
-You can run VLM_Monitors either locally (Python) or using Docker.
+1. 跟著 [安裝步驟](SERVICE.md) 執行 `./run.sh docker-setup`。第一次請在主機開啟 [首次設定](http://127.0.0.1:15050/setup)，輸入終端機的設定碼並建立管理員。日後使用帳號密碼。
+2. 開啟「監控」。確認影像持續變化。要看某台相機的分數，按「聚焦此鏡頭」。
+3. 使用 JEV 時，點選要偵測的情境，至少留一項。打開影像上方的「AI 智能監控」，再按同一個開關可暫停。展開「完整分佈」可看各情境的分數，沒有資料時顯示破折號。
+4. 到「設定 → 模型表現」查看每個模型最近一段的平均每幀耗時、每秒推論次數、系統 GPU 與 RAM。展開「上次結果」可閱讀完整回答。要停止分析，關閉「AI 智能監控」，循環錄影不受影響。若希望每輪結束後直接分析最新畫面，在「設定 → 推論與頻率」開啟「連續分析」，關閉時可以調整間隔。
+5. 全站共用一個分析模式。持續監控會同步取用線上相機畫面，聚焦鏡頭可看該路詳細結果。選擇 Jev 前，先確認是否同意將清單內各路影格送到 TypeSafe。新加入的相機需要另行確認。暫停或換相機後需要重新確認。選用自訂提示時先確認主機已安裝視覺引擎。
 
-### Option A: Docker Installation (Recommended)
-This is the easiest way to get started.
+![合成畫面示範主機選擇 AI 相機](../docs/assets/host-dashboard.jpg)
 
-1.  **Prerequisites**:
-    *   [Docker](https://docs.docker.com/get-docker/) installed.
-    *   [Ollama](https://ollama.com/) installed and running on your host machine (`ollama serve`).
-    *   Pull a vision model: `ollama pull minicpm-v:8b`
+## 查看事件
 
-2.  **Run the App**:
-    ```bash
-    ./run.sh up
-    ```
-    This script checks Docker, NVIDIA runtime, camera/audio devices, Ollama, the container, Flask API, RTSP, HLS, and device APIs. The app will be accessible at `http://localhost:5000`.
+監控頁底部的「事件時間軸」可選相機及 1、3、8、24 小時或 7 天。每列是一種事件，跟隨時，金色「現在」虛線在時間刻度的四分之三處。左右拖曳、按左右鍵或用前後按鈕移動時間。按「現在」恢復跟隨。
 
-### Option B: Local Python Installation
+刻度下方的綠線代表這個帳號已有影片的時段，下方也會列出目前視野內最新一段的起訖時間。點彩色區間看當時的縮圖。點縮圖或「播放事件」才開始播放。播放器會從事發前 10 秒開始，跨檔接續到這次事件結束後 10 秒。按「發生時間」可跳到觸發點。剛發生的事件可選擇待存檔後自動播放。錄影不完整時只播放與該事件相連的片段。只有快照時直接顯示圖片。
 
-1.  **Prerequisites**:
-    *   Python 3.10+ installed.
-    *   [Ollama](https://ollama.com/) installed and running.
+按「關閉」或 Esc 回到原處。「事件詳情」會列出模型、觸發次數和最高相對分數。同列相近的事件會合併成斜紋區間，用「上一個事件」或「下一個事件」逐一查看。空白代表沒有觸發紀錄，可能是未監控、未偵測到或無法判斷。監控事件保留七天，影像另由帳號自行啟用錄影。
 
-2.  **Setup**:
-    ```bash
-    # Clone the repository (if you haven't already)
-    # git clone ...
-    # cd VLM_Monitors
+## 選擇分析類別和模型
 
-    # Create a virtual environment
-    python3 -m venv .venv
-    source .venv/bin/activate
+在監控頁點模型名稱，或開啟「設定 → 分析模式」。直播會保留在設定旁，窄螢幕會放在分析模式下方。模型和情境選好就會切換，文字或數字停輸入約 0.6 秒就更新。「目前生效」顯示實際設定。切換會等本輪分析結束，缺少模型或服務時舊設定繼續運作。可按「檢查服務」、重試或回到目前使用的設定。
 
-    # Install dependencies
-    pip install -r requirements.txt
-    ```
+1. **VLM** 可選「條件監控 · YES / NO」或「畫面解說」。選 Ollama 或 vLLM 及已安裝的視覺模型，輸入條件或問題。解說不會觸發告警。提示詞與解說問題分開保留，請勿寫入機密。回到監控頁可以再編輯提示或選取歷史內容。
+2. **JEV** 可選 Laya、Laya Vision、SigLIP 2、Qwen、Ollama Laya 或 TypeSafe Jev。選擇至少一個情境。要用 Llama 讀圖，請選「Qwen / Llama Vision → Qwen2.5」，再選 Ollama 和 llama3.2-vision:11b。第一個模型描述畫面，Qwen2.5 負責情境判斷。Ollama Laya 也可指定讀圖模型。只有 TypeSafe Jev 會要求同意將相機影像送往 TypeSafe。
+3. **補齊模型** 時，若選項標示「需設定」，點選後可看缺少什麼。使用 Ollama 可展開「安裝 Llama Vision 或 Qwen」，選 Llama 3.2 Vision 或 Qwen，確認容量後下載。下載完成後選取上方清單中的模型。其他模型見[本機分類服務](SERVICE.md)。
+4. **快速調整情境** 時，直接點選監控頁的情境卡。X 軸只顯示啟用的情境。已展開的完整分布表會保留原來的列，時間軸位置不變。
 
-3.  **Run**:
-    ```bash
-    python src/server.py
-    ```
+### 持續比對一句話
 
-## 2. Launching the Application
+在 VLM 條件監控輸入「門口地上有沒有包裹？」。裝置支援本機語音辨識時可按「口述取代條件」，語音完成後會取代整段文字或反白部分。裝置不支援或沒有語言包時請用鍵盤。確認條件後打開「AI 智能監控」，已在監控中則下一輪直接使用新條件。
 
-1.  **Start the App**:
-    Run the provided launch script:
-    ```bash
-    ./run.sh up
-    ```
-    This script will:
-    - Check Docker and NVIDIA runtime.
-    - Check host camera/audio devices.
-    - Check if Ollama is running.
-    - Start the container.
-    - Verify the web API, RTSP stream, HLS stream, and device APIs.
+**畫面解說** 會把答案顯示在對應的影像上方，主機和手機觀看頁都能看到。長答案可在「設定 → 模型表現 → 上次結果」讀取全文。解說期間不開放新增情境、事件門檻、聲音偵測或告警通知。監控頁保留循環錄影，之前的事件仍可從「錄影回放」查看。
 
-2.  **Access the Interface**:
-    Open your web browser and go to:
-    [http://127.0.0.1:5000](http://127.0.0.1:5000)
+主機上的每台相機分開顯示。邊緣的彩色流光表示偵測中，紅框會標出已觸發的事件。手機監控頁的外緣跟著亮起。手機觀看頁僅標示主機目前聚焦的鏡頭。開啟系統「減少動態效果」後，輪廓會保持靜止。VLM 條件監控回答以 YES 開頭才會建立影像事件，NO 表示這一輪未命中。開頭不明會標示「無法判讀」，請查看原始說明。設定中的「畫面解說」只回覆問題。JEV 的紅框和時間軸都依各情境的推論視窗判斷。
 
-## 3. Using the Monitor
+### 從即時分數看警報
 
-### Live Feed
-- The **Live Feed** panel shows the real-time video from your camera.
-- It starts automatically when the page loads.
+在「監控」或「設定 → JEV」點選要看的情境。柱子的高度是本次推論分數。分數旁的紅點表示該情境已觸發，畫面也會標示警報名稱。分數是相對評分，未經機率校準。
 
-### AI Analysis
-- **Auto-Analysis**: Check the **"Enable Auto-Analysis"** box to start automatic monitoring.
-    - **Scoring Model**: Select the vision model used for risk assessment (e.g., `minicpm-v:8b`, `llama3.2-vision:11b`).
-    - **Interval**: Set how often to check (default: 5 seconds).
-- **Manual Analysis**: Click "Analyze Next Frame" for a one-off check.
-- **Status**:
-    - **Monitoring**: Normal state.
-    - **Analyzing**: AI is processing a frame.
-    - **RISK**: A potential threat has been detected.
+同一台相機最近 5 次推論中，同一情境命中 3 次就會閃紅框並寫入時間軸。舉例來說，「中、沒中、中、沒中、中」在第 5 次觸發。前三次都命中則第 3 次就會觸發。即使這次柱子變低，只要最近 5 次仍有 3 次命中，警報就會維持。連續警報在時間軸上只有一段。
 
-### Risk Alerts
-- **Visual Alert**: If a risk is detected (e.g., **Person Missing**), the video feed will **flash red**.
-- **On-Screen Data**: The system displays **"⚠️ RISK"** (red) or **"✓ SAFE"** (green).
-    - **Logging**:
-        - Current risk frame is saved to `./temp/short_cut.jpg`.
-        - **Detailed Logs**: Full system prompts, user prompts, and raw outputs for every interaction are logged to `./temp/llm.log` with session separators.
+在「設定 → JEV → 靈敏度」選 1 至 5 級，立即套用。1 級最敏感，命中一次就會觸發。預設為 3 級。5 級需要最近五次都命中。要核對 Laya Vision 或 Vega 實際使用的問句，展開「模型判斷的問題」。自訂情境可在旁邊按「編輯」。寶寶哭鬧只依視覺表情判斷。
 
-### Q&A (Ask LLaVA)
-- Type a question in the "LLaVA QA" box (e.g., "Is the person sleeping?").
-- Click **Ask LLaVA** to get an answer based on the current video frame.
+### 新增「門口包裹」
 
-## 4. Troubleshooting
+1. 在監控頁按「新增情境」。已寫好單題提示時，可按「另存為新情境」帶入原文。
+2. 名稱填「門口包裹」，判斷條件填「門口地上是否有包裹？」。名稱須唯一，最多 24 字。條件最多 240 字，建議每題只問一件畫面能確認的事。可儲存 12 個自訂情境。
+3. VLM 單題使用者先確認模型，按「新增並切換到 JEV」。原本提示詞會保留。使用多情境時按「新增並啟用」。按取消可以保留原狀。
+4. 查看勾選的卡片、圖表新增的分數欄與時間軸列。監控暫停時可打開「AI 智能監控」。小螢幕可左右捲動分數圖。分數是模型相對評分，達到命中次數才會記錄事件。
+5. 要暫停該項計分，取消勾選即可。要編輯或移除，進入「設定 → JEV」，確認修改後即生效。舊事件保留當時的名稱。
 
-- **No Camera Feed**:
-    - Ensure your USB camera is connected to `/dev/video0`.
-    - Check if another application is using the camera.
-- **Ollama Error**:
-    - Ensure Ollama is running (`ollama serve`).
-    - Check if the model is downloaded (`ollama list`).
+## 使用手機
+
+手機和主機先登入同一個 Tailscale 私人網路。監控途中可在主機執行 `./run.sh docker-tailnet` 開啟[私人 HTTPS](CLIENT_NETWORK.md)。如需授權，密碼只在主機終端機輸入。掃描主機「手機連線」的 QR，核對站台並登入。若尚未準備好私人網址，畫面會顯示設定指引。不要把手機瀏覽器導向 127.0.0.1。
+
+| 目的 | 操作 | 完成時應看到 |
+| --- | --- | --- |
+| 觀看 | 在「所有相機」點相機名稱放大。 | 顯示 WebRTC 和會動的畫面。這不會開啟自己的相機。 |
+| 相容觀看 | 在放大區把播放方式改成 HLS。 | 畫面可晚幾秒，切回 WebRTC 可恢復即時播放。 |
+| 提供畫面 | 切到「分享我的相機」，填名稱、選前後鏡頭、決定是否分享聲音，再按「開始分享」。 | 瀏覽器詢問權限，成功後可見預覽、分享中、麥克風狀態及「停止分享」。 |
+| 分享時查看其他相機 | 分享期間切回觀看頁。 | 分享提示和停止按鈕保持可見。請保持網頁在前景。 |
+| 結束 | 按「停止分享」並確認攝影機指示燈熄滅。共用裝置請另外登出。 | 主機移除該來源。若 AI 原先使用該手機，主機會回到 USB。 |
+
+![合成示範的手機分享表單](../docs/assets/phone-share.jpg)
+
+## 錄影、回放和匯出
+
+「設定」中的「循環錄影」顯示已用容量及上限。可用 MB 或 GB 輸入，按 Enter 或離開欄位生效。只換單位不會改動上限。若新上限會刪除舊影片，先確認段數再套用。
+
+開啟「錄影回放」，先選相機和錄影模式。開啟錄影後，檢查狀態列的相機名稱。這個選項只適用於你的帳號。手機停止分享後，原錄影可能顯示離線，仍可關閉。新分頁分享可能有新的來源識別碼，請重新選擇。
+
+1. 想看連續動作，選「循環錄影」再開啟「錄影」。也可從監控頁的相機選單旁按「開啟循環錄影」。切換回放相機只會換畫面。每個帳號同時只能錄一台，改錄別台或切換模式前會列出原設定和新設定，取消後保留原設定。約 10 秒後第一段影片可回放，實際長度取決於相機關鍵影格。影片不含聲音，額度用完時先覆寫最舊的內容。只要節省空間的照片序列，可選「縮時回放」。
+2. 選本地日期，按播放或拖曳時間軸。綠色區段代表有錄影，橙色菱形標記事件。可前後跳 10 秒、切 0.5 至 4 倍速、全螢幕，或把時間軸縮到 1 小時、10 分鐘或 1 分鐘。同日有兩種資料時可在播放器左上切換。
+3. 讓 AI 分析錄影中的同一台相機，才會產生該來源的 AI 事件。點時間軸標記或事件列後確認回放。單點事件會播放前後各 10 秒。關閉播放器後可查看截圖、相機、模型和判斷，或下載事件所在的原始片段。按明細的「關閉」收起。分數未經校準。
+4. 「儲存與下載」按 UTC 日期建立縮時 MP4 和時間戳記 JSON。以前只留照片的時段仍可看縮時，無法補成連續影片。重要片段請在覆寫期限前另存。
+
+舊版縮時回放的[合成場景示意](../docs/assets/recordings.jpg)僅供對照。
+
+若畫面停住、聲音選項停用或看不到 QR，請參閱 [排錯](TROUBLESHOOTING.md)。示意畫面的生成方式見 [素材說明](../docs/DEMO_ASSETS.md)。

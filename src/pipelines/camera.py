@@ -25,6 +25,7 @@ class FrameCapture:
     prompt_version: int
     status: str = "pending"
     error: Optional[str] = None
+    rgb: Optional[np.ndarray] = None
 
 
 class CameraError(RuntimeError):

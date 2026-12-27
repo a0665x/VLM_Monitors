@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from functools import lru_cache
 import logging
 import time
 import json
@@ -30,6 +31,31 @@ class OllamaResponse:
     risk: bool
 
 
+@lru_cache(maxsize=64)
+def _model_capabilities(base_url: str, model: str, digest: str):
+    """Cache small capability lists only. A changed model digest forces rediscovery."""
+    with httpx.Client(timeout=3.0) as client:
+        response = client.post(f"{base_url}/api/show", json={"name": model})
+        response.raise_for_status()
+        details = response.json()
+    capabilities = details.get("capabilities")
+    if isinstance(capabilities, list):
+        return frozenset(capabilities)
+
+    # Older servers may only expose the underlying model family and template.
+    families = details.get("details", {}).get("families") or []
+    info = str(details.get("model_info", {})).lower()
+    matches = set()
+    if (any(f in ("clip", "mllama", "minicpm-v") for f in families)
+            or any(k in info for k in ("vision", "clip", "projector"))
+            or any(k in model.lower() for k in ("vision", "llava", "minicpm", "vl"))):
+        matches.add("vision")
+    tool_families = ("llama3.1", "llama3.2", "mistral-nemo", "qwen2.5", "command-r", "firefunction")
+    if "tool" in (details.get("template") or "").lower() or any(f in tool_families for f in families):
+        matches.add("tools")
+    return frozenset(matches)
+
+
 class OllamaClient:
     """Thin wrapper around the Ollama HTTP endpoints."""
 
@@ -46,8 +72,30 @@ class OllamaClient:
 
     @staticmethod
     def _generation_options():
-        return {"temperature": float(os.getenv("VLM_TEMPERATURE", "0")),
+        return {"num_ctx": int(os.getenv("VLM_CONTEXT_LENGTH", "2048")),
+                "temperature": float(os.getenv("VLM_TEMPERATURE", "0")),
                 "num_predict": int(os.getenv("VLM_MAX_TOKENS", "128"))}
+
+    def _payload(self, system_prompt, user_prompt, image_bytes, model, stream, *, description=False):
+        selected = model or self.model
+        payload = {
+            "model": selected,
+            "prompt": f"{system_prompt}\n\n{user_prompt}",
+            "stream": stream,
+            "options": self._generation_options(),
+            "keep_alive": max(5, int(os.getenv("MODEL_IDLE_SECONDS", "300"))),
+        }
+        # Thinking can exhaust the short answer budget before the first visible token.
+        if any(family in selected.lower() for family in ("qwen3-vl", "qwen3.5", "qwen3.6")):
+            payload["think"] = False
+        # Qwen3-VL may consume hundreds of tokens before returning even one
+        # sentence on Ollama builds that ignore think=False for images.
+        if description and "qwen3-vl" in selected.lower():
+            options = payload["options"]
+            options["num_predict"] = max(options["num_predict"], 768)
+        if image_bytes:
+            payload["images"] = [base64.b64encode(image_bytes).decode("ascii")]
+        return payload
 
     async def ensure_model(self) -> None:
         """Verify the configured model exists on the local Ollama instance."""
@@ -71,34 +119,13 @@ class OllamaClient:
         user_prompt: str,
         image_bytes: Optional[bytes] = None,
         model: Optional[str] = None,
+        *, description: bool = False,
     ) -> OllamaResponse:
         """Call the /api/generate endpoint with the provided prompts and optional image."""
         if httpx is None:  # pragma: no cover - dependency missing during certain tests
             raise OllamaError("httpx is not installed; install requirements to query Ollama.")
         
-        # Combine system and user prompts for /api/generate
-        full_prompt = f"{system_prompt}\n\n{user_prompt}"
-        
-        payload: Dict[str, Any] = {
-            "model": model or self.model,
-            "prompt": full_prompt,
-            "stream": False,
-            "options": self._generation_options(),
-            "keep_alive": max(5, int(os.getenv("MODEL_IDLE_SECONDS", "300"))),
-        }
-
-        if image_bytes:
-            # For /api/generate, images go in the top-level images array
-            # Run base64 encoding in thread to avoid blocking
-            import asyncio
-            try:
-                loop = asyncio.get_running_loop()
-                b64_img = await loop.run_in_executor(None, lambda: base64.b64encode(image_bytes).decode("utf-8"))
-            except RuntimeError:
-                b64_img = base64.b64encode(image_bytes).decode("utf-8")
-                
-            payload["images"] = [b64_img]
-
+        payload = self._payload(system_prompt, user_prompt, image_bytes, model, False, description=description)
         url = f"{self.base_url}/api/generate"
         start = time.perf_counter()
         async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -113,6 +140,8 @@ class OllamaClient:
         elapsed_ms = int((time.perf_counter() - start) * 1000)
         # For /api/generate, response is in "response" field not "message"
         text = data.get("response", "")
+        if not text.strip():
+            raise OllamaError("Vision model returned an empty answer")
         latency_ms = int(data.get("total_duration", elapsed_ms * 1000) / 1_000_000)
         if not latency_ms:
             latency_ms = elapsed_ms
@@ -135,29 +164,13 @@ class OllamaClient:
         image_bytes: Optional[bytes] = None,
         model: Optional[str] = None,
         on_chunk=None,
+        *, description: bool = False,
     ) -> OllamaResponse:
         """Call the /api/generate endpoint in streaming mode and forward partial text."""
         if httpx is None:  # pragma: no cover - dependency missing during certain tests
             raise OllamaError("httpx is not installed; install requirements to query Ollama.")
 
-        full_prompt = f"{system_prompt}\n\n{user_prompt}"
-        payload: Dict[str, Any] = {
-            "model": model or self.model,
-            "prompt": full_prompt,
-            "stream": True,
-            "options": self._generation_options(),
-            "keep_alive": max(5, int(os.getenv("MODEL_IDLE_SECONDS", "300"))),
-        }
-
-        if image_bytes:
-            import asyncio
-            try:
-                loop = asyncio.get_running_loop()
-                b64_img = await loop.run_in_executor(None, lambda: base64.b64encode(image_bytes).decode("utf-8"))
-            except RuntimeError:
-                b64_img = base64.b64encode(image_bytes).decode("utf-8")
-            payload["images"] = [b64_img]
-
+        payload = self._payload(system_prompt, user_prompt, image_bytes, model, True, description=description)
         url = f"{self.base_url}/api/generate"
         start = time.perf_counter()
         chunks: list[str] = []
@@ -175,6 +188,8 @@ class OllamaClient:
                     if not line:
                         continue
                     data = json.loads(line)
+                    if data.get("error"):
+                        raise OllamaError("Vision model failed during generation")
                     model_name = data.get("model", model_name)
                     piece = data.get("response", "")
                     if piece:
@@ -186,6 +201,8 @@ class OllamaClient:
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
         text = "".join(chunks)
+        if not text.strip():
+            raise OllamaError("Vision model returned an empty answer")
         confidence = self._extract_confidence(text)
         risk = self._detect_risk(text, confidence)
         if on_chunk is not None:
@@ -233,67 +250,23 @@ class OllamaClient:
             base_url = (os.getenv("OLLAMA_BASE_URL") or os.getenv("OLLAMA_HOST") or base_url).rstrip("/")
             url = f"{base_url}/api/tags"
             
-            # Use synchronous client for Streamlit UI (usually runs in thread)
-            # or we can use requests if httpx is async only? 
-            # httpx.Client is sync.
+            # Recheck installed tags even on a cache hit, so removals are immediately visible.
             with httpx.Client(timeout=5.0) as client:
                 resp = client.get(url)
-                if resp.status_code != 200:
-                    return []
-                data = resp.json()
-                
-            all_models = [m["name"] for m in data.get("models", [])]
-            
+                resp.raise_for_status()
+                models = resp.json().get("models", [])
             if not capability:
-                return all_models
-                
-            filtered_models = []
-            with httpx.Client(timeout=20.0) as client: # Longer timeout for multiple calls
-                for model in all_models:
-                    try:
-                        # Inspect model details
-                        show_url = f"{base_url}/api/show"
-                        resp = client.post(show_url, json={"name": model})
-                        if resp.status_code != 200:
-                            continue
-                        
-                        details = resp.json()
-                        info = details.get("model_info", {})
-                        families = details.get("details", {}).get("families") or []
-                        template = details.get("template", "") or ""
-                        
-                        is_match = False
-                        
-                        if capability == "vision":
-                            # Check for vision keywords in families or model_info
-                            # 1. Families check
-                            if any(f in ["clip", "mllama", "minicpm-v"] for f in families):
-                                is_match = True
-                            # 2. Model Info check
-                            elif "vision" in str(info).lower() or "clip" in str(info).lower() or "projector" in str(info).lower():
-                                is_match = True
-                            # 3. Name check (fallback)
-                            elif any(k in model.lower() for k in ["vision", "llava", "minicpm", "vl"]):
-                                is_match = True
-                                
-                        elif capability == "tools":
-                            # Check for tool support
-                            # 1. Template check (most reliable for generic models)
-                            if "tool" in template.lower():
-                                is_match = True
-                            # 2. Families check (known tool-supporting families)
-                            elif any(f in ["llama3.1", "llama3.2", "mistral-nemo", "qwen2.5", "command-r", "firefunction"] for f in families):
-                                is_match = True
-                        
-                        if is_match:
-                            filtered_models.append(model)
-                            
-                    except Exception as e:
-                        logger.warning(f"Failed to inspect model {model}: {e}")
-                        continue
-                        
-            return filtered_models
-            
+                return [m["name"] for m in models]
+            filtered = []
+            for item in models:
+                name, digest = item["name"], item.get("digest")
+                try:
+                    inspect = _model_capabilities if digest else _model_capabilities.__wrapped__
+                    if capability in inspect(base_url, name, digest):
+                        filtered.append(name)
+                except Exception as exc:
+                    logger.warning("Failed to inspect model %s: %s", name, exc)
+            return filtered
         except Exception as e:
             logger.error(f"Error fetching models: {e}")
             return []

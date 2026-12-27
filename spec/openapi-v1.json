@@ -1,0 +1,1287 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "VLM Monitor camera client",
+    "version": "1.0.0",
+    "description": "Resolve all paths against the authenticated server origin. Preserve the session cookie and refresh the CSRF token after sign-in. The generated session URL in Location belongs to the same origin."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "cookie": []
+    }
+  ],
+  "paths": {
+    "/auth/status": {
+      "get": {
+        "operationId": "identity",
+        "summary": "Get CSRF token and current identity",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "signIn",
+        "summary": "Sign in with the anonymous session cookie and CSRF token",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "signOut",
+        "summary": "Revoke the current session",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session": {
+      "get": {
+        "operationId": "sessionInfo",
+        "summary": "Discover capabilities and routes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras": {
+      "get": {
+        "operationId": "cameras",
+        "summary": "Read camera readiness, relative URLs and analysis state",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cameras"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/register": {
+      "post": {
+        "operationId": "registerCamera",
+        "summary": "Claim a unique device ID before WHIP",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Register"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/heartbeat": {
+      "post": {
+        "operationId": "heartbeatCamera",
+        "summary": "Renew the camera lease while sharing",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Source"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/select": {
+      "post": {
+        "operationId": "selectCamera",
+        "summary": "Choose a live source for shared analysis as an administrator",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Selection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Source"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/disconnect": {
+      "post": {
+        "operationId": "disconnectCamera",
+        "summary": "End sharing and release the source",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stopped"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid input, expired session, access denied, conflict or unavailable dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Source"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proxy/webrtc/{path}/whep": {
+      "parameters": [
+        {
+          "name": "path",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createWHEP",
+        "summary": "Exchange SDP with the private media server",
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/sdp": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "SDP answer",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/sdp": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signaling error"
+          }
+        }
+      }
+    },
+    "/proxy/webrtc/{path}/whep/{session_id}": {
+      "parameters": [
+        {
+          "name": "path",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          }
+        },
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateWHEP",
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "default": {
+            "description": "Signaling error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/trickle-ice-sdpfrag": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endWHEP",
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "default": {
+            "description": "Signaling error"
+          }
+        }
+      }
+    },
+    "/proxy/webrtc/{path}/whip": {
+      "parameters": [
+        {
+          "name": "path",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createWHIP",
+        "summary": "Exchange SDP with the private media server",
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/sdp": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "SDP answer",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/sdp": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signaling error"
+          }
+        }
+      }
+    },
+    "/proxy/webrtc/{path}/whip/{session_id}": {
+      "parameters": [
+        {
+          "name": "path",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          }
+        },
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateWHIP",
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "default": {
+            "description": "Signaling error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/trickle-ice-sdpfrag": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endWHIP",
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "default": {
+            "description": "Signaling error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      },
+      "csrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Success": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role"
+        ]
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "csrf": {
+            "type": "string"
+          },
+          "google_enabled": {
+            "type": "boolean"
+          },
+          "setup_required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "user",
+          "csrf",
+          "google_enabled",
+          "setup_required"
+        ]
+      },
+      "Credentials": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "api_version": {
+            "type": "integer",
+            "const": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ]
+          },
+          "can_select_ai": {
+            "type": "boolean"
+          },
+          "cameras": {
+            "const": "/api/v1/cameras"
+          },
+          "playback": {
+            "const": "whep"
+          },
+          "fallback": {
+            "const": "hls"
+          },
+          "publish": {
+            "type": "object",
+            "properties": {
+              "register": {
+                "const": "/api/v1/sources/register"
+              },
+              "heartbeat": {
+                "const": "/api/v1/sources/heartbeat"
+              },
+              "stop": {
+                "const": "/api/v1/sources/disconnect"
+              },
+              "whip": {
+                "const": "/proxy/webrtc/{source_id}/whip"
+              },
+              "renew_seconds": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "register",
+              "heartbeat",
+              "stop",
+              "whip",
+              "renew_seconds"
+            ]
+          },
+          "select_ai": {
+            "const": "/api/v1/sources/select"
+          },
+          "recordings": {
+            "const": "/api/archive"
+          },
+          "events": {
+            "type": "object",
+            "properties": {
+              "protocol": {
+                "const": "socket.io"
+              },
+              "path": {
+                "const": "/socket.io"
+              }
+            },
+            "required": [
+              "protocol",
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "api_version",
+          "role",
+          "can_select_ai",
+          "cameras",
+          "playback",
+          "fallback",
+          "publish",
+          "select_ai",
+          "recordings",
+          "events"
+        ]
+      },
+      "Playback": {
+        "type": "object",
+        "properties": {
+          "whep": {
+            "type": "string",
+            "pattern": "^/proxy/webrtc/[a-z0-9_-]+/whep$"
+          },
+          "hls": {
+            "type": "string",
+            "pattern": "^/proxy/hls/[a-z0-9_-]+/index[.]m3u8$"
+          },
+          "web": {
+            "type": "string",
+            "pattern": "^/proxy/webrtc/[a-z0-9_-]+/$"
+          }
+        },
+        "required": [
+          "whep",
+          "hls",
+          "web"
+        ]
+      },
+      "Camera": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "online",
+              "offline"
+            ]
+          },
+          "is_local": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when MediaMTX has a publisher, false when waiting, null when media status is unavailable."
+          },
+          "viewers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "playback": {
+            "$ref": "#/components/schemas/Playback"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "path",
+          "status",
+          "is_local",
+          "ready",
+          "viewers",
+          "playback"
+        ]
+      },
+      "Decision": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "absent",
+              "unknown"
+            ]
+          },
+          "probabilities": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "present": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "absent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "unknown": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "present",
+                  "absent",
+                  "unknown"
+                ]
+              }
+            ]
+          },
+          "abstained": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "probabilities"
+        ]
+      },
+      "DecisionResult": {
+        "type": "object",
+        "properties": {
+          "frame_id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          },
+          "analysis_epoch": {
+            "type": "integer"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "image_text_ensemble",
+              "jev_image_choice",
+              "laya_image_choice",
+              "batched_candidate_logits"
+            ]
+          },
+          "results": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "person",
+                "pet",
+                "fire",
+                "smoke",
+                "baby"
+              ]
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Decision"
+            }
+          },
+          "calibrated": {
+            "const": false
+          },
+          "total_ms": {
+            "type": "integer"
+          },
+          "vision_model": {
+            "type": "string"
+          },
+          "decision_model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame_id",
+          "timestamp",
+          "source_id",
+          "analysis_epoch",
+          "method",
+          "results",
+          "calibrated",
+          "total_ms",
+          "vision_model",
+          "decision_model"
+        ]
+      },
+      "Analysis": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "describe",
+              "laya",
+              "parallel_decision",
+              "siglip2",
+              "jev"
+            ]
+          },
+          "analysis_running": {
+            "type": "boolean"
+          },
+          "auto_analyze": {
+            "type": "boolean"
+          },
+          "analysis_epoch": {
+            "type": "integer"
+          },
+          "decision_settings": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "direct",
+                  "describe",
+                  "laya",
+                  "parallel_decision",
+                  "siglip2",
+                  "jev"
+                ]
+              },
+              "question": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "scenarios": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "person",
+                    "pet",
+                    "fire",
+                    "smoke",
+                    "baby"
+                  ]
+                },
+                "uniqueItems": true,
+                "minItems": 1
+              }
+            },
+            "required": [
+              "mode",
+              "scenarios"
+            ]
+          },
+          "decision_result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DecisionResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descriptions": {
+            "type": "object",
+            "description": "Completed describe-mode captions by camera ID, empty in other modes.",
+            "additionalProperties": {"type": "string", "maxLength": 4000}
+          },
+          "last_inference_text": {
+            "type": "string"
+          },
+          "last_inference_error": {
+            "type": "string"
+          },
+          "last_inference_at": {
+            "type": "string"
+          },
+          "last_inference_latency_ms": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode",
+          "analysis_running",
+          "auto_analyze",
+          "analysis_epoch",
+          "decision_settings",
+          "decision_result",
+          "last_inference_text",
+          "last_inference_error",
+          "last_inference_at",
+          "last_inference_latency_ms"
+        ]
+      },
+      "Cameras": {
+        "type": "object",
+        "properties": {
+          "api_version": {
+            "type": "integer",
+            "const": 1
+          },
+          "service_connected": {
+            "type": "boolean"
+          },
+          "media_ready": {
+            "type": "boolean"
+          },
+          "share_ready": {
+            "type": "boolean"
+          },
+          "selected_source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "analysis": {
+            "$ref": "#/components/schemas/Analysis"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            }
+          }
+        },
+        "required": [
+          "api_version",
+          "service_connected",
+          "media_ready",
+          "share_ready",
+          "selected_source_id",
+          "backend",
+          "model",
+          "analysis",
+          "sources"
+        ]
+      },
+      "Source": {
+        "type": "object",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          }
+        },
+        "required": [
+          "source_id"
+        ]
+      },
+      "Register": {
+        "type": "object",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "media_connected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source_id"
+        ]
+      },
+      "Registered": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "api_version": {
+            "type": "integer",
+            "const": 1
+          },
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          },
+          "whip": {
+            "type": "string",
+            "pattern": "^/proxy/webrtc/[a-z0-9_-]+/whip$"
+          }
+        },
+        "required": [
+          "success",
+          "api_version",
+          "source_id",
+          "whip"
+        ]
+      },
+      "Selection": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "api_version": {
+            "type": "integer",
+            "const": 1
+          },
+          "selected_source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          }
+        },
+        "required": [
+          "success",
+          "api_version",
+          "selected_source_id"
+        ]
+      },
+      "Stopped": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "api_version": {
+            "type": "integer",
+            "const": 1
+          },
+          "selected_source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          },
+          "disconnected_source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?$"
+          }
+        },
+        "required": [
+          "success",
+          "api_version",
+          "selected_source_id",
+          "disconnected_source_id"
+        ]
+      }
+    }
+  }
+}

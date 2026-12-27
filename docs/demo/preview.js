@@ -1,16 +1,20 @@
 // Loaded only by scripts/docs_preview.py, never by the running application.
-if(typeof getWebRtcBaseUrl==='function')getWebRtcBaseUrl=()=>location.origin+'/proxy/webrtc';
+window.livePlayer={
+ mount(video,source) {
+   video.poster='/docs/assets/'+(source.is_local?'scenario-person-pet.png':'scenario-fire-smoke.png');
+   video.title='Synthetic demonstration';
+   return ()=>video.removeAttribute('poster');
+ }
+};
 document.addEventListener('DOMContentLoaded',()=>{
- const banner=document.createElement('aside');banner.className='docs-demo-banner';banner.textContent='DOCUMENTATION DEMO · Generated images & illustrative scores · No live inference';document.body.prepend(banner);
+ const banner=document.createElement('aside');banner.className='docs-demo-banner';banner.textContent='操作示範 · 使用合成場景，分數為示意值';document.body.prepend(banner);
  document.querySelectorAll('.system-stats').forEach(el=>el.hidden=true);
- if(typeof loadSources==='function')loadSources();
  const optional=document.querySelector('.optional-ai');if(optional&&location.search.includes('scores'))optional.open=true;
- const preview=document.getElementById('client-preview');if(preview){preview.poster='/docs/assets/scenario-fire-smoke.png';preview.hidden=false;}
 });
 // Never ask for real camera/microphone permission from a documentation demo.
 document.addEventListener('click',event=>{
  if(event.target.closest('#start-publishing')){
   event.preventDefault();event.stopImmediatePropagation();
-  document.getElementById('publish-message').textContent='Documentation demo: synthetic preview only. No camera is started.';
+  document.getElementById('publish-message').textContent='Synthetic preview only. Camera access is disabled.';
  }
 },true);

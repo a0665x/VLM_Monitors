@@ -203,3 +203,58 @@ def test_playback_overview_keeps_event_frames_and_last_frame(host):
     ids={f['id'] for f in result['frames']}
     assert '1' in ids and '4000' in ids and result['total_frames']==4001
     assert len(ids)<=2101
+
+
+def test_owner_can_stop_recording_when_a_shared_camera_has_disconnected(host):
+    _, _, archive = host
+    registry = {'phone-12345678': {'label': 'Kitchen'}}
+    archive.sources = lambda: registry
+    archive.configure('alice', 'phone-12345678', True)
+    registry.clear()
+    archive.errors['alice'] = 'Waiting for camera'
+    assert archive.info('alice')['source_labels'] == {'phone-12345678': 'Kitchen'}
+    assert not archive.info('bob')['source_labels']
+    with pytest.raises(ValueError):
+        archive.configure('bob', 'phone-12345678', False)
+    with pytest.raises(ValueError):
+        archive.configure('alice', 'phone-12345678', True)
+    archive.configure('alice', 'phone-12345678', False)
+    assert not archive.configs()
+    assert not archive.info('alice')['error']
+
+
+def test_positive_intervals_are_bounded_private_and_independent_of_recording(host):
+    app, accounts, archive = host
+    client, _ = admin(host)
+    history = archive.timeline
+    stamp = time.time() - 120
+    for dt, epoch, score in [(0,1,.5),(1,1,.9),(2,1,None),(3,1,.7),(4,2,.6),(18,2,.8)]:
+        history.record('camera',stamp+dt,epoch,'laya','Fixture',321,
+                       {'person':score} if score else {},3)
+    history.record('phone',stamp,1,'jev','Remote',90,{'fire':None},3)
+    path = '/api/monitor/timeline'
+    assert app.test_client().get(path).status_code == 401
+    window = dict(source_id='camera', start=stamp-4, end=stamp+20)
+    rows = client.get(path,query_string=window).json['intervals']
+    assert len(rows)==4 and rows[0]['end']==stamp+1 and rows[0]['samples']==2
+    assert 'peak' not in rows[0] and 'model' not in rows[0]
+    combined = client.get(path,query_string=dict(window,bins=1)).json['intervals']
+    assert len(combined)==1 and combined[0]['runs']==4
+    single = path+'/'+str(rows[0]['id'])
+    detail = client.get(single).json
+    assert detail['peak']==.9 and detail['playback'] is None and detail['next']==rows[1]['id']
+    assert client.get(path,query_string=dict(window,start='nan')).status_code==400
+    assert client.get(path,query_string=dict(window,end=stamp+604801)).status_code==400
+    rgb=np.zeros((16,16,3),np.uint8)
+    archive.save('other','camera',rgb,stamp,'trigger',1)
+    assert client.get(single).json['playback'] is None
+    with accounts.connect() as db:
+        user = db.execute("SELECT id FROM users WHERE role='admin'").fetchone()['id']
+    archive.save(user,'camera',rgb,stamp,'trigger',1)
+    assert client.get(single).json['playback']==stamp
+    history.record('old',stamp-604800,0,'direct','Fixture',800,{'custom':.5},3)
+    history.prune()
+    with accounts.connect() as db:
+        assert not db.execute("SELECT 1 FROM monitor_intervals WHERE source='old'").fetchone()
+        db.execute("UPDATE users SET role='member' WHERE id=?",(user,))
+    assert client.get(single).status_code==403 and client.get(path,query_string=window).status_code==403

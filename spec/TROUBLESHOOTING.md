@@ -1,102 +1,49 @@
-# VLM_Monitors Troubleshooting
+# 操作排錯
 
-## Purpose
+先辨認是哪個動作失敗。避免在尚未確定原因前刪除帳號、清空設定、停止其他人的服務或改動整套網路規則。
 
-This file captures practical troubleshooting notes from recent fixes so operators and future agents do not repeat the same debugging cycle.
+```mermaid
+flowchart TD
+    A["打不開或看不到畫面"] --> B{"主機 /healthz 可用？"}
+    B -->|否| C["檢查容器狀態、埠及啟動記錄"]
+    B -->|是| D{"登入後主機有動態預覽？"}
+    D -->|否| E["檢查 V4L2、群組、編碼和 MediaMTX"]
+    D -->|是| F{"手機可開啟 /join？"}
+    F -->|否| G["檢查私人 HTTPS、DNS、VPN 與登入"]
+    F -->|是| H["檢查 ICE 8189、串流狀態和播放方式"]
+```
 
-## Recent Fixes To Remember
+## 安裝與啟動
 
-- Situation Room is now a shared backend dashboard. Multiple browsers can enter `Situation Room`, but they all control the same AGX-hosted monitoring state.
-- Phone `Camera SRC` should use the HTTPS `Public UI` URL, not LAN `http://...:5000`.
-- HTTPS `Situation Room` playback now prefers same-origin HLS proxy playback instead of cross-origin WebRTC iframes, to avoid ngrok interstitial loops on phones.
-- Remote source selection now tolerates delayed heartbeats better. A source can still be selected even if the browser timer was throttled.
-- Remote source analysis waits briefly for the first tapped frame before surfacing `No frame available yet`.
-- The UI now separates `selected scoring model` from `last inference model` semantics. The model shown in the panel should reflect current configuration immediately.
+```bash
+docker compose version
+docker compose config --quiet
+v4l2-ctl --list-devices
+./run.sh docker-status
+curl -fsS http://127.0.0.1:15050/healthz
+./run.sh docker-logs
+```
 
-## Common Failure Modes
+- `/healthz` 僅表示 Web 服務完成初始化。未登入查 `/api/status` 回 401 屬預期行為。帳號設定碼由主機執行 `./run.sh docker-account` 查看。
+- 埠被占用時，用 `ss -ltnup` 核對 [服務埠](RUNTIME.md)，另確認有無原生單元或其他 Compose 專案。只停止已識別且由自己啟動的衝突服務。不要依程序名稱批次終止。新版檢查允許已結束 TCP 連線的正常回收。
+- 模型檔驗證失敗時，在根目錄執行 `python3 scripts/fetch-vision.py --check`。重跑 `./run.sh docker-setup` 會依固定版本補回缺少或不符的檔案。檢查可用磁碟、網路及目錄權限。
+- Docker 提示已存在公開 Funnel 時，檢查 `tailscale serve status` 和 DNS 名稱。確認公開目的地與主機埠後再由管理員處理。切勿把 18889、8554、8888 或 9997 公開轉送。
 
-### Phone Can Publish But AGX Cannot Analyze The Source
+## 相機與手機
 
-Symptoms:
+| 看到的狀態 | 如何分辨與處理 |
+| --- | --- |
+| 主機沒有畫面 | `v4l2-ctl -d /dev/video0 --list-formats-ext` 確認節點可擷取。查占用與相機群組，嘗試取消自訂寬高。拔插改變裝置編號後以正確的 `VIDEO_DEVICE` 重建容器。 |
+| 主機顯示沒有麥克風 | 預設 Docker 不掛載音訊。要偵測音量需依[部署手冊](SERVICE.md) 驗證裝置和選用覆寫。手機麥克風與主機音量偵測分開。 |
+| QR 尚未就緒 | 手機與主機須先登入同一 tailnet。以 `./run.sh docker-tailnet` 明確開啟私人分享，再重新整理連線頁。若選用埠已被占用，另選空閒 HTTPS 埠，不要覆寫其他服務。 |
+| 能登入但畫面空白 | 登入後查 `/api/v1/cameras`。`media_ready=false` 檢查 9997 與 MediaMTX。來源 `ready=false` 檢查發布端。若 ready=true，檢查私人網路 UDP/TCP 8189 或手動試 HLS 判斷是否為 ICE 路徑問題。 |
+| 相機權限拒絕 | 確認手機使用私人 HTTPS 網址，在瀏覽器允許該網站相機權限，回到分享頁重新開始。 |
+| 手機已分享但 AI 沒變 | 觀看和分享不自動切換全站來源。請管理員在監控頁聚焦該鏡頭，確認「AI 智能監控」已開啟。首個遠端關鍵影格最多等待約 7 秒。 |
 
-- source tile appears
-- tile video plays
-- `Auto Analysis` reports `No frame available yet for <source>`
+## 分析、回放與驗證
 
-Checks:
+模型選單顯示舊值時先查 [環境優先序](RUNTIME.md)。若 Jev 停用，先檢查主機允許開關和密鑰是否已讀入，不需列印金鑰。切換相機、暫停或舊世代會使雲端確認失效。顯示未知時先改善照明或遮擋。
 
-- confirm the source is selected with the green monitored state
-- wait a few seconds after source selection before judging the result
-- inspect whether backend can open the selected remote RTSP path
-- if this remains flaky, consider replacing the current OpenCV RTSP tap with a GStreamer-based remote frame tap
+無回放時確認正確帳號、錄影來源、實際開關、磁碟空間與本地日期。看得見回放但找不到匯出時確認 UTC 日期。手機停止分享後仍可關閉原錄影，改選新來源須重新確認相機名稱。
 
-Likely cause:
-
-- remote playback and remote frame capture are separate paths; the browser can show video before the analysis tap has delivered the first frame
-
-### Phone Situation Room Shows White Screen Or ngrok Warning Loop
-
-Symptoms:
-
-- phone enters `Situation Room`
-- video area is white
-- user sees `you are about to visit ... ngrok app`
-
-Checks:
-
-- confirm the phone opened the HTTPS `Public UI`
-- confirm HLS proxy route `/proxy/hls/...` is reachable from the UI origin
-- verify MediaMTX HLS is healthy at `http://localhost:8888/<path>/index.m3u8` on AGX
-
-Likely cause:
-
-- cross-origin WebRTC iframe playback on phone is less reliable than same-origin proxied playback
-
-### Model Dropdown Changes But Monitoring Looks Unchanged
-
-Symptoms:
-
-- model dropdown changes
-- prior inference result remains visible
-- users assume the old model is still active
-
-Checks:
-
-- distinguish `current configured model` from `last completed inference model`
-- trigger a new analysis run if auto analysis is off
-- if auto analysis is on, allow the next run to complete before judging the new model's output
-
-Likely cause:
-
-- old inference results remain visible until a new run finishes
-- Ollama requests already in flight are not forcibly canceled by this app
-
-### Auto Analysis Turned Off But Status Still Looks Active
-
-Symptoms:
-
-- auto analysis toggle is off
-- UI still appears risky or active
-
-Checks:
-
-- verify whether `Sound Detection` is still enabled
-- confirm whether the panel is showing the last completed explanation rather than a new active run
-
-Likely cause:
-
-- sound risk and vision risk share the same high-level risk display
-
-## Operational Reminders
-
-- For phone camera sharing, HTTPS is mandatory in practice.
-- Browser heartbeat timers on phones are not perfectly reliable, especially after app switching or tab backgrounding.
-- If changing MediaMTX, HLS, or capture logic, review `../specs/FAQ.md` and `TROUBLESHOOTING.md` before refactoring.
-- If playback works but analysis fails, debug the selected-source tap path, not only the UI.
-
-## When To Escalate To Deeper Engineering
-
-- repeated remote source analysis failures despite stable playback
-- model changes appear configured but completed inference logs show the wrong model
-- phone `Situation Room` works on desktop but fails consistently on Safari/iPhone
-- AGX local camera disappears only when another client joins shared Situation Room
+驗證器未啟動時確認一般服務已停止、沒有既有分享，執行 `npm ci`，指定支援 H.264 的 Chromium。若流程中斷，先查當次終端機訊息和報告完成時間。瀏覽器尚未開始時既有報告可能來自前次執行。參見 [驗證](TESTING.md) 與 [已知限制](KNOWN_ISSUES.md)。

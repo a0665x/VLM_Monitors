@@ -12,6 +12,7 @@ import signal
 import shutil
 import shlex
 from shared.state import AppState
+from shared.frames import put_latest
 
 logger = logging.getLogger(__name__)
 
@@ -23,24 +24,38 @@ class CameraThread(threading.Thread):
         self.audio_device = audio_device
         self.rtsp_url = os.getenv("RTSP_URL", rtsp_url)
         self.running = True
-        self.width = int(os.getenv("CAMERA_WIDTH", "640"))
-        self.height = int(os.getenv("CAMERA_HEIGHT", "480"))
-        self.fps = int(os.getenv("CAMERA_FPS", "30"))
+        self.width = int(os.getenv("CAMERA_WIDTH") or 640)
+        self.height = int(os.getenv("CAMERA_HEIGHT") or 480)
+        self.fps = int(os.getenv("CAMERA_FPS") or 30)
         self.encoder = os.getenv("VIDEO_ENCODER", "jetson")
+        self.pipeline = os.getenv("CAMERA_PIPELINE", "legacy")
+        self.sample_fps = max(1, int(os.getenv("CAMERA_SAMPLE_FPS") or 6))
         self._threads = []
         self._processes = []
         self._stop_lock = threading.Lock()
         
-        # Buffer for RTSP stream (1 frame max to drop old frames)
-        self.stream_queue = None
-        
-    async def _run_inference(self, fc):
-        # Placeholder for inference logic if needed
-        pass
+        self._stopped = threading.Event()
+        self.raw_queue = queue.Queue(maxsize=1)
+        self.stream_queue = queue.Queue(maxsize=1)
+        self.capture_format = 'YUYV'
+
+    def _supervise(self, task):
+        delay = .5
+        while self.running:
+            started = time.monotonic()
+            try:
+                task()
+            except Exception:
+                logger.exception("Camera stage failed: %s", task.__name__)
+            if not self.running:
+                break
+            if time.monotonic() - started > 10:
+                delay = .5
+            logger.warning("Restarting %s in %.1f seconds", task.__name__, delay)
+            self._stopped.wait(delay)
+            delay = min(8, delay * 2)
 
     def run(self):
-        self.stream_queue = queue.Queue(maxsize=1)
-        self.raw_queue = queue.Queue(maxsize=2) # Intermediate buffer for raw bytes
         if not (os.getenv("CAMERA_WIDTH") and os.getenv("CAMERA_HEIGHT")):
             self._select_capture_mode()
         
@@ -53,31 +68,19 @@ class CameraThread(threading.Thread):
             self.rtsp_url,
         )
         
-        # Start Threads
-        # 1. Pipeline Reader (Fast, IO bound)
-        reader_thread = threading.Thread(target=self._pipe_reader, daemon=True)
-        self._threads.append(reader_thread)
-        reader_thread.start()
-        
-        # 2. Frame Processor (Slower, CPU bound)
-        processor_thread = threading.Thread(target=self._frame_processor, daemon=True)
-        self._threads.append(processor_thread)
-        processor_thread.start()
-        
-        # 3. RTSP Writer
-        writer_thread = threading.Thread(target=self._rtsp_writer, daemon=True)
-        self._threads.append(writer_thread)
-        writer_thread.start()
-        
-        # Wait for threads to finish (they are daemons so they die with main, but we keep this alive)
-        while self.running:
-            time.sleep(1)
-
-        self._terminate_processes()
+        if self.pipeline == "tee":
+            self._supervise(self._tee_reader)
+            return
+        for task in (self._pipe_reader, self._frame_processor, self._rtsp_writer):
+            thread = threading.Thread(target=self._supervise, args=(task,), daemon=True)
+            self._threads.append(thread)
+            thread.start()
+        self._stopped.wait()
 
     def stop(self, timeout: float = 2.0):
         with self._stop_lock:
             self.running = False
+            self._stopped.set()
             self._terminate_processes()
 
         deadline = time.time() + timeout
@@ -87,19 +90,17 @@ class CameraThread(threading.Thread):
                 thread.join(timeout=remaining)
 
     def _register_process(self, process):
-        if process is not None:
+        with self._stop_lock:
+            self._processes = [p for p in self._processes if p.poll() is None]
             self._processes.append(process)
+            if not self.running:
+                self._terminate_processes()
 
     def _terminate_processes(self):
         for process in list(self._processes):
             if process.poll() is not None:
                 continue
             try:
-                if process.stdin:
-                    try:
-                        process.stdin.close()
-                    except Exception:
-                        pass
                 try:
                     os.killpg(os.getpgid(process.pid), signal.SIGTERM)
                 except Exception:
@@ -119,6 +120,7 @@ class CameraThread(threading.Thread):
         try:
             output = subprocess.check_output(
                 ["v4l2-ctl", "-d", self.device, "--list-formats-ext"],
+                timeout=3,
                 stderr=subprocess.STDOUT,
                 text=True,
             )
@@ -126,23 +128,32 @@ class CameraThread(threading.Thread):
             logger.warning("Could not inspect camera formats for %s: %s", self.device, e)
             return
 
-        modes = []
+        modes = {}
+        pixel_format = "YUYV"
         current_size = None
         for line in output.splitlines():
+            fmt = re.search(r"\[\d+\]:\s+'(\w+)'", line)
+            if fmt:
+                pixel_format = fmt.group(1)
+                current_size = None
             size_match = re.search(r"Size:\s+Discrete\s+(\d+)x(\d+)", line)
             if size_match:
                 current_size = (int(size_match.group(1)), int(size_match.group(2)))
                 continue
 
             fps_match = re.search(r"\((\d+(?:\.\d+)?)\s+fps\)", line)
-            if current_size and fps_match:
-                modes.append((*current_size, int(round(float(fps_match.group(1))))))
+            if current_size and fps_match and pixel_format in {"YUYV", "MJPG"}:
+                mode = (*current_size, int(round(float(fps_match.group(1)))))
+                if mode not in modes or pixel_format == 'YUYV':
+                    modes[mode] = pixel_format
 
         if not modes:
             logger.warning("No discrete camera modes parsed; keeping default %sx%s@%s", self.width, self.height, self.fps)
             return
 
         preferred = [
+            (1280, 720, self.fps),
+            (640, 480, self.fps),
             (640, 480, 30),
             (1280, 720, 30),
             (1280, 720, 60),
@@ -152,36 +163,72 @@ class CameraThread(threading.Thread):
         if selected is None:
             selected = sorted(modes, key=lambda m: (m[0] * m[1], abs(m[2] - 30)))[0]
 
+        self.capture_format = modes[selected]
         self.width, self.height, self.fps = selected
         logger.info("Selected camera mode: %sx%s@%sfps", self.width, self.height, self.fps)
 
-    def _pipe_reader(self):
-        """Reads raw bytes from GStreamer STDOUT as fast as possible."""
-        width, height, fps = self.width, self.height, self.fps
-        frame_size = width * height * 3 # BGR
-        
-        # Optimized Pipeline for Jetson: Use nvvidconv for format conversion to reduce CPU load
-        # v4l2src (YUY2) -> nvvidconv (BGRx) -> videoconvert (BGR) -> fdsink
-        # Note: nvvidconv outputs into NVMM memory usually, but if we don't specify 'memory:NVMM', 
-        # it might use standard memory or copy.
-        # Safer path that usually works on Jetson for raw capture:
-        # Use simple videoconvert but ensure we use leaky queue BEFORE it to drop frames if CPU is busy.
-        
-        # Actually, let's try to stick to standard videoconvert but ensure exposure is fixed.
-        # The logs show FPS dropping to exactly half/quarter -> Exposure issue.
-        
-        cmd = [
-            'gst-launch-1.0', '-q',
-            'v4l2src', f'device={self.device}', '!',
-            f'video/x-raw,width={width},height={height},framerate={fps}/1,format=YUY2', '!',
-            'queue', 'max-size-buffers=1', 'leaky=downstream', '!',
-            'videoconvert', '!',
-            f'video/x-raw,format=BGR', '!',
-            'fdsink', 'sync=false'
+    def _capture_source(self):
+        geometry = f'width={self.width},height={self.height},framerate={self.fps}/1'
+        compressed = self.capture_format == 'MJPG'
+        caps = 'image/jpeg,' + geometry if compressed else 'video/x-raw,format=YUY2,' + geometry
+        return ['gst-launch-1.0', '-q', 'v4l2src', f'device={self.device}', '!', caps, '!',
+                'queue', 'max-size-buffers=1', 'leaky=downstream', '!',
+                *(['jpegdec', '!'] if compressed else [])]
+
+    def tee_command(self):
+        """Publish H.264 directly. Only the independent, rate-limited RGB tap crosses stdout."""
+        branch = ['split.', '!', 'queue', 'max-size-buffers=1', 'max-size-time=0',
+                  'max-size-bytes=0', 'leaky=downstream', '!']
+        if self.encoder == 'jetson':
+            encoder = ['nvvidconv', '!', 'video/x-raw(memory:NVMM),format=NV12', '!',
+                       'nvv4l2h264enc', 'bitrate=2000000', 'insert-sps-pps=true',
+                       'profile=0', f'idrinterval={self.fps}', f'iframeinterval={self.fps}']
+        elif self.encoder == 'software':
+            encoder = ['videoconvert', '!', 'video/x-raw,format=I420', '!',
+                       'x264enc', 'speed-preset=ultrafast', 'tune=zerolatency', 'bitrate=2000',
+                       'bframes=0', 'threads=2', f'key-int-max={self.fps}']
+        else:
+            raise ValueError(f'Unsupported VIDEO_ENCODER: {self.encoder}')
+        return [
+            *self._capture_source(), 'tee', 'name=split',
+            *branch, *encoder, '!', 'h264parse', 'config-interval=-1', '!',
+            'rtspclientsink', f'location={self.rtsp_url}', 'protocols=tcp', 'latency=0',
+            *branch, 'videorate', 'drop-only=true', '!',
+            f'video/x-raw,framerate={min(self.sample_fps, self.fps)}/1', '!',
+            'videoconvert', '!', 'video/x-raw,format=RGB', '!',
+            'fdsink', 'fd=1', 'sync=false', 'async=false',
         ]
-        
-        logger.info(f"Capture Command: {' '.join(cmd)}")
-        
+
+    def _tee_reader(self):
+        # GStreamer's packed RGB rows are aligned to four bytes, including odd widths.
+        stride = (self.width * 3 + 3) & ~3
+        size = stride * self.height
+        self._configure_camera()
+        logger.info("GStreamer tee: %s, %s fps stream, up to %s fps RGB", self.encoder,
+                    self.fps, min(self.sample_fps, self.fps))
+        with subprocess.Popen(self.tee_command(), stdout=subprocess.PIPE,
+                              start_new_session=True) as process:
+            self._register_process(process)
+            try:
+                while self.running:
+                    data = process.stdout.read(size)
+                    if len(data) != size:
+                        break  # Never splice a partial sample onto the next frame.
+                    rows = np.frombuffer(data, dtype=np.uint8).reshape(self.height, stride)
+                    frame = rows[:, :self.width * 3].reshape(self.height, self.width, 3)
+                    with self.state.frame_ready:
+                        self.state.latest_frame = frame
+                        self.state.latest_frame_at = time.time()
+                        self.state.frame_ready.notify_all()
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+
+    def _configure_camera(self):
         # Configure Camera Exposure - COMPREHENSIVE METHOD
         # CRITICAL: Must disable ALL auto-controls to prevent FPS fluctuations
         def set_v4l2(ctrl, val):
@@ -270,6 +317,12 @@ class CameraThread(threading.Thread):
         except Exception as e:
              logger.error(f"Exposure config failed: {e}")
         
+    def _pipe_reader(self):
+        """Legacy bridge for systems without rtspclientsink or with burned-in alerts."""
+        frame_size = self.width * self.height * 3
+        cmd = [*self._capture_source(), 'videoconvert', '!', 'video/x-raw,format=BGR', '!',
+               'fdsink', 'sync=false']
+        self._configure_camera()
         process = None
         try:
             env = os.environ.copy()
@@ -277,7 +330,7 @@ class CameraThread(threading.Thread):
                  existing = env.get("GST_PLUGIN_PATH", "")
                  env["GST_PLUGIN_PATH"] = f"/usr/lib/aarch64-linux-gnu/gstreamer-1.0/:{existing}"
             
-            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=None, bufsize=10*frame_size, env=env, preexec_fn=os.setsid)
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=None, bufsize=frame_size, env=env, start_new_session=True)
             self._register_process(process)
         except Exception as e:
             logger.error(f"Failed to start Capture GStreamer: {e}")
@@ -299,23 +352,13 @@ class CameraThread(threading.Thread):
                     time.sleep(0.001)
                     continue
                 
-                # Leaky Put: If processor is slow, drop OLD frame to keep pipe draining
-                # We use a small queue (size 2) to buffer slightly but drop aggressively
-                try:
-                    self.raw_queue.put_nowait((time.time(), raw_frame)) # Add timestamp
-                except queue.Full:
-                    try:
-                        self.raw_queue.get_nowait()
-                        self.raw_queue.put_nowait((time.time(), raw_frame))
-                    except:
-                        pass
-                
+                put_latest(self.raw_queue, (time.time(), raw_frame))
                 # Stats for Reader
                 frame_count += 1
                 now = time.time()
                 if now - last_log_time > 5.0:
                      fps = frame_count / (now - last_log_time)
-                     logger.info(f"[READER] FPS: {fps:.2f} | Raw Q: {self.raw_queue.qsize()}")
+                     logger.debug(f"[READER] FPS: {fps:.2f} | Raw Q: {self.raw_queue.qsize()}")
                      frame_count = 0
                      last_log_time = now
                         
@@ -354,25 +397,22 @@ class CameraThread(threading.Thread):
                     fps = frame_count / (now - last_log_time)
                     q_raw = self.raw_queue.qsize()
                     q_rtsp = self.stream_queue.qsize() if self.stream_queue else 0
-                    logger.info(f"[PROCESSOR] FPS: {fps:.2f} | Latency: {latency_ms:.1f}ms | Raw Q: {q_raw} | RTSP Q: {q_rtsp}")
+                    logger.debug(f"[PROCESSOR] FPS: {fps:.2f} | Latency: {latency_ms:.1f}ms | Raw Q: {q_raw} | RTSP Q: {q_rtsp}")
                     frame_count = 0
                     last_log_time = now
                 
-                # --- Processing ---
-                frame_working = frame.copy()
-                self._apply_overlays(frame_working)
-                
-                # Update UI
+                # Keep AI and event images free of UI labels and alarm overlays.
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                rgb.flags.writeable = False
                 with self.state.lock:
-                    self.state.latest_frame = cv2.cvtColor(frame_working, cv2.COLOR_BGR2RGB)
-                    self.state.latest_frame_at = time.time()
-                
-                # Push to RTSP
-                try:
-                    self.stream_queue.put_nowait(frame_working.copy())
-                except queue.Full:
-                    pass
-                    
+                    self.state.latest_frame = rgb
+                    self.state.latest_frame_at = ts
+
+                if self.state.risk_binary or self.state.sound_risk:
+                    frame = frame.copy()
+                    self._apply_overlays(frame)
+                put_latest(self.stream_queue, frame)
+
             except queue.Empty:
                 continue
             except Exception as e:
@@ -399,7 +439,7 @@ class CameraThread(threading.Thread):
         ffmpeg_section = (
             f"ffmpeg -f h264 -i - "
             f"-c copy -flags low_delay -fflags nobuffer "
-            f"-f rtsp -rtsp_transport tcp {rtsp_url}"
+            f"-f rtsp -rtsp_transport tcp {shlex.quote(rtsp_url)}"
         )
         
         full_cmd = f"{gst_section} | {ffmpeg_section}"
@@ -418,7 +458,7 @@ class CameraThread(threading.Thread):
         elif self.encoder != "jetson":
             raise ValueError(f"Unsupported VIDEO_ENCODER: {self.encoder}")
         
-        logger.info(f"Hybrid Command: {full_cmd}")
+        logger.info("Starting RTSP output encoder: %s",self.encoder)
         
         process = None
         try:
@@ -430,7 +470,8 @@ class CameraThread(threading.Thread):
 
             # Use shell=True for pipe support
             # Inherit stderr to avoid buffer filling deadlock and see errors in console
-            process = subprocess.Popen(full_cmd, shell=True, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=None, env=env, preexec_fn=os.setsid)
+            software = self.encoder == "software"
+            process = subprocess.Popen(args if software else full_cmd, shell=not software, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=None, env=env, start_new_session=True)
             self._register_process(process)
         except Exception as e:
             logger.error(f"Failed to start Hybrid Pipeline: {e}")
@@ -446,7 +487,7 @@ class CameraThread(threading.Thread):
                          break
                     if process.stdin is None:
                         break
-                    process.stdin.write(frame.tobytes())
+                    process.stdin.write(memoryview(frame).cast("B"))
                     process.stdin.flush()
                 except BrokenPipeError:
                     logger.warning("GStreamer pipe broken")
@@ -455,6 +496,7 @@ class CameraThread(threading.Thread):
                 continue
             except Exception as e:
                 logger.error(f"Error in stream writer: {e}")
+                break
                 
         if process:
             process.terminate()
@@ -464,9 +506,6 @@ class CameraThread(threading.Thread):
                  process.kill()
 
     def _apply_overlays(self, img):
-        # RTSP Label
-        cv2.putText(img, self.rtsp_url, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
-        
         sound_risk = getattr(self.state, "sound_risk", False)
         local_selected = getattr(self.state, "selected_source_id", "agx-local") == getattr(self.state, "local_source_id", "agx-local")
         if local_selected and (self.state.risk_binary or sound_risk):
@@ -477,9 +516,6 @@ class CameraThread(threading.Thread):
             cv2.rectangle(img, (0, 0), (img.shape[1], img.shape[0]), (0, 0, 255), 20)
             cv2.putText(img, "RISK DETECTED", (50, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 0, 255), 3)
             
-        if self.state.auto_analyze and local_selected:
-            cv2.putText(img, "AUTO: ON", (10, img.shape[0] - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-
 # Helper to scan devices
 import functools
 
@@ -534,39 +570,14 @@ def get_video_devices():
             continue
     return usable if usable else ["/dev/video0"]
 
-@functools.lru_cache(maxsize=1)
 def get_audio_devices():
-    devices = ["default"]
-    pulse_entries = 0
+    """Only present inputs that the volume detector can actually open."""
     try:
-        output = subprocess.check_output(['arecord', '-l']).decode('utf-8')
-        for line in output.splitlines():
-            match = re.search(r'card (\d+): .*? \[(.*?)\], device (\d+): .*? \[(.*?)\]', line)
-            if match:
-                card_id = match.group(1)
-                card_name = match.group(2)
-                dev_id = match.group(3)
-                dev_name = match.group(4)
-                alsa_dev = f"hw:{card_id},{dev_id}"
-                label = f"{card_name} - {dev_name} ({alsa_dev})"
-                devices.append(label)
-    except Exception as e:
-        logger.error(f"Error listing audio devices: {e}")
-        
-    try:
-        output = subprocess.check_output(['pactl', 'list', 'sources', 'short']).decode('utf-8')
-        for line in output.splitlines():
-            parts = line.split('\t')
-            if len(parts) >= 2:
-                name = parts[1]
-                if "monitor" not in name:
-                    label = f"Pulse: {name}"
-                    devices.append(f"{label} (pulse:{name})")
-                    pulse_entries += 1
-    except Exception as e:
-        logger.warning(f"PulseAudio not available: {e}")
- 
-    if pulse_entries == 0 and os.getenv("PULSE_SERVER"):
-         devices.append("Pulse: default (pulse:default)")
-        
-    return devices
+        from services.sound_detection import sd
+        if sd is None:
+            return []
+        devices = [item['name'] for item in sd.query_devices() if item['max_input_channels'] > 0]
+        return ['default', *dict.fromkeys(devices)] if devices else []
+    except Exception:
+        logger.warning("Could not enumerate microphone inputs")
+        return []
