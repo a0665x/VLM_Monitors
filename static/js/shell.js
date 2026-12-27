@@ -1,7 +1,11 @@
+let navigation=0;
 window.navigateHost = async function(page, preset) {
+    const id=++navigation;
     if(!['monitor','connect','settings'].includes(page))page='monitor';
+    if(!preset && page==='settings' && document.body.dataset.page===page)return;
     stopDictation?.();
     if(document.body.dataset.page==='settings' && page!=='settings')await analysisProfile.leave();
+    if(id!==navigation)return;
     const changed = document.body.dataset.page !== page;
     document.body.dataset.page=page;
     if (changed) window.scrollTo({top:0,behavior:'instant'});

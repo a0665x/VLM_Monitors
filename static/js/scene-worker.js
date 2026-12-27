@@ -15,6 +15,7 @@ class FixedScene {
     }
 
     resetMotion() {
+        this.candidate=null;
         for(const frame of this.history)frame.fill(0);
         this.density.fill(0);
         this.confidence.fill(0);
@@ -76,8 +77,8 @@ class FixedScene {
     }
 
     // Robust global affine match. Exclude clipped pixels and moving foreground on refit.
-    exposure(gray) {
-        const ref=this.ref.gray;
+    exposure(gray,reference=this.ref) {
+        const ref=reference.gray;
         let gain=1,offset=0;
         for(let pass=0;pass<2;pass++){
             let n=0,sx=0,sy=0,sxx=0,syy=0,sxy=0;
@@ -137,8 +138,8 @@ class FixedScene {
         return cells.size>=4?points:[];
     }
 
-    translation(gray) {
-        const {w,ref:{points}}=this;
+    translation(gray,reference=this.ref) {
+        const {w}=this, {points}=reference;
         if(points.length<16)return [0,0];
         // Compare signed X/Y gradients. Truncate outliers from people entering the scene.
         function cost(x,y){
@@ -251,21 +252,102 @@ class FixedScene {
         return this.blur(luma,1);
     }
 
-    analyze(pixels) {
+    // A camera turn changes signed gradients across the view. Weight cells equally
+    // so one detailed foreground object cannot outvote the rest of the room.
+    changedView(gray,gain) {
+        const {w,h,ref}=this, counts=new Uint16Array(24), changed=new Uint16Array(24);
+        for(let y=2;y<h-2;y+=3)for(let x=2;x<w-2;x+=3){
+            const i=y*w+x;
+            const ax=ref.gray[i+2]-ref.gray[i-2], ay=ref.gray[i+2*w]-ref.gray[i-2*w];
+            const bx=gain*(gray[i+2]-gray[i-2]), by=gain*(gray[i+2*w]-gray[i-2*w]);
+            const power=ax*ax+ay*ay+bx*bx+by*by;
+            if(power<18*18)continue;
+            const cell=Math.floor(y*4/h)*6+Math.floor(x*6/w);
+            counts[cell]++;
+            if((ax-bx)**2+(ay-by)**2>.25*power)changed[cell]++;
+        }
+        // Require changes on opposite sides and protect any textured margin
+        // that stayed in place. A plain ceiling or letterbox has no vote.
+        let textured=0, different=0, margins=0, moved=0;
+        for(let i=0;i<24;i++){
+            if(counts[i]<4)continue;
+            const sides=(i%6===0?1:0) | (i%6===5?2:0) | (i<6?4:0) | (i>=18?8:0);
+            margins|=sides;
+            textured++;
+            if(changed[i]<.55*counts[i])continue;
+            moved|=sides;
+            different++;
+        }
+        const spansView=(moved&3)===3 || (moved&12)===12;
+        return spansView && moved===margins && different>=7 && different>=.55*textured;
+    }
+
+    // Compare to the start of a quiet period, not just the previous frame. This
+    // rejects a slow pan even when consecutive samples are almost identical.
+    observe(kind,pixels,gray,stamp) {
+        const c=this.candidate, duration=kind==='quiet'?5:2;
+        const start=()=>{
+            this.candidate={kind,since:stamp,count:1,gray,pixels};
+            if(kind!=='quiet')this.candidate.points=this.landmarks(gray);
+        };
+        if(c?.kind!==kind)return start();
+        let aligned=pixels, sample=gray;
+        if(kind!=='quiet'){
+            const [dx,dy]=this.translation(gray,c);
+            if(dx || dy){
+                aligned=this.align(pixels,dx,dy,new Uint8Array(this.size));
+                sample=this.gray(aligned,new Float32Array(this.size));
+            }
+        }
+        const {gain,offset}=this.exposure(sample,c);
+        let changed=0;
+        for(let i=0;i<this.size;i+=7){
+            if(Math.abs(sample[i]*gain+offset-c.gray[i])>20)changed++;
+        }
+        if(changed>.012*this.size/7)return start();
+        c.count++;
+        const age=stamp-c.since;
+        if(!c.middle && age>=duration/2)c.middle=aligned;
+        if(age<duration || c.count<7)return;
+
+        // Median of three aligned samples bounds memory and rejects brief artefacts.
+        const median=new Uint8ClampedArray(pixels.length);
+        for(let i=0;i<pixels.length;i++){
+            const a=c.pixels[i], b=c.middle[i], d=aligned[i];
+            median[i]=a+b+d-Math.min(a,b,d)-Math.max(a,b,d);
+        }
+        const luma=new Float32Array(this.size), baseline=this.gray(median,luma);
+        this.ref={gray:baseline,pixels:median,luma,points:this.landmarks(baseline),...this.edges(baseline)};
+        this.resetMotion();
+        this.shift=[0,0];
+        return this.ref.edge;
+    }
+
+    analyze(pixels,stamp=(this.lastStamp??-0.25)+0.25) {
         const {w,h,size,ref}=this;
+        const gap=this.lastStamp!=null && (stamp<=this.lastStamp || stamp-this.lastStamp>1.25);
+        if(gap)this.resetMotion();
+        this.lastStamp=stamp;
         const luma=new Float32Array(size);
-        let gray=this.gray(pixels,luma);
-        if(!ref){
-            this.ref={gray,pixels,luma,points:this.landmarks(gray),...this.edges(gray)};
-            return {initial:true,edges:this.ref.edge};
-        }
+        const raw=pixels, rawGray=this.gray(raw,luma);
+        let gray=rawGray;
         const missing=new Uint8Array(size);
-        this.shift=this.translation(gray);
-        if(this.shift[0] || this.shift[1]){
-            pixels=this.align(pixels,...this.shift,missing);
-            gray=this.gray(pixels,luma);
+        if(ref){
+            this.shift=this.translation(gray);
+            if(this.shift[0] || this.shift[1]){
+                pixels=this.align(pixels,...this.shift,missing);
+                gray=this.gray(pixels,luma);
+            }
         }
-        const {gain,offset}=this.exposure(gray);
+        const {gain,offset}=ref?this.exposure(gray):{};
+        if(!ref || this.changedView(gray,gain)){
+            const kind=ref?'view':'initial';
+            if(this.candidate?.kind!==kind)this.resetMotion();
+            const edges=this.observe(kind,raw,rawGray,stamp);
+            return edges?{initial:true,edges}:{learning:kind};
+        }
+        // A brief obstruction or a pan back to the old view cancels reacquisition.
+        if(this.candidate?.kind==='view')this.candidate=null;
         const zones=this.lightZones(gray), illuminated=new Uint8Array(size);
         const delta=new Float32Array(size), material=new Uint8Array(size), clipped=new Uint8Array(size);
         for(let i=0,j=0;i<size;i++,j+=4){
@@ -337,7 +419,11 @@ class FixedScene {
                 heat[p]=density[p]>.32?3:density[p]>.16?2:1;
             }
         }
-        return {heat:this.project(heat),area:100*largest/(w*h)};
+        // Protect even sub-threshold foreground. Only refresh a quiet background.
+        const result={heat:this.project(heat),area:100*largest/(w*h),resetVotes:gap};
+        if(largest)this.candidate=null;
+        else result.edges=this.observe('quiet',pixels,gray,stamp);
+        return result;
     }
 }
 if(typeof module!=='undefined')module.exports=FixedScene;
@@ -351,7 +437,7 @@ else {
             camera=new FixedScene(w,h);
             cameras.set(id,camera);
         }
-        const result=camera.analyze(pixels);
+        const result=camera.analyze(pixels,stamp);
         self.postMessage({id,w,h,stamp,...result},result.heat?[result.heat.buffer]:[]);
     };
 }

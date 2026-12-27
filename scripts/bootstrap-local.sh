@@ -26,27 +26,20 @@ $dry_run && exit 0
 [[ "$(uname -s)" == Linux && "$(uname -m)" == "$arch" ]] || { echo 'Selected architecture does not match this Linux host.' >&2; exit 2; }
 mkdir -p temp logs
 # Debian/Ubuntu install path; other distros can preinstall these prerequisites.
-if ! command -v gst-launch-1.0 >/dev/null || ! command -v v4l2-ctl >/dev/null || ! command -v ffmpeg >/dev/null || ! command -v curl >/dev/null || ! /usr/bin/python3 -m pip --version >/dev/null 2>&1; then
-  command -v apt-get >/dev/null || { echo 'Install Python 3.10+, pip, curl, GStreamer tools/plugins and v4l-utils, then rerun.' >&2; exit 1; }
+if ! command -v gst-launch-1.0 >/dev/null || ! command -v v4l2-ctl >/dev/null || ! command -v ffmpeg >/dev/null || ! command -v curl >/dev/null; then
+  command -v apt-get >/dev/null || { echo 'Install Python 3.10+, curl, GStreamer tools/plugins and v4l-utils, then rerun.' >&2; exit 1; }
   sudo apt-get update
-  sudo apt-get install -y python3-pip python3-venv curl zstd ffmpeg v4l-utils gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+  sudo apt-get install -y python3-venv curl zstd ffmpeg v4l-utils gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
 fi
-if [[ ! -x temp/bootstrap/bin/uv ]]; then
-  /usr/bin/python3 -m pip install --target temp/bootstrap uv==0.12.19
-fi
-uv_bin="$PWD/temp/bootstrap/bin/uv"
+bash scripts/model-prereqs.sh uv
+uv_bin="$(command -v uv || echo "$PWD/temp/bootstrap/bin/uv")"
 if [[ ! -x .venv/bin/python ]]; then "$uv_bin" venv --python /usr/bin/python3 .venv; fi
 "$uv_bin" pip install --python .venv/bin/python -r requirements-service.txt
 bash scripts/install-media.sh temp/mediamtx
 [[ -f .env ]] || cp config/local.env.example .env
 [[ -f .env.vllm ]] || cp config/vllm.env.example .env.vllm
-if ! command -v ollama >/dev/null; then
-  curl -fsSL --retry 2 https://ollama.com/install.sh -o temp/install-ollama.sh
-  sh temp/install-ollama.sh
-fi
-if ! curl -fsS --max-time 3 http://127.0.0.1:11434/api/version >/dev/null; then
-  sudo systemctl enable --now ollama
-fi
+bash scripts/model-prereqs.sh ollama
+export OLLAMA_HOST=http://127.0.0.1:11434
 ollama pull "${INSTALL_OLLAMA_MODEL:-qwen2.5vl:3b}"
 if $with_vllm; then
   command -v nvidia-smi >/dev/null || { echo 'This vLLM profile requires NVIDIA CUDA; install the driver first.' >&2; exit 1; }

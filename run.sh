@@ -27,6 +27,7 @@ VLM Monitor — Linux ARM64 / x86_64
   ./run.sh menu
   ./run.sh models [--model ID] [--dry-run|--check]  逐步選擇、預覽或檢查本機模型
   ./run.sh verify [--dry-run]              以獨立測試站循環驗證 USB 與 WebRTC 操作
+  ./run.sh docker-first [--dry-run]         首次安裝，選擇模型並啟動監控
   ./run.sh docker-install [--dry-run]       Docker Engine 與 Compose 安裝引導
   ./run.sh docker-setup [--dry-run]         檢查裝置、下載模型、建置、啟動及首次登入
   ./run.sh docker-up [--no-build] [--follow] [--tailscale|--no-tunnel|--ngrok]

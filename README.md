@@ -8,15 +8,15 @@
 
 ## 用 Docker 啟動
 
-在本專案根目錄操作。適用於 Linux ARM64 和 x86_64，已在 Jetson AGX Orin 搭配 USB webcam 實測。全新 Ubuntu 或 Debian 請先確認安裝計畫，已有 Docker Engine、Compose plugin、Buildx 和主機工具時，安裝指令會檢查既有環境。
+在 Ubuntu 或 Debian 主機接好 USB 相機，在專案根目錄執行以下指令。
 
 ```bash
-./run.sh docker-install --dry-run
-./run.sh docker-install
-./run.sh docker-setup
+./run.sh
 ```
 
-1. 預設使用 `/dev/video0`。若要改用其他相機，執行 `v4l2-ctl --list-devices`，再以 `VIDEO_DEVICE=/dev/video2 ./run.sh docker-setup` 指定。首次安裝會下載並驗證約 785 MB 的模型、建置映像及檢查串流。
+首次安裝選 `w`（新目錄按 Enter）。[引導流程](spec/SERVICE.md#docker-主機) 會檢查 Docker、詢問需要的系統權限、讓你選模型，再建置與啟動監控。只想先看流程可用 `./run.sh docker-first --dry-run`。
+
+1. 預設使用 `/dev/video0`。指定相機可用 `VIDEO_DEVICE=/dev/video2 ./run.sh`。不確定選哪個模型時按 Enter，安裝 SigLIP 2（約 785 MB，CPU）。選擇其他模型會安裝所選依賴，無須預裝 uv、pip 或 Ollama。
 2. 在主機開啟 [建立管理員](http://127.0.0.1:15050/setup)，使用終端機顯示的一次性設定碼。需要重新查看時執行 `./run.sh docker-account`。請勿把設定碼放進 QR 或聊天紀錄。
 3. 登入 [主機控制台](http://127.0.0.1:15050/)，確認預覽會動，選擇鏡頭與情境，打開「AI 智能監控」。影像邊緣以流光表示監控中，警報時轉為紅框。
 4. 在「錄影回放」另選來源和日期，需要保存時才開啟錄影。回放為場景變化和事件取樣，匯出包含 MP4 和時間戳記 JSON。
@@ -33,7 +33,9 @@
 
 ## 選擇模型
 
-執行 `./run.sh models` 或在 `./run.sh menu` 按 `p`。先看用途、容量和依賴，再確認安裝一項。輸入 `0` 可略過。Docker 預設準備 SigLIP 2，原生安裝預設拉取 Ollama 的 `qwen2.5vl:3b`。加裝模型不會切換監控模式。
+在「設定 → VLM → 安裝視覺模型」可將 Qwen 或 Llama Vision 下載至主機的 Ollama。下載後按「使用此模型」切換。主機尚未安裝 Ollama 時，可複製頁面提供的指令，在主機的專案目錄執行，再按「檢查服務」。Docker 透過主機網路連到 `127.0.0.1:11434`，共用同一份權重。
+
+加裝其他模型可執行 `./run.sh models` 或在 `./run.sh menu` 按 `p`。先看用途、容量和依賴，再確認安裝一項。輸入 `0` 可略過。Docker 預設準備 SigLIP 2，原生安裝預設拉取 Ollama 的 `qwen2.5vl:3b`。加裝模型不會切換監控模式。
 
 ```bash
 ./run.sh models --dry-run

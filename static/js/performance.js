@@ -93,7 +93,7 @@ window.modelPerformance = (() => {
         update();
     }
     window.accountReady?.then(auth=>{
-        if (auth.user?.id==null) return;
+        if (auth?.user?.id==null) return;
         storageKey='vlm-performance-v1:'+auth.user.id;
         try {
             const prior=JSON.parse(localStorage.getItem(storageKey) || '[]');

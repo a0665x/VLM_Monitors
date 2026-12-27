@@ -85,13 +85,13 @@ window.analysisProfile=(()=>{
         hint.classList.toggle('warning',blocked);
         reset.hidden=!blocked || saving || !dirty;
         retry.hidden=!failure || saving;
-        check.disabled=saving || checking;
+        uiActions.busy(check,checking,saving);
         window.setProfileSwitching?.(!!syncing);
         if(need){
             const small= draft.engine.backend==='ollama' && models.includes('qwen3-vl:2b')
                 && draft.engine.model==='qwen3.5:latest';
             el('engine-status').textContent=loading?t('Loading…'):!models.length?
-                t('尚未就緒，請先啟動引擎並載入視覺模型。'):small?
+                t(draft.engine.backend==='ollama'?'No vision models found. Check Ollama or download a model.':'尚未就緒，請先啟動引擎並載入視覺模型。'):small?
                 t('For lower memory use, try qwen3-vl:2b.'):'';
         }
     }
@@ -103,7 +103,8 @@ window.analysisProfile=(()=>{
             model.prepend(empty);
         }
         model.value=draft.engine.model;
-        model.disabled=loading || !models.length;
+        uiActions.busy(model,loading,!models.length);
+        document.dispatchEvent(new Event('vision-models-changed'));
         uiActions.reason(model,model.disabled&&!loading?'Choose an installed vision model.':'');
     }
     function refreshModels(installed){
@@ -120,10 +121,9 @@ window.analysisProfile=(()=>{
         el('vllm-help').hidden=wanted!=='vllm';
         options();renderStatus();
         try {
-            const r=await fetch('/api/settings/engine?backend='+encodeURIComponent(wanted));
-            const data=await r.json();
+            const data=await uiActions.read('/api/settings/engine?backend='+encodeURIComponent(wanted));
             if(id!==modelRequest)return;
-            if(r.ok && data.available && data.backend===wanted)models=data.models;
+            if(data.available && data.backend===wanted)models=data.models;
         } catch { /* Keep the draft editable and offer a retry. */ }
         if(id!==modelRequest)return;
         loading=false;
@@ -247,7 +247,8 @@ window.analysisProfile=(()=>{
         clearTimeout(timer);
         modelRequest++;
         loading=false;
-        fields.disabled=check.disabled=true;
+        fields.disabled=true;
+        uiActions.busy(check,true);
         el('profile-dirty').textContent=t('Loading…');
         checking=true;
         status.textContent=t('Loading…');
@@ -256,9 +257,7 @@ window.analysisProfile=(()=>{
             if(state.decisionMode==='describe' && window.flushDescription && !await window.flushDescription())
                 throw Error('Failed to update prompt');
             if(window.flushDecisionEdits && !await window.flushDecisionEdits())throw Error('Refresh settings and try again.');
-            const r=await fetch('/api/settings/decisions');
-            if(!r.ok)throw Error('Request failed');
-            const data=await r.json();
+            const data=await uiActions.read('/api/settings/decisions');
             if(id!==request)return;
             providers=data.providers;
             presets=data.smoothing_presets;
@@ -284,7 +283,7 @@ window.analysisProfile=(()=>{
             el('profile-dirty').textContent=t('Previous configuration stays active.');
             status.textContent=t(error.message);
             status.classList.add('warning');
-        }finally{if(id===request)check.disabled=false;}
+        }finally{if(id===request)uiActions.busy(check,false,saving);}
     }
     // Only one write may own an epoch. A newer edit is sent with the acknowledged epoch.
     function queue(delay=140){
@@ -398,7 +397,7 @@ window.analysisProfile=(()=>{
         draft.engine={backend:backend.value,model:backend.value===original.engine.backend?original.engine.model:''};
         refreshModels();queue();
     };
-    model.onchange=()=>{draft.engine.model=model.value;queue();};
+    model.onchange=()=>{draft.engine.model=model.value;options();queue();};
     const text=el('profile-prompt');
     text.oninput=e=>{
         clearTimeout(timer);

@@ -90,3 +90,65 @@ def test_check_missing_files_is_read_only(checkout):
         result = run(checkout, *args, '--check')
         assert result.returncode != 0 and 'Missing' in result.stderr
     assert not (checkout/'calls').exists() and not (checkout/'temp').exists()
+
+
+def test_fresh_menu_invokes_the_whole_setup_on_enter(checkout):
+    (checkout/'scripts/docker-service.sh').write_text('echo "action=$1"\n')
+    start = run(checkout, answers='\n')
+    assert start.returncode == 0 and 'action=docker-first' in start.stdout
+    assert 'action=docker-first' in run(checkout, answers='w\n').stdout
+
+
+def test_first_run_preview_and_headless_never_change_host(checkout):
+    result = run(checkout, 'docker-first', '--dry-run')
+    assert result.returncode == 0 and '選擇模型' in result.stdout
+    assert run(checkout, 'docker-first').returncode == 2
+    assert not (checkout/'calls').exists() and not (checkout/'temp').exists()
+
+
+def test_first_ollama_download_precedes_activation_and_preserves_profile(checkout):
+    import json
+    runtime = checkout/'runtime'
+    runtime.mkdir()
+    command = ('models', '--onboard', 'runtime')
+    result = run(checkout, *command, answers='7\ny\n')
+    assert result.returncode == 0, result.stderr
+    decision, engine = runtime/'decision-settings.json', runtime/'engine-settings.json'
+    assert json.loads(decision.read_text()) == {'mode': 'describe'}
+    assert json.loads(engine.read_text()) == {'backend': 'ollama', 'model': 'qwen3-vl:2b'}
+    calls = (checkout/'calls').read_text()
+    assert '127.0.0.1:11434/api/version' in calls and calls.endswith('ollama pull qwen3-vl:2b\n')
+    assert run(checkout, *command, answers='8\ny\n').returncode != 0
+    assert json.loads(engine.read_text())['model'] == 'qwen3-vl:2b'
+    assert (checkout/'calls').read_text() == calls
+
+
+def test_ollama_download_failure_leaves_no_partial_model_choice(checkout):
+    (checkout/'bin/ollama').write_text('#!/bin/bash\nexit 1\n')
+    runtime = checkout/'runtime'
+    runtime.mkdir()
+    result = run(checkout, 'models', '--onboard', 'runtime', answers='7\ny\n1\n')
+    assert result.returncode == 0 and '尚未套用模型' in result.stderr
+    assert not list(runtime.iterdir())
+
+
+def test_reject_host_install_without_approval(checkout):
+    (checkout/'bin/curl').write_text('#!/bin/bash\nexit 1\n')
+    result = run(checkout, 'models', '--model', 'ollama:qwen3-vl:2b', answers='n\n')
+    assert result.returncode != 0 and '未更動主機' in result.stderr
+    assert not (checkout/'calls').exists()
+
+
+def test_local_uv_without_system_pip(checkout):
+    uv = checkout/'temp/bootstrap/bin/uv'
+    uv.parent.mkdir(parents=True)
+    (checkout/'bin/uv').rename(uv)
+    (checkout/'scripts/fetch-decisions.py').write_text('pass\n')
+    # Only host Python, bash and basic tools exist in the disposable PATH.
+    for binary in ('python3', 'bash', 'dirname'):
+        (checkout/'bin'/binary).symlink_to(shutil.which(binary))
+    result = subprocess.run(['bash','run.sh','models','--model','smolvlm'],cwd=checkout,
+                            env={'PATH':str(checkout/'bin')},capture_output=True,text=True,timeout=10)
+    assert result.returncode == 0, result.stderr
+    calls=(checkout/'calls').read_text()
+    assert 'uv venv --python 3.11' in calls and 'uv pip install --python temp/decision-env' in calls

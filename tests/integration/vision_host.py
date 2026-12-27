@@ -15,6 +15,8 @@ sandbox = tempfile.TemporaryDirectory()
 os.chdir(sandbox.name)
 os.environ.update(VLM_BACKEND='ollama', VLM_MODEL='qwen3.5:latest', MODEL_IDLE_SECONDS='8',
                   OLLAMA_BASE_URL='http://127.0.0.1:11434', SIGLIP_DIR=str(root/'temp/models/siglip2'))
+if os.environ.get('VLM_UI_FIXTURE') == '1':
+    os.environ.update(OLLAMA_BASE_URL='http://127.0.0.1:1', DECISION_URL='http://127.0.0.1:1', DECISION_PORT='1')
 for key in ('TYPESAFE_API_KEY','ALLOW_JEV_IMAGES','GOOGLE_CLIENT_ID','AUTH_PUBLIC_URL'):
     os.environ.pop(key, None)
 import cv2

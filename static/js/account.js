@@ -1,19 +1,30 @@
 // Read session/CSRF before API mutations. Cookies remain HttpOnly.
 (()=>{
  const original=window.fetch.bind(window);
- window.accountReady=original('/auth/status').then(r=>r.json());
+ function session(){
+  return original('/auth/status',{signal:AbortSignal.timeout?.(10000)}).then(async response=>{
+    if(!response.ok)throw Error('Cannot connect to host.');
+    return response.json();
+  }).catch(()=>null);
+ }
+ window.accountReady=session();
  window.fetch=async(input,options={})=>{
   const url=new URL(typeof input==='string'?input:input.url,location.href);
   const method=(options.method||'GET').toUpperCase();
   if(url.origin===location.origin&&!['GET','HEAD','OPTIONS'].includes(method)){
-   const auth=await window.accountReady;const headers=new Headers(options.headers);headers.set('X-CSRF-Token',auth.csrf);options={...options,headers};
+   let auth=await window.accountReady;
+   if(!auth)auth=await (window.accountReady=session());
+   if(!auth?.csrf)throw Error('Cannot connect to host.');
+   const headers=new Headers(options.headers);headers.set('X-CSRF-Token',auth.csrf);options={...options,headers};
   }
   const response=await original(input,options);
   if(response.status===401&&url.origin===location.origin)location.assign('/login?next='+encodeURIComponent(location.pathname+location.search+location.hash));
   return response;
  };
  document.addEventListener('DOMContentLoaded',async()=>{
-  const auth=await window.accountReady;if(!auth.user)return;
+  let auth=await window.accountReady;
+  if(!auth)auth=await (window.accountReady=session());
+  if(!auth?.user)return;
   const area=document.querySelector('.sidebar-bottom')||document.querySelector('.client-footer');if(!area)return;
   const name=document.createElement('p');name.textContent=auth.user.name;name.dataset.noI18n='';
   if(auth.user.role==='admin' && auth.user.name==='Administrator') i18n.text(name,'Administrator');

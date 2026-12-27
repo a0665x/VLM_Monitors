@@ -7,8 +7,8 @@
     <link rel="stylesheet" href="/static/css/style.css?v=layout-1">
     <link rel="stylesheet" href="/static/css/workspace.css?v=glass-1">
     <link rel="stylesheet" href="/static/css/shell.css?v=optics-1">
-    <script src="/static/js/locales.js?v=scene-1"></script><script src="/static/js/i18n.js?v=camera-label-1"></script>
-<link rel="stylesheet" href="/static/css/decisions.css?v=optics-1"><script src="/static/js/account.js"></script><link rel="stylesheet" href="/static/css/operations.css?v=glass-1"><link rel="stylesheet" href="/static/css/timeline.css?v=layout-1"><link rel="stylesheet" href="/static/css/actions.css?v=layout-1"><link rel="stylesheet" href="/static/css/design.css?v=scene-1">
+    <script src="/static/js/locales.js?v=intervals-1"></script><script src="/static/js/i18n.js?v=camera-label-1"></script>
+<link rel="stylesheet" href="/static/css/decisions.css?v=optics-1"><script src="/static/js/account.js?v=host-1"></script><link rel="stylesheet" href="/static/css/operations.css?v=glass-1"><link rel="stylesheet" href="/static/css/timeline.css?v=intervals-1"><link rel="stylesheet" href="/static/css/actions.css?v=layout-1"><link rel="stylesheet" href="/static/css/design.css?v=host-1">
 <link rel="icon" type="image/svg+xml" href="/static/monitor.svg"></head>
 <body class="host-app" data-page="monitor">
     <aside class="app-sidebar" aria-label="Main navigation">
@@ -101,7 +101,7 @@
                     <span class="scene-swatch" aria-hidden="true"></span><span>Edge change</span>
                     <span id="scene-size" data-no-i18n></span>
                 </div>
-                <p id="scene-note">Preview in this tab only. No timeline events.</p>
+                <p id="scene-note">Preview in this tab. Changes clear on reload.</p>
             </section>
             <section id="live-profile" aria-label="Live preview">
                 <div class="profile-running">
@@ -149,11 +149,57 @@
                         <div id="timeline-footage" aria-hidden="true"></div>
                         <div id="timeline-lanes"></div>
                         <div id="timeline-now" aria-hidden="true"></div>
+                        <div id="embedding-marker" aria-hidden="true" hidden></div>
                     </div>
                 </div>
             </div>
             <div id="timeline-available" data-no-i18n></div>
-            <div class="timeline-footer"><span id="timeline-count" role="status" data-no-i18n></span></div>
+            <div class="timeline-footer"><span id="timeline-count" role="status" data-no-i18n></span><span id="timeline-scope" data-no-i18n></span></div>
+            <section id="embedding-panel" aria-labelledby="embedding-title" hidden>
+                <header class="embedding-head">
+                    <div>
+                        <h3 id="embedding-title">Image similarity</h3>
+                        <span class="embedding-engine">SigLIP 2 · ViT · <span>In this browser</span></span>
+                    </div>
+                    <input id="embedding-file" type="file" accept=".onnx" hidden>
+                    <button type="button" id="embedding-toggle" class="btn quiet" data-no-i18n>…</button>
+                </header>
+                <div id="embedding-status" role="status" data-no-i18n></div>
+                <div id="embedding-empty">
+                    <span>Select the local vision model. Frames stay in this tab.</span>
+                    <code>temp/models/siglip2/onnx/<wbr>vision_model_fp16.onnx</code>
+                    <details>
+                        <summary>Model setup and memory</summary>
+                        <p>Separate ViT encoder. Allow about 800 MiB extra RAM at startup. Install if missing.</p>
+                        <code>./run.sh models --model siglip2</code>
+                    </details>
+                </div>
+                <div id="embedding-body" hidden>
+                    <div class="embedding-legend">
+                        <span>Nearer circles indicate similar views. Larger circles indicate greater change.</span>
+                        <span class="embedding-ramp"><span>Earlier samples</span><i></i><span>Recent samples</span></span>
+                    </div>
+                    <div class="embedding-grid">
+                        <canvas id="embedding-chart" role="img" data-no-i18n></canvas>
+                        <div class="embedding-metrics">
+                            <div><span>Sample time</span><strong id="embedding-clock" data-no-i18n></strong></div>
+                            <div><span>From previous</span><strong id="embedding-step" data-no-i18n></strong></div>
+                            <div><span>From start</span><strong id="embedding-origin" data-no-i18n></strong></div>
+                            <button type="button" class="btn quiet" id="embedding-review">View recording</button>
+                        </div>
+                    </div>
+                    <div class="embedding-scrub">
+                        <button type="button" id="embedding-prev" aria-label="Previous sample">‹</button>
+                        <input id="embedding-slider" type="range" min="0" step="1" aria-label="Sample time">
+                        <button type="button" id="embedding-next" aria-label="Next sample">›</button>
+                    </div>
+                    <details>
+                        <summary>How to read the circles</summary>
+                        <p>Each circle represents a sample. Position approximates similarity in two dimensions. Values show cosine distance from 0 to 2.</p>
+                        <p>Radius grows with the square root of the distance from the previous sample. Long views retain the largest changes.</p>
+                    </details>
+                </div>
+            </section>
         </section>
 
     <section id="settings-dialog" class="settings-page" aria-labelledby="settings-title" hidden>
@@ -175,7 +221,7 @@
             <strong id="scene-level-title">Minimum area</strong>
             <div id="scene-levels" role="group" aria-labelledby="scene-level-title" data-no-i18n></div>
             <div class="scene-limits"><span>Smaller changes</span><span>Larger changes</span></div>
-            <p class="helper-copy">Keep the camera still. Turn monitoring on with the scene clear. Reset the reference after moving the camera.</p>
+            <p class="helper-copy">Keep the scene clear. After moving the camera, hold it steady for about 2 seconds to update the reference.</p>
             <p class="helper-copy">Canny + Laplacian · Local preview</p>
           </div>
           <label for="decision-mode" id="profile-mode-label">Decision model</label>
@@ -199,8 +245,8 @@
       </div><div><label for="engine-model">模型</label><select id="engine-model" class="form-control"></select>
       </div></div><p id="engine-status" role="status" class="helper-copy"></p>
       <details id="install-ollama">
-        <summary>Install Llama Vision or Qwen</summary>
-        <p class="helper-copy">Downloads to this host. Choose the installed model above to use it.</p>
+        <summary>Install a vision model</summary>
+        <p class="helper-copy">Download to the host. The current model stays active until you switch.</p>
         <label for="install-model">Ollama model</label>
         <select id="install-model" class="form-control" data-no-i18n>
           <option value="qwen3-vl:2b">Qwen3-VL · 2B (1.9 GB)</option>
@@ -208,8 +254,20 @@
           <option value="qwen3.5:2b-q4_K_M">Qwen 3.5 · 2B (1.9 GB)</option>
           <option value="llama3.2-vision:11b">Llama 3.2 Vision · 11B (7.8 GB)</option>
         </select>
-        <button type="button" class="btn quiet" id="install-start">Download model</button>
-        <p id="install-status" role="status" class="helper-copy"></p>
+        <div class="install-controls">
+          <button type="button" class="btn quiet" id="install-start" disabled>Download model</button>
+          <button type="button" class="btn" id="install-use" hidden>Use this model</button>
+          <button type="button" class="btn quiet" id="install-refresh">Check service</button>
+        </div>
+        <p id="install-status" role="status" class="helper-copy" data-no-i18n></p>
+        <div id="install-help" hidden>
+          <p class="helper-copy">No Ollama on the host? Run this in the project folder, then check the service.</p>
+          <div class="install-command">
+            <code id="install-command" tabindex="0"></code>
+            <button type="button" class="btn quiet" id="install-copy">Copy command</button>
+          </div>
+          <span id="copy-result" role="status" class="helper-copy"></span>
+        </div>
       </details>
       <p id="vllm-help" hidden class="helper-copy">vLLM 未啟動時，在主機執行 <code>./run.sh vllm-up</code>。單張顯示卡請先停止另一引擎的模型，避免顯存不足。</p></section>
           <fieldset id="profile-class-field"><legend>Scenarios</legend><div id="profile-classes" data-no-i18n></div>
@@ -467,12 +525,12 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <!-- Scripts -->
-    <script src="/static/js/actions.js"></script><script src="/static/js/event-review.js?v=caption-1"></script>
+    <script src="/static/js/actions.js?v=host-1"></script><script src="/static/js/event-review.js?v=intervals-1"></script>
 <script src="/static/vendor/hls.min.js"></script>
     <script src="/static/vendor/socket.io.min.js"></script>
-    <script src="/static/js/camera-service.js"></script><script src="/static/js/whep.js"></script><script src="/static/js/media-player.js"></script><script src="/static/js/scene.js?v=scene-3"></script><script src="/static/js/app.js?v=scene-1"></script>
-    <script src="/static/js/performance.js?v=optics-1"></script>
-    <script src="/static/js/workspace.js?v=scene-1"></script>
-    <script src="/static/js/connect.js?v=caption-1"></script><script src="/static/js/scenarios.js?v=glass-1"></script><script src="/static/js/profiles.js?v=scene-1"></script><script src="/static/js/shell.js?v=optics-1"></script>
-<script src="/static/js/trigger-preview.js?v=optics-1"></script><script src="/static/js/decisions.js?v=optics-1"></script><script src="/static/js/timeline.js?v=layout-1"></script></body>
+    <script src="/static/js/camera-service.js"></script><script src="/static/js/whep.js"></script><script src="/static/js/media-player.js"></script><script src="/static/js/intervals.js?v=1"></script><script src="/static/js/scene.js?v=intervals-1"></script><script src="/static/js/app.js?v=host-1"></script>
+    <script src="/static/js/performance.js?v=host-1"></script>
+    <script src="/static/js/workspace.js?v=host-1"></script>
+    <script src="/static/js/connect.js?v=host-1"></script><script src="/static/js/scenarios.js?v=glass-1"></script><script src="/static/js/profiles.js?v=host-1"></script><script src="/static/js/shell.js?v=host-1"></script>
+<script src="/static/js/trigger-preview.js?v=optics-1"></script><script src="/static/js/decisions.js?v=optics-1"></script><script src="/static/js/embedding-space.js?v=1"></script><script src="/static/js/embedding-chart.js?v=1"></script><script src="/static/js/timeline.js?v=intervals-1"></script></body>
 </html>

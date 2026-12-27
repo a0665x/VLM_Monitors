@@ -6,6 +6,13 @@
 
 準備 Linux ARM64 或 x86_64、USB V4L2 相機、可寫的專案目錄和能執行 Docker 的帳號。Compose 採用 Linux host network。macOS、Windows 的 Docker Desktop 未驗證相機直通。本機 SigLIP 2 走 CPU，不需要 CUDA、Ollama 或 TypeSafe 金鑰。
 
+**首次使用**　互動終端執行 `./run.sh`，選 `w`，或直接用 `./run.sh docker-first`。先檢查 Docker，再確認相機和連接埠。新安裝可在建置前選模型。使用標準 Docker socket 且帳號沒有權限時，可確認本次使用 `sudo` 執行 Docker 指令。這項權限等同主機管理員，請先確認專案來源。拒絕會停止，不改帳號的群組。偵測到同一個 Compose 監控已啟動時，引導會列出網址並退出。
+
+- 按 Enter 使用預設 SigLIP 2。選 Ollama 視覺模型會以 VLM 畫面解說開始。選文字分類器時需再選讀圖模型。需要主機分類服務時會執行 `decision-up` 並檢查該模型的健康狀態。
+- 安裝失敗可重新選擇。取消不會啟動相機，已下載的檔案可重用。保留既有模型設定。首次登入後再由使用者啟用 AI 監控。`./run.sh docker-first --dry-run` 只預覽步驟。
+
+**分步安裝與檢查**
+
 1. 在專案根目錄跑 `./run.sh docker-install --dry-run` 和 `./run.sh docker-install`。[安裝程式](../scripts/docker-install.sh) 會檢查 Docker Engine、Compose plugin、Buildx、Python 3、curl 和 v4l-utils。新主機依 [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) 或 [Debian](https://docs.docker.com/engine/install/debian/) 套件庫安裝，需要系統管理權限。已有容器環境時保留原套件。若缺 plugin 請用原來源補齊，確認 `docker info` 與 `docker compose version` 成功。Docker 存取權由主機管理員授予。
 2. 用 `v4l2-ctl --list-devices` 找相機，再執行 `v4l2-ctl -d /dev/video0 --list-formats-ext` 選影像節點。關閉其他正在擷取同一台相機的應用。預設不需環境檔。需覆寫時只把 [Docker 範例](../config/docker.env.example) 中必要的鍵合併至 Git 忽略的 `.env`，權限設 600。勿覆蓋既有部署的密鑰。
 3. 跑 `./run.sh docker-setup --dry-run` 看流程，再跑 `./run.sh docker-setup`。前者只印計畫。後者解析 Compose 實際設定，檢查裝置、連接埠和已知 Funnel 對應，驗證 [模型檔](../scripts/fetch-vision.py)，建置 [映像](../Dockerfile)，以目前 UID/GID 及相機群組啟動 [Compose](../docker-compose.yml)，等候健康檢查並準備固定情境文字向量。首次下載需要 Docker、Debian、PyPI、GitHub Release 和 Hugging Face 連線。後續可重用符合 SHA-256 的檔案。
@@ -13,6 +20,12 @@
 5. 跑 `./run.sh docker-status`，分別檢查服務、影像發布與模型檔。登入控制台，確認畫面持續更新，選擇情境並開啟「AI 智能監控」。無影像時即使健康檢查通過，也須檢查裝置。再依[私人手機連線](CLIENT_NETWORK.md) 決定是否開放 tailnet。主機本機觀看不需要任何隧道。
 
 ## 模型安裝引導
+
+[Compose](../docker-compose.yml) 採主機網路，預設透過 `http://127.0.0.1:11434` 使用主機 Ollama。容器只呼叫 HTTP API，權重與 GPU 由主機 Ollama 管理，不掛載模型目錄或 Docker socket。已安裝的服務會沿用。缺少 Ollama 時，互動引導會先詢問是否執行官方 Linux 安裝程式，另行確認缺少的系統工具。已安裝但未啟動時，可確認啟動 systemd 服務。非互動模式不代為授權。`./run.sh docker-status` 可檢查容器能否列出所選的本機 Ollama 模型。模型出現在清單只代表連線與檔案正常，仍需在監控頁確認推論。
+
+只有 CPU 的主機建議先用 SigLIP 2 處理多情境。需要畫面解說可先試 Qwen3.5 0.8B。首次載入、輸出長度和主機效能都會影響耗時。若遇到 120 秒逾時，先換小模型。可參考[隔離機驗收數據](ACCEPTANCE.md)。
+
+設定頁可直接下載視覺模型，下載成功後按「使用此模型」。若找不到 Ollama，複製對應指令在主機執行後按「檢查服務」。模型清單空白也可能是服務尚未安裝視覺模型，仍可嘗試下載。
 
 在主機執行 `./run.sh models`，或在 `./run.sh menu` 選 `p`。互動式 `docker-setup` 與原生首次使用流程也會詢問是否開啟引導。預設略過。一般 `up` 和 `restart` 不會加裝選用模型。安裝只寫入主機的模型目錄或本機 Ollama，沿用目前服務設定。
 
@@ -23,13 +36,13 @@
 | ID | 需準備的環境 |
 | --- | --- |
 | `siglip2` | 下載 ONNX 檔案。原生部署另裝下方的 `requirements-vision.txt` |
-| `smolvlm`、`laya` | 主機需 Python 3、curl、uv 和 systemd 使用者服務，會建立 Python 3.11 隔離環境。兩者可直接讀圖 |
+| `smolvlm`、`laya` | 主機需 Python 3、curl 和 systemd 使用者服務。自動準備 uv 和 Python 3.11 隔離環境。兩者可直接讀圖 |
 | `qwen` | 使用相同分類服務，另需視覺引擎提供文字描述 |
 | `ollama:laya` | 本機 Ollama 0.40.4 以上，另需視覺模型 |
 | `ollama-laya` | JetPack 6 專用隔離套件，需 tar、zstd 及上述分類服務，另需視覺模型 |
-| `ollama:qwen3-vl:2b`、`ollama:llama3.2-vision:11b` 等 | 使用已啟動的本機 Ollama，安裝引導固定連至 `127.0.0.1:11434`。完整名單見 `./run.sh models --dry-run` |
+| `ollama:qwen3-vl:2b`、`ollama:llama3.2-vision:11b` 等 | 沿用本機 Ollama，缺少時由互動安裝引導處理，固定連至 `127.0.0.1:11434`。完整名單見 `./run.sh models --dry-run` |
 
-以 [Laya Vision SmolVLM 201M](https://huggingface.co/thaitea/laya-vision) 為例，先確認符合 CC BY-NC-SA 4.0 授權。缺少 uv 時可執行 `python3 -m pip install --target temp/bootstrap uv==0.12.19`。Docker 使用者也在主機執行這些指令。
+以 [Laya Vision SmolVLM 201M](https://huggingface.co/thaitea/laya-vision) 為例，先確認符合 CC BY-NC-SA 4.0 授權。主機若沒有 uv，[前置安裝程式](../scripts/model-prereqs.sh) 會依架構下載 uv 0.12.19、校驗 SHA-256，放在 `temp/bootstrap/bin/uv`。`uv pip` 只寫入專案隔離環境，無須安裝系統 pip。Docker 使用者也在主機執行這些指令。
 
 ```bash
 ./run.sh models --model smolvlm --dry-run

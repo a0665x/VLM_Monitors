@@ -408,6 +408,7 @@ function initializeEventListeners() {
     // Sound Detection Toggle
     document.getElementById('sound-detection-toggle').addEventListener('change', async (e) => {
         const enabled = e.target.checked;
+        uiActions.busy(e.target,true);
         try {
             const response = await fetch('/api/sound/toggle', {
                 method: 'POST',
@@ -433,6 +434,9 @@ function initializeEventListeners() {
         } catch (error) {
             e.target.checked = !enabled;
             showToast('Cannot connect to host.','error');
+        } finally {
+            uiActions.busy(e.target,false);
+            syncAudioControls();
         }
     });
 
@@ -444,11 +448,11 @@ function initializeEventListeners() {
                 body: JSON.stringify({ threshold_db: threshold })
             });
             const data = await response.json();
-            if (data.status) {
-                updateRiskStatus(data.status);
-            }
+            if(!response.ok || !data.success)throw Error('Failed to update config');
+            if (data.status)updateRiskStatus(data.status);
         } catch (error) {
-            console.error('Sound config error:', error);
+            showToast('Failed to update config','error');
+            await loadStatus();
         }
     }, 150);
 
@@ -466,7 +470,7 @@ function initializeEventListeners() {
             await notificationSetup('Save Twilio credentials and a recipient before enabling SMS.','twilio-sid');
             return;
         }
-        await updateNotificationSettings({ enable_sms: e.target.checked });
+        await updateNotificationSettings({ enable_sms: e.target.checked },e.target);
     });
 
     // Webhook Toggle
@@ -477,7 +481,7 @@ function initializeEventListeners() {
             await notificationSetup('Enter a valid webhook URL first.','webhook-url');
             return;
         }
-        await updateNotificationSettings({ enable_webhook: e.target.checked, webhook_url:field.value.trim() });
+        await updateNotificationSettings({ enable_webhook: e.target.checked, webhook_url:field.value.trim() },e.target);
     });
 
     const webhookUrlInput = document.getElementById('webhook-url');
@@ -488,9 +492,7 @@ function initializeEventListeners() {
     }
 
     document.getElementById('continuous-analysis-toggle').addEventListener('change',async e=>{
-        e.target.disabled=true;
-        await updateAnalysisConfig({continuous_analysis:e.target.checked});
-        await loadStatus();e.target.disabled=false;
+        await updateAnalysisConfig({continuous_analysis:e.target.checked},e.target);
     });
 
     // Analysis Settings Sliders
@@ -513,18 +515,20 @@ function initializeEventListeners() {
     const overlayToggle = document.getElementById('show-inference-overlay-toggle');
     if (overlayToggle) {
         overlayToggle.addEventListener('change', async (e) => {
-            await updateAnalysisConfig({ show_inference_overlay: e.target.checked });
+            await updateAnalysisConfig({ show_inference_overlay: e.target.checked },e.target);
         });
     }
 
     // Model Selection
     document.getElementById('model-select').addEventListener('change', async (e) => {
-        await updateAnalysisConfig({ model: e.target.value });
-        showToast('Model updated. Restarting analysis with new model...');
+        if(await updateAnalysisConfig({ model: e.target.value }))showToast('Model updated. Restarting analysis with new model...');
     });
 
     // Save Twilio Config
-    document.getElementById('save-twilio-btn').addEventListener('click', async () => {
+    document.getElementById('save-twilio-btn').addEventListener('click', async event => {
+        const button=event.currentTarget;
+        if(button.disabled)return;
+        uiActions.busy(button,true);
         const config = {
             sid: document.getElementById('twilio-sid').value,
             token: document.getElementById('twilio-token').value,
@@ -552,13 +556,17 @@ function initializeEventListeners() {
         } catch (error) {
             console.error('Save config error:', error);
             showToast('Failed to save configuration', 'error');
+        } finally {
+            uiActions.busy(button,false,state.decisionMode==='describe');
         }
     });
 
     // Apply Device Settings
     const deviceControls=['video-device-select','audio-device-select'].map(id=>document.getElementById(id));
     async function applyDeviceSettings() {
-        deviceControls.forEach(control=>control.disabled=true);
+        if(state.switchingDevice)return;
+        state.switchingDevice=true;
+        deviceControls.forEach(control=>uiActions.busy(control,true));
         const videoDevice = document.getElementById('video-device-select').value;
         const audioDevice = document.getElementById('audio-device-select').value;
 
@@ -584,7 +592,8 @@ function initializeEventListeners() {
             uiActions.notice('Failed to switch device');
                 await Promise.all([loadVideoDevices(),loadAudioDevices()]);
         } finally {
-            deviceControls[0].disabled=deviceControls[0].options.length===0;
+            state.switchingDevice=false;
+            deviceControls.forEach(control=>uiActions.busy(control,false,!control.value));
             syncAudioControls();
         }
     }
@@ -640,11 +649,12 @@ async function savePromptText(text) {
 }
 
 // ==================== Data Loading ====================
+let statusRevision=0;
 async function loadStatus() {
+    const revision=++statusRevision;
     try {
-        const response = await fetch('/api/status');
-        const data = await response.json();
-        updateRiskStatus(data);
+        const data=await uiActions.read('/api/status');
+        if(revision===statusRevision)updateRiskStatus(data);
     } catch (error) {
         console.error('Load status error:', error);
     }
@@ -703,48 +713,30 @@ async function loadVisionModels() {
     }
 }
 
-async function loadVideoDevices() {
-    try {
-        const response = await fetch('/api/devices/video');
-        const data = await response.json();
-        const select = document.getElementById('video-device-select');
-        select.innerHTML = '';
-        data.devices.forEach(device => {
-            const option = document.createElement('option');
-            option.value = device;
-            option.textContent = device;
-            if (device === data.current) {
-                option.selected = true;
-            }
-            select.appendChild(option);
-        });
-    } catch (error) {
-        console.error('Load video devices error:', error);
-    }
-}
-
-async function loadAudioDevices() {
-    try {
-        const response = await fetch('/api/devices/audio');
-        const data = await response.json();
-        const select = document.getElementById('audio-device-select');
+const deviceChecks={};
+async function loadDevices(kind){
+    const select=document.getElementById(kind+'-device-select');
+    const request=Symbol(kind);
+    deviceChecks[kind]=request;
+    uiActions.busy(select,true);
+    let data;
+    try { data=await uiActions.read('/api/devices/'+kind); }
+    catch { data={devices:[],error:true}; }
+    if(request!==deviceChecks[kind])return;
+    const audio=kind==='audio';
+    const empty=data.error?'Cannot connect to host.':audio?'No microphone available to the host.':'No camera available';
+    select.replaceChildren(...data.devices.map(device=>new Option(device,device,false,device===data.current)));
+    if(!data.devices.length)select.add(new Option(i18n.t(empty),''));
+    uiActions.busy(select,!!state.switchingDevice,!data.devices.length);
+    uiActions.reason(select,data.devices.length?'':empty);
+    if(audio){
         state.audioAvailable=!!data.available;
         syncAudioControls();
-        setText('microphone-help',data.available?'Volume detection only. The host video has no audio.':'No microphone available to the host.');
-        select.innerHTML = '';
-        data.devices.forEach(device => {
-            const option = document.createElement('option');
-            option.value = device;
-            option.textContent = device;
-            if (device === data.current) {
-                option.selected = true;
-            }
-            select.appendChild(option);
-        });
-    } catch (error) {
-        console.error('Load audio devices error:', error);
+        setText('microphone-help',data.available?'Volume detection only. The host video has no audio.':empty);
     }
 }
+function loadVideoDevices(){return loadDevices('video');}
+function loadAudioDevices(){return loadDevices('audio');}
 
 async function loadCurrentPrompt() {
     try {
@@ -779,6 +771,7 @@ async function loadPromptHistory() {
 
 // ==================== Update Functions ====================
 function updateRiskStatus(data) {
+    statusRevision++;
     if (!data.decision_settings) return;
     // HTTP responses may arrive after a newer broadcast from the same server.
     if(data.timestamp && state.lastStatusStamp && data.timestamp < state.lastStatusStamp)return;
@@ -881,7 +874,7 @@ function updateSoundMeter(data) {
         soundInfo.style.display = enabled ? 'flex' : 'none';
     }
     const toggle = document.getElementById('sound-detection-toggle');
-    if (toggle) {
+    if (toggle && toggle.getAttribute('aria-busy')!=='true') {
         toggle.checked = enabled;
     }
 
@@ -929,7 +922,7 @@ function syncAudioControls() {
     const reason=describing ? descriptionReason : state.audioAvailable ? '' : 'No microphone available to the host.';
     for(const id of ['audio-device-select','sound-detection-toggle','sound-threshold-slider']) {
         const control=document.getElementById(id);
-        control.disabled=!!reason;
+        control.disabled=!!reason || control.getAttribute('aria-busy')==='true';
         uiActions.reason(control,reason);
     }
 }
@@ -944,7 +937,7 @@ function syncEventControls(describing) {
     const controls=document.querySelectorAll('#threshold-slider, #notification-controls input, '+
         '#notification-settings :is(input,button), #save-prompt-scenario, #describe-add, .scenario-card');
     for (const control of [header,...controls]) {
-        control.disabled=describing;
+        control.disabled=describing || control.getAttribute('aria-busy')==='true';
         uiActions.reason(control,describing ? descriptionReason : '');
     }
     syncAudioControls();
@@ -1026,44 +1019,32 @@ function updateSystemMetrics(data) {
     document.getElementById('gpu-usage').textContent = valid ? utilization + '%' : 'N/A';
 }
 
-async function updateAnalysisConfig(config) {
-    try {
-        const response = await fetch('/api/analysis/config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(config)
+async function saveConfig(path,values,fallback,control){
+    const requested=control?.checked;
+    if(control)uiActions.busy(control,true);
+    try{
+        const response=await fetch(path,{
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)
         });
-        const data = await response.json();
-        if (!data.success) {
-            uiActions.notice(data.error || 'Failed to update config');
-            loadStatus();
-        } else if (data.status) {
-            updateRiskStatus(data.status);
-        }
-    } catch (error) {
-        uiActions.notice('Failed to update config');
-        loadStatus();
+        const data=await response.json();
+        if(!response.ok || !data.success)throw Error(data.error || fallback);
+        if(data.status)updateRiskStatus(data.status);
+        else await loadStatus();
+        return true;
+    }catch(error){
+        if(control)control.checked=!requested;
+        uiActions.notice(error instanceof TypeError?fallback:error.message);
+        await loadStatus();
+        return false;
+    }finally{
+        if(control)uiActions.busy(control,false,path==='/api/config/notifications' && state.decisionMode==='describe');
     }
 }
-
-async function updateNotificationSettings(settings) {
-    try {
-        const response = await fetch('/api/config/notifications', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(settings)
-        });
-        const data = await response.json();
-        if (!data.success) {
-            uiActions.notice(data.error || 'Failed to update notifications');
-            loadStatus();
-        } else if (data.status) {
-            updateRiskStatus(data.status);
-        }
-    } catch (error) {
-        uiActions.notice('Failed to update notifications');
-        loadStatus();
-    }
+function updateAnalysisConfig(values,control){
+    return saveConfig('/api/analysis/config',values,'Failed to update config',control);
+}
+function updateNotificationSettings(values,control){
+    return saveConfig('/api/config/notifications',values,'Failed to update notifications',control);
 }
 
 // ==================== Accordion ====================

@@ -102,11 +102,29 @@ window.eventReview = (() => {
             }
             const msg = 'Play from 10 s before the event until 10 s after it ends.';
             note.textContent = (preview ? '' : t(msg)) + (pending ? '\n' + t('The latest segment is still being saved. Playback will continue when it is ready.') : '');
-            if (preview && (clips.length || frame)) {
+            if (preview && !preview.url && !frame && clips.length) {
+                // Tab-only intervals have no server thumbnail. Seek a muted, paused
+                // preview in the recording that actually overlaps the selected time.
+                const clip=clips.find(c=>c.end>trigger) || clips[0];
+                const still=node('video');
+                still.muted=true;still.playsInline=true;still.preload='metadata';
+                still.setAttribute('aria-hidden','true');
+                still.onerror=()=>{thumb.hidden=true;};
+                still.onloadedmetadata=()=>{
+                    still.currentTime=Math.min(Math.max(0,still.duration-.05),Math.max(0,trigger-clip.start));
+                };
+                still.src='/api/archive/clip/'+encodeURIComponent(clip.id);
+                thumb.replaceChildren(still,node('span',clock(Math.max(trigger,clip.start)),'thumb-time'));
+                thumb.hidden=false;
+                box.addEventListener('close',()=>{
+                    still.onloadedmetadata=still.onerror=null;
+                    still.removeAttribute('src');still.load();
+                },{once:true});
+            } else if (preview && (clips.length || frame)) {
                 const img = node('img');
                 img.alt = label + ' · ' + clock(trigger);
                 img.onerror = () => {
-                    if (frame && clips.length && !img.src.endsWith('/thumbnail')) img.src=preview.url;
+                    if (preview.url && frame && clips.length && !img.src.endsWith('/thumbnail')) img.src=preview.url;
                     else thumb.hidden = true;
                 };
                 img.src = frame ? '/api/archive/frame/' + encodeURIComponent(frame.id) : preview.url;

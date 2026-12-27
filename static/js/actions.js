@@ -64,7 +64,7 @@ window.uiActions = (() => {
     // A disabled control cannot dispatch click. Explain the prerequisite on pointer
     // down and expose the same reason as a title, including on its associated label.
     function blocked(control) {
-        return control?.disabled && control.dataset.reason;
+        return control?.disabled && control.getAttribute('aria-busy')!=='true' && control.dataset.reason;
     }
     document.addEventListener('pointerdown', e => {
         const control = e.target.closest('[data-reason]') || e.target.closest('label')?.control ||
@@ -79,10 +79,27 @@ window.uiActions = (() => {
         if (key) {
             control.dataset.reason = key;
             control.title = t(key);
+            control.setAttribute('aria-description',control.title);
         } else if (control.dataset.reason) {
             delete control.dataset.reason;
             control.removeAttribute('title');
+            control.removeAttribute('aria-description');
         }
     }
-    return {node, dialog, ask, notice, record, reason, offline};
+    function busy(control, pending, disabled=false) {
+        control.setAttribute('aria-busy',String(pending));
+        control.disabled=pending || disabled;
+    }
+    // Bound read-only checks. A cancelled POST could still be applied by the host.
+    async function read(url, timeout=15000) {
+        const signal=AbortSignal.timeout?.(timeout);
+        try {
+            const response=await fetch(url,{cache:'no-store',signal});
+            if(!response.ok)throw Error('Request failed');
+            return await response.json();
+        } catch(error) {
+            throw Error(error.message==='Request failed' ? error.message : 'Cannot connect to host.');
+        }
+    }
+    return {node, dialog, ask, notice, record, reason, offline, busy, read};
 })();

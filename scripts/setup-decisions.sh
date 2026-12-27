@@ -6,14 +6,12 @@ for arg in "$@"; do
     --check|-h|--help) exec python3 scripts/fetch-decisions.py "$@" ;;
   esac
 done
+for arg in "$@"; do
+  if [[ "$arg" == ollama-laya || "$arg" == --model=ollama-laya ]]; then bash scripts/model-prereqs.sh jetpack; fi
+done
+bash scripts/model-prereqs.sh uv
 uv_bin=uv
-if ! command -v uv >/dev/null; then
-  uv_bin=temp/bootstrap/bin/uv
-  [[ -x "$uv_bin" ]] || {
-    echo '缺少 uv。可用 python3 -m pip install --target temp/bootstrap uv==0.12.19 安裝，再重跑所選指令。' >&2
-    exit 1
-  }
-fi
+if ! command -v uv >/dev/null; then uv_bin=temp/bootstrap/bin/uv; fi
 envdir=temp/decision-env
 if [[ ! -x "$envdir/bin/python" ]]; then "$uv_bin" venv --python 3.11 "$envdir"; fi
 "$uv_bin" pip install --python "$envdir/bin/python" -r requirements-laya.txt

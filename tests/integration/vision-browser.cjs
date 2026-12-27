@@ -9,7 +9,9 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const run=async()=>{
   const py=spawn(process.env.VLM_CHECK_PYTHON||path.join(root,'.venv/bin/python'),
-    [path.join(__dirname,'vision_host.py')],{cwd:root,stdio:['ignore','pipe','inherit']});
+    [path.join(__dirname,'vision_host.py')],{cwd:root,stdio:['ignore','pipe','inherit'],
+      env:{...process.env,VLM_UI_FIXTURE:process.argv.some(arg=>
+        ['--actions-only','--layout-only','--profile-only','--scene-only','--intervals-only'].includes(arg))?'1':'0'}});
   let browser;
   try {
     const line=await Promise.race([once(createInterface({input:py.stdout}),'line').then(([l])=>l),
@@ -42,6 +44,14 @@ const run=async()=>{
       await page.waitForFunction(()=>!document.querySelector('#engine-model').matches(':disabled'));
       await sel('engine-model').selectOption('qwen3.5:latest');
     };
+    if(process.argv.includes('--intervals-only')){
+      await require('./intervals.cjs')({page,context,errors});
+      return;
+    }
+    if(process.argv.includes('--actions-only')){
+      await require('./actions.cjs')({browser,baseURL,context});
+      return;
+    }
     if(process.argv.includes('--scene-only')){
       await require('./scene-preview.cjs')({page,context,errors});
       return;

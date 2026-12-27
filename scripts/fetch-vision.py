@@ -32,11 +32,12 @@ def install(folder, check=False):
             continue
         if check:
             raise SystemExit(f'Missing or damaged {name}. Run python3 scripts/fetch-vision.py')
+        print('下載 SigLIP 2 並核對 SHA-256 ·', name, flush=True)
         path.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(dir=path.parent, delete=False) as f:
             tmp = Path(f.name)
         try:
-            subprocess.run(['curl','-fsSL','--retry','3','--max-time','1200',
+            subprocess.run(['curl','-fSL','--progress-bar' if os.isatty(2) else '-sS','--retry','3','--max-time','1200',
                             f'{BASE}/{name}', '-o', str(tmp)],check=True)
             if digest(tmp) != expected:
                 raise SystemExit(f'Checksum failed for {name}')

@@ -171,7 +171,11 @@ function renderGallery() {
     }
 }
 el('focused-view').addEventListener('toggle',()=>{renderGallery();renderPlayer();});
+let selectingAI=false;
 function renderSources(selected) {
+    const blocked=selected===watching || !sources.find(s=>s.id===watching)?.ready;
+    uiActions.busy(el('select-ai'),selectingAI,blocked);
+    uiActions.reason(el('select-ai'),!blocked?'':selected===watching?'This camera is already selected.':uiActions.offline);
     const signature=JSON.stringify([sources.map(s=>[s.id,s.label,s.ready]),selected,watching,canSelect,i18n.language]);
     if(signature===choiceKey)return;
     choiceKey=signature;
@@ -192,10 +196,9 @@ function renderSources(selected) {
     }
     el('source-count').textContent=sources.filter(s=>s.ready).length+' · '+t('影像在線');
     el('select-ai').hidden=!canSelect;
-    uiActions.reason(el('select-ai'),selected===watching?'This camera is already selected.':uiActions.offline);
-    el('select-ai').disabled=selected===watching || !sources.find(s=>s.id===watching)?.ready;
+
 }
-let refreshing=false, cloudMonitoring=false;
+let refreshing=false, cloudMonitoring=false, cameraVersion=0;
 function showDisconnected(){
     descriptions={};
     focusLight='';
@@ -212,8 +215,11 @@ async function refresh(){
     if(!navigator.onLine)return showDisconnected();
     if(refreshing)return;
     refreshing=true;
+    const version=cameraVersion;
+    uiActions.busy(el('check-connection'),true);
     try {
         const data=await cameraService.cameras();
+        if(version!==cameraVersion)return;
         if(!navigator.onLine)return showDisconnected();
         sources=data.sources;
         selectedAI=data.selected_source_id;
@@ -235,7 +241,11 @@ async function refresh(){
         document.dispatchEvent(new CustomEvent('monitor-status',{detail:status}));
     } catch {
         showDisconnected();
-    } finally {refreshing=false;}
+    } finally {
+        refreshing=false;
+        uiActions.busy(el('check-connection'),false);
+        if(version!==cameraVersion)refresh();
+    }
 }
 async function changeAI(id){
     if(cloudMonitoring && selectedAI!==id && !await uiActions.ask('Switch camera',
@@ -244,11 +254,26 @@ async function changeAI(id){
     return true;
 }
 el('playback').addEventListener('change',renderPlayer);
-el('select-ai').addEventListener('click',async()=>{
-    el('select-ai').disabled=true;
-    try {choiceKey='';await changeAI(watching);await refresh();}
-    catch(e){uiActions.notice(e.message);el('select-ai').disabled=false;}
-});
+async function selectCamera(id, phone=false){
+    if(selectingAI)return;
+    selectingAI=true;
+    uiActions.busy(el('analyze-phone'),true);
+    renderSources(selectedAI);
+    try {
+        if(!await changeAI(id))return;
+        selectedAI=id;
+        cameraVersion++;
+        if(phone)i18n.text(el('publish-message'),'Camera selected. Start analysis from the host dashboard.');
+        await refresh();
+    } catch(error) {
+        uiActions.notice(error.message);
+    } finally {
+        selectingAI=false;
+        uiActions.busy(el('analyze-phone'),false);
+        renderSources(selectedAI);
+    }
+}
+el('select-ai').addEventListener('click',()=>selectCamera(watching));
 const publisher = new CameraPublisher({
     service:cameraService, sourceId:deviceId, onChange:publicationChanged, onEnd:stopPublishing
 });
@@ -308,7 +333,7 @@ el('start-publishing').addEventListener('click',async()=>{
         uiActions.notice(problem);
     }
 });
-el('analyze-phone').addEventListener('click',async()=>{el('analyze-phone').disabled=true;try{if(!await changeAI(deviceId))return;i18n.text(el('publish-message'),'Camera selected. Start analysis from the host dashboard.');}catch(e){uiActions.notice(e.message);}finally{el('analyze-phone').disabled=false;}});
+el('analyze-phone').addEventListener('click',()=>selectCamera(deviceId,true));
 el('stop-publishing').addEventListener('click',stopPublishing);
 function closeClient(leaving){
     clearGallery();

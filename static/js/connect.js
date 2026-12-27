@@ -1,17 +1,51 @@
 // Shared, visible connection entry on the host and every client page.
+let checkingShare=false;
 async function updateConnectEntry() {
-    const status = document.querySelectorAll('[data-connect-status]');
+    if(checkingShare)return;
+    checkingShare=true;
+    const controls=document.querySelectorAll('[data-connect-refresh]');
+    controls.forEach(control=>uiActions.busy(control,true));
+    const unavailable='暫時無法確認主機，請按重新檢查。';
+    let data;
     try {
-        const response = await fetch('/api/share', {cache:'no-store'});
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        document.querySelectorAll('[data-connect-qr]').forEach(img => { img.hidden = !data.ready; if(data.ready && img.dataset.route!==data.url) img.src='/api/share/qr.svg?t='+Date.now(); img.dataset.route=data.ready?data.url:''; });
-        document.querySelectorAll('[data-connect-placeholder]').forEach(p=>{p.hidden=!!data.ready;i18n.text(p,'完成主機連線後，這裡會顯示 QR code。');});
-        document.querySelectorAll('[data-connect-link]').forEach(a=>{a.hidden=!data.ready;if(data.ready)a.href=data.url;});
-        document.querySelectorAll('[data-scan-label]').forEach(el=>el.hidden=!data.ready);
-        document.querySelectorAll('[data-share-setup]').forEach(el=>el.hidden=data.ready);
-        status.forEach(p=>i18n.text(p,data.ready?'✓ 主機已就緒，可以掃碼加入':data.message));
-    } catch { status.forEach(p=>i18n.text(p,'暫時無法確認主機，請按重新檢查。')); }
+        data=await uiActions.read('/api/share',8000);
+    } catch {
+        data={ready:false,message:unavailable};
+    } finally {
+        checkingShare=false;
+        controls.forEach(control=>uiActions.busy(control,false));
+    }
+    const ready=!!(data?.ready && data.url);
+    const status=key=>document.querySelectorAll('[data-connect-status]').forEach(el=>i18n.text(el,key));
+    document.querySelectorAll('[data-connect-placeholder]').forEach(el=>{
+        el.hidden=ready;
+        i18n.text(el,'完成主機連線後，這裡會顯示 QR code。');
+    });
+    document.querySelectorAll('[data-scan-label]').forEach(el=>el.hidden=!ready);
+    document.querySelectorAll('[data-share-setup]').forEach(el=>el.hidden=ready);
+    document.querySelectorAll('[data-connect-link]').forEach(link=>{
+        link.hidden=!ready;
+        if(ready)link.href=data.url;
+        else link.removeAttribute('href');
+    });
+    status(ready?'✓ 主機已就緒，可以掃碼加入':data?.message || unavailable);
+    document.querySelectorAll('[data-connect-qr]').forEach(img=>{
+        img.hidden=!ready;
+        if(!ready){
+            img.onerror=null;
+            img.removeAttribute('src');
+            delete img.dataset.route;
+        } else if(img.dataset.route!==data.url){
+            img.dataset.route=data.url;
+            img.onerror=()=>{
+                img.hidden=true;
+                delete img.dataset.route;
+                document.querySelectorAll('[data-scan-label]').forEach(el=>el.hidden=true);
+                status(unavailable);
+            };
+            img.src='/api/share/qr.svg?t='+Date.now();
+        }
+    });
 }
 document.addEventListener('DOMContentLoaded',()=>{
     // The host may enable Serve at any point while this page is open.

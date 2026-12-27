@@ -122,46 +122,91 @@ document.addEventListener('language-changed',()=>{
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-    const section = document.getElementById('install-ollama');
-    const button = document.getElementById('install-start');
-    const choice = document.getElementById('install-model');
-    const message = document.getElementById('install-status');
-    let timer, requested;
-    async function installation(start = false) {
+    const el=id=>document.getElementById(id);
+    const section=el('install-ollama'), button=el('install-start'), choice=el('install-model');
+    const check=el('install-refresh'), use=el('install-use'), model=el('engine-model');
+    const message=el('install-status'), command=el('install-command');
+    let timer, pending=false, pulling=false, retry=false, job={};
+    function renderInstall(){
+        const locked=pending || pulling;
+        const found=Array.from(model.options).some(option=>option.value===choice.value);
+        const scanning=model.getAttribute('aria-busy')==='true';
+        uiActions.busy(button,locked,!locked && (scanning || found));
+        choice.disabled=locked;
+        uiActions.busy(check,pending,pulling);
+        button.hidden=found && !locked;
+        use.hidden=!found || locked || model.value===choice.value;
+        el('install-help').hidden=locked || (!retry && Array.from(model.options).some(option=>option.value));
+        command.textContent='./run.sh models --model ollama:'+choice.value;
+        const note=job.model===choice.value;
+        message.classList.toggle('warning',retry);
+        if(pulling)message.textContent=i18n.t('Downloading')+' · '+job.model+
+            (job.percent==null?'':' · '+job.percent+'%');
+        else if(pending)message.textContent=i18n.t('Loading…');
+        else if(found)message.textContent=i18n.t('Installed')+' · '+choice.value;
+        else if(retry)message.textContent=i18n.t(job.error || (note && job.state==='update_required'?
+            'This model requires a newer version of Ollama.':'Download failed. Check Ollama and available disk space.'));
+        else message.textContent='';
+    }
+    async function installation(action='status'){
+        if(pending || (action==='start' && (button.disabled || button.hidden)))return;
         clearTimeout(timer);
-        if(start)requested=choice.value;
-        button.disabled = choice.disabled = true;
-        let busy = false;
+        pending=true;
+        renderInstall();
         try {
-            const response = await fetch('/api/settings/ollama/install', start ? {
-                method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:choice.value})
-            } : {});
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error);
-            busy = data.state === 'pulling';
-            if (busy) {
-                message.textContent = i18n.t('Downloading') + ' · ' + data.model +
-                    (data.percent == null ? '' : ' · ' + data.percent + '%');
-                if(section.open)timer = setTimeout(installation, 2000);
-            } else if (data.state === 'installed') {
-                message.textContent = i18n.t('Installed') + ' · ' + data.model;
-                if(requested===data.model)await window.analysisProfile.refreshModels(data.model);
-            } else if (data.state === 'update_required') {
-                i18n.text(message,'This model requires a newer version of Ollama.');
-            } else if (data.state === 'failed') {
-                i18n.text(message,'Download failed. Check Ollama and available disk space.');
-            }
+            if(action==='start'){
+                const response=await fetch('/api/settings/ollama/install',{
+                    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:choice.value})
+                });
+                if(response.status===409)job=await uiActions.read('/api/settings/ollama/install');
+                else {
+                    job=await response.json();
+                    if(!response.ok)throw Error(job.error || 'Request failed');
+                }
+            } else job=await uiActions.read('/api/settings/ollama/install');
+            pulling=job.state==='pulling';
+            retry=job.model===choice.value && ['update_required','failed'].includes(job.state);
+            if(!pulling && (action==='refresh' || job.state==='installed'))
+                await analysisProfile.refreshModels(job.model || choice.value);
         } catch(error) {
-            message.textContent=i18n.t(error.message);
-            if(start)uiActions.notice(error.message);
+            job={error:error instanceof TypeError?'Cannot connect to host.':error.message};
+            retry=true;
+            pulling=false;
         } finally {
-            if(!busy)requested=null;
-            button.disabled = choice.disabled = busy;
-            uiActions.reason(button,busy?'Downloading':'');
+            pending=false;
+            renderInstall();
+            if(pulling && section.open)timer=setTimeout(installation,2000);
         }
     }
-    section.addEventListener('toggle', () => { if(section.open)installation();else clearTimeout(timer); });
-    button.addEventListener('click', () => installation(true));
+    section.addEventListener('toggle',()=>{if(section.open)installation();else clearTimeout(timer);});
+    document.addEventListener('vision-models-changed',renderInstall);
+    document.addEventListener('language-changed',renderInstall);
+    choice.onchange=()=>{
+        retry=job.model===choice.value && ['update_required','failed'].includes(job.state);
+        i18n.text(el('copy-result'),'');
+        renderInstall();
+    };
+    check.onclick=()=>installation('refresh');
+    button.onclick=()=>installation('start');
+    use.onclick=()=>{
+        if(use.hidden || model.disabled || el('engine-select').value!=='ollama')return;
+        model.value=choice.value;
+        model.dispatchEvent(new Event('change'));
+        model.focus();
+    };
+    el('install-copy').onclick=async()=>{
+        try {
+            await navigator.clipboard.writeText(command.textContent);
+            i18n.text(el('copy-result'),'Command copied');
+        } catch {
+            const range=document.createRange();
+            range.selectNodeContents(command);
+            const selection=window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            i18n.text(el('copy-result'),'Select Copy to copy this command.');
+        }
+    };
 });
 
 

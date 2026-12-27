@@ -1,6 +1,8 @@
 (()=>{
  const el=id=>document.getElementById(id),t=key=>i18n.t(key);
  const player=window.archivePlayer;
+ let exporting=false, exportError='';
+ for(const id of ['export-day','export-button','archive-source','archive-enabled','record-mode'])el(id).disabled=true;
  let data,sources=[],refreshId=0,version=0,viewKey='',changing=false,modeKey='',daySignature='';
  const localDay=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
  const calendar=el('playback-day');
@@ -60,7 +62,7 @@
   const source=el('archive-source').value;
   const toggle=el('archive-enabled');
   toggle.checked=!!data.config?.enabled&&data.config.source_id===source;
-  toggle.disabled=changing;
+  uiActions.busy(toggle,changing);
   toggle.title=!toggle.checked&&!sources.some(s=>s.id===source&&s.ready===true) ? t(uiActions.offline) : '';
   const mode=el('record-mode');
   const nextKey=JSON.stringify([source,data.config?.source_id,data.config?.mode]);
@@ -77,6 +79,17 @@
   el('recording-state').textContent=data.config?.enabled ?
    t(data.error?'Check recording':'Recording')+' · '+active+' · '+t(data.config.mode==='loop'?'Loop recording':'Timelapse') : t('Recording is off');
  }
+ function showExport(){
+  const state=data?.job?.state;
+  const pending=exporting || state==='working';
+  const empty=!data?.days.length;
+  uiActions.busy(el('export-button'),pending,empty);
+  el('export-day').disabled=empty || pending;
+  uiActions.reason(el('export-button'),empty?'Choose another day or start recording.':'');
+  const text=pending?'Creating video…':exportError || (state==='ready'?'Video ready':state==='error'?'Video export failed':'');
+  el('export-status').textContent=t(text);
+  el('downloads').hidden=state!=='ready' || pending;
+ }
  async function refresh(){try{
   const id=++refreshId, next=await request('/api/archive');
   if(id!==refreshId)return;
@@ -90,9 +103,8 @@
   }
   const sourceKey=JSON.stringify([...ids]);if(el('archive-source').dataset.options!==sourceKey){el('archive-source').replaceChildren(...[...ids].map(([id,label])=>new Option(label,id)));el('archive-source').dataset.options=sourceKey;}el('archive-source').value=ids.has(chosen)?chosen:ids.has(data.config?.source_id)?data.config.source_id:[...ids.keys()][0]||'';recordingState();message(data.error|| (data.storage?.paused?'Host disk space is low. Recording paused.':''));
   el('retention').textContent=`${t('Retention')}: ${data.retention_days} ${t('days')}`;el('usage-meter').value=100*data.usage.bytes/data.quota_bytes;el('usage').textContent=`${(data.usage.bytes/1048576).toFixed(1)} / ${(data.quota_bytes/1048576).toFixed(0)} MB`;
-  const dayKey=JSON.stringify(data.days.map(d=>d.day));if(el('export-day').dataset.options!==dayKey){const old=el('export-day').value;el('export-day').replaceChildren(...data.days.map(d=>new Option(d.day,d.day)));if(data.days.some(d=>d.day===old))el('export-day').value=old;el('export-day').dataset.options=dayKey;}el('export-button').disabled=!data.days.length||data.job?.state==='working';el('export-status').textContent=t(data.job?.state==='working'?'Creating video…':data.job?.state==='ready'?'Video ready':data.job?.state==='error'?'Video export failed':'');el('downloads').hidden=data.job?.state!=='ready';
-  uiActions.reason(el('export-button'),!data.days.length?'Choose another day or start recording.':
-    data.job?.state==='working'?'Creating video…':'');
+  const dayKey=JSON.stringify(data.days.map(d=>d.day));if(el('export-day').dataset.options!==dayKey){const old=el('export-day').value;el('export-day').replaceChildren(...data.days.map(d=>new Option(d.day,d.day)));if(data.days.some(d=>d.day===old))el('export-day').value=old;el('export-day').dataset.options=dayKey;}
+  showExport();
   await loadDay(daySignature!==playbackSignature());
  }catch(e){message(e.message);}}
  el('archive-source').onchange=()=>{recordingState();loadDay();};
@@ -130,10 +142,28 @@
  el('record-mode').onchange=()=>{
   if(el('archive-enabled').checked)changeRecording(true,el('record-mode').value);
  };
- el('export-form').onsubmit=async e=>{e.preventDefault();el('export-button').disabled=true;el('downloads').hidden=true;el('export-status').textContent=t('Creating video…');try{await request('/api/archive/export',{day:el('export-day').value});await refresh();}catch(e){message(e.message);uiActions.notice(e.message);el('export-button').disabled=false;}};
+ el('export-day').onchange=()=>{exportError='';showExport();};
+ el('export-form').onsubmit=async event=>{
+  event.preventDefault();
+  if(exporting || el('export-button').disabled || !el('export-day').value)return;
+  exporting=true;
+  exportError='';
+  showExport();
+  try{
+   await request('/api/archive/export',{day:el('export-day').value});
+   data.job={state:'working'};
+   await refresh();
+  }catch(error){
+   exportError='Video export failed';
+   uiActions.notice(error instanceof TypeError?'Cannot connect to host.':error.message);
+  }finally{
+   exporting=false;
+   showExport();
+  }
+ };
  let polling=false;
  async function sync(){
-  if(polling||changing||document.hidden||document.querySelector('.event-review[open]'))return;
+  if(polling||changing||exporting||document.hidden||document.querySelector('.event-review[open]'))return;
   syncCalendar();
   polling=true;
   try{

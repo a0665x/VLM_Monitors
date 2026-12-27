@@ -9,9 +9,10 @@ window.scenePreview=(()=>{
     const current=()=>cameras.get(tiles.get(state.selectedSourceId));
     function reference(cam){
         const map=el('scene-map');
-        if(map.frame===cam?.edges)return;
-        map.frame=cam?.edges;
-        map.toggleAttribute('data-ready',!!map.frame);
+        const frame=cam?.learning?null:cam?.edges;
+        map.toggleAttribute('data-ready',!!cam && !cam.error);
+        if(map.frame===frame)return;
+        map.frame=frame;
         const ctx=map.getContext('2d');
         ctx.clearRect(0,0,map.width,map.height);
         if(!map.frame)return;
@@ -66,10 +67,17 @@ window.scenePreview=(()=>{
         ctx.lineWidth=1.4;ctx.setLineDash([3,2]);ctx.strokeStyle='white';ctx.strokeRect(16,y,side,side);
         ctx.restore();
     }
+    function report(cam,reset=false){
+        document.dispatchEvent(new CustomEvent('cv-interval',{detail:{
+            source:cam.tile.dataset.sourceId,stamp:cam.captured,limit,area:cam.area,
+            alert:!reset && badge(cam.tile)[0]==='alert'
+        }}));
+    }
     function release(tile){
         const cam=cameras.get(tile);
         if(!cam)return;
         if(cam.callback!=null)cam.video.cancelVideoFrameCallback(cam.callback);
+        report(cam,true);
         cam.canvas.remove();
         worker?.postMessage({id:cam.id});
         cameras.delete(tile);
@@ -109,6 +117,7 @@ window.scenePreview=(()=>{
             if(cam?.error || cam?.pending || cam?.callback!=null || cam?.stamp===video.currentTime)continue;
             cam??=attach(tile,video);
             cam.stamp=video.currentTime;
+            cam.captured=Date.now()/1000;
             try{
                 const {ctx,w,h,id}=cam;
                 ctx.drawImage(video,0,0,w,h);
@@ -122,29 +131,35 @@ window.scenePreview=(()=>{
         }
         if(changed){readout();updateSourceTileStates();}
     }
-    function receive({data:{id,stamp,initial,area,heat,edges}}){
+    function receive({data:{id,stamp,initial,learning,resetVotes,area,heat,edges}}){
         const cam=[...cameras.values()].find(item=>item.id===id);
         if(!cam || cam.stamp!==stamp || !running || !onScreen())return;
-        const wasReady=cam.ready, wasAlert=cam.hits.filter(Boolean).length>=3;
+        const wasReady=cam.ready, previous=cam.learning, wasAlert=cam.hits.filter(Boolean).length>=3;
         cam.last=performance.now();
         cam.pending=false;
-        cam.ready=true;
-        if(initial)cam.edges=edges;
+        cam.ready=!learning;
+        cam.learning=learning;
+        if(learning || initial || resetVotes)cam.hits=[];
+        if(edges)cam.edges=edges;
         cam.heat=heat;
         cam.area=area;
-        if(!initial){
+        if(area!=null){
             cam.hits.push(area>=limit);
             if(cam.hits.length>5)cam.hits.shift();
         }
+        report(cam);
         paint(cam);
         if(cam===current())readout();
-        if(!wasReady || wasAlert!==(cam.hits.filter(Boolean).length>=3))updateSourceTileStates();
+        if(wasReady!==cam.ready || previous!==learning || wasAlert!==(cam.hits.filter(Boolean).length>=3))updateSourceTileStates();
     }
     function badge(tile){
         const cam=cameras.get(tile);
         if(!running)return ['idle',''];
         if(cam?.error)return ['waiting',t('Could not read the video. Reconnect the camera.')];
-        if(!cam?.ready || !onScreen())return ['waiting',t('Setting reference…')];
+        if(!cam?.ready || !onScreen()){
+            const message=cam?.learning==='view'?'Relearning view…':'Setting reference…';
+            return ['waiting',t(message),'starting'];
+        }
         if(cam.hits.filter(Boolean).length>=3)return ['alert',t('Scene changed')];
         return ['detecting',t('Detecting')];
     }
@@ -160,7 +175,7 @@ window.scenePreview=(()=>{
     function start(){
         if(running || !selected || state.autoAnalysis)return;
         try{
-            worker=new Worker('/static/js/scene-worker.js?v=scene-3');
+            worker=new Worker('/static/js/scene-worker.js?v=cv-ref-1');
             worker.onmessage=receive;
             worker.onerror=()=>{stop();uiActions.notice('Analysis unavailable. Try again.');};
             running=true;
@@ -176,6 +191,7 @@ window.scenePreview=(()=>{
         else {el('category-cv').checked=true;readout();}
         updateSourceTileStates();
         window.refreshMonitorProfile?.();
+        document.dispatchEvent(new Event('cv-mode'));
     }
     for(const pct of limits){
         const button=uiActions.node('button',pct+'%');
@@ -184,8 +200,9 @@ window.scenePreview=(()=>{
         button.onclick=()=>{
             if(limit===pct)return;
             limit=pct;
+            document.dispatchEvent(new Event('cv-limit'));
             for(const other of el('scene-levels').children)other.setAttribute('aria-pressed',String(other===button));
-            for(const cam of cameras.values()){cam.hits=[];paint(cam);}
+            for(const cam of cameras.values()){cam.hits=[];report(cam,true);paint(cam);}
             readout();updateSourceTileStates();
         };
         el('scene-levels').append(button);
@@ -199,18 +216,19 @@ window.scenePreview=(()=>{
         if(document.hidden){
             clearInterval(timer);
             for(const cam of cameras.values()){
+                report(cam,true);
                 worker.postMessage({id:cam.id,paused:true});
                 cam.hits=[];cam.pending=false;cam.stamp=null;cam.heat=null;cam.area=null;cam.ready=false;
                 paint(cam);
             }
             updateSourceTileStates();
         }else {
-            // Keep the fixed reference across tab switches, but do not count hidden time.
+            // Keep the last stable reference across tab switches, but do not count hidden time.
             for(const cam of cameras.values())cam.last=performance.now();
             timer=setInterval(sample,250);sample();
         }
     });
     document.addEventListener('language-changed',()=>{if(selected)readout();});
     window.addEventListener('pagehide',()=>{if(selected)stop();});
-    return {get selected(){return selected;},get running(){return running;},select,start,stop,badge,release,readout};
+    return {get selected(){return selected;},get limit(){return limit;},get running(){return running;},select,start,stop,badge,release,readout};
 })();

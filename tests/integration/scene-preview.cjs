@@ -21,6 +21,19 @@ module.exports=async({page,context,errors})=>{
             video.muted=true;video.playsInline=true;
             const timer=setInterval(()=>{
                 ctx.fillStyle=window.dim?'#555':'#aaa';ctx.fillRect(0,0,640,360);
+                if(window.newView && source.id!=='second'){
+                    ctx.fillStyle='#455566';ctx.fillRect(0,0,640,360);
+                    for(let x=18;x<640;x+=104){
+                        ctx.fillStyle='#96bbcb';ctx.fillRect(x,20,85,219);
+                        ctx.fillStyle='#688293';ctx.fillRect(x,129,85,8);
+                        ctx.fillStyle='#263443';ctx.fillRect(x,265,85,64);
+                    }
+                    if(window.visitor){
+                        ctx.fillStyle='#e99b57';ctx.beginPath();ctx.arc(338,97,24,0,2*Math.PI);ctx.fill();
+                        ctx.fillRect(302,124,72,100);
+                        ctx.fillRect(306,224,26,90);ctx.fillRect(344,224,26,90);
+                    }
+                }
                 if(window.box && source.id!=='second'){
                     ctx.fillStyle='#e73517';ctx.fillRect(236,94,110,110);
                 }
@@ -49,12 +62,40 @@ module.exports=async({page,context,errors})=>{
     await page.evaluate(()=>{window.dim=false;window.box=true;});
     const frame=page.locator('.source-tile-stream').first();
     await page.waitForFunction(()=>document.querySelector('[data-ai-light=alert]'));
+    assert.equal(await page.locator('.timeline-lane').count(),1);
+    await page.locator('[data-category="motion"] .trigger-bar').waitFor();
+    assert.equal(await page.locator('#embedding-panel').isHidden(),true);
     assert.equal(await frame.locator('.scene-contours').evaluate(e=>getComputedStyle(e).pointerEvents),'none');
     assert.equal(await frame.evaluate(e=>getComputedStyle(e,'::after').animationName),'vision-pulse');
     await page.locator('#scene-reset').click();
     await page.waitForFunction(()=>document.querySelector('#scene-area').textContent==='0.00%');
     assert.equal(await frame.getAttribute('data-ai-light'),'detecting');
     assert.equal(await frame.locator('.vision-trace').evaluate(e=>getComputedStyle(e,'::before').animationName),'vision-chase');
+    const capture=async name=>{
+        if(process.env.RULE_SHOTS)await page.screenshot({path:process.env.RULE_SHOTS+'/'+name+'.png'});
+    };
+    const reference=()=>page.locator('#scene-map').evaluate(c=>c.toDataURL());
+    const old=await reference();
+    await page.evaluate(()=>{window.box=false;window.newView=true;});
+    await page.waitForFunction(()=>document.querySelector('.detection-badge')?.textContent==='重新建立基準中…');
+    assert.equal(await page.locator('#scene-area').innerText(),'—');
+    assert.ok(await page.locator('#scene-reset').isDisabled());
+    assert.equal(await frame.locator('.scene-contours').evaluate(c=>
+        c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(Boolean)),false);
+    await capture('relearning');
+    await page.waitForFunction(()=>document.querySelector('#scene-area').textContent==='0.00%');
+    assert.ok(await reference()!==old);
+    assert.equal(await frame.getAttribute('data-ai-light'),'detecting');
+    await capture('new-reference');
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>{window.visitor=true;});
+    await page.waitForFunction(()=>document.querySelector('[data-ai-light=alert]'));
+    assert.ok(parseFloat(await page.locator('#scene-area').innerText())>.5);
+    await capture('visitor-mobile');
+    await page.evaluate(()=>{window.visitor=false;});
+    await page.waitForFunction(()=>document.querySelector('#scene-area').textContent==='0.00%' &&
+        !document.querySelector('[data-ai-light=alert]'));
+    await capture('clear-mobile');
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await frame.locator('.vision-trace').evaluate(e=>getComputedStyle(e,'::before').animationName),'none');
     await page.locator('#monitor-toggle').click();
@@ -67,5 +108,5 @@ module.exports=async({page,context,errors})=>{
     assert.equal(await page.locator('.scene-contours').count(),0);
     assert.deepEqual(writes,[false]);
     assert.deepEqual(errors,[]);
-    console.log('PASS fixed-camera preview, consent, light, reference, real canvas stream, motion and host takeover');
+    console.log('PASS fixed-camera preview, consent, light, adaptive reference, mobile entry/exit, real canvas stream, motion and host takeover');
 };

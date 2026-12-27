@@ -5,7 +5,8 @@
     const axis = el('plot'), plane = el('plane'), camera = el('camera');
     const kinds = {
         person:['Person','var(--series-person)'], baby:['Baby distress','var(--series-baby)'], fire:['Fire','var(--series-fire)'],
-        smoke:['Smoke','var(--series-smoke)'], pet:['Pets','var(--series-pet)'], custom:['Custom','var(--series-custom)']
+        smoke:['Smoke','var(--series-smoke)'], pet:['Pets','var(--series-pet)'], custom:['Custom','var(--series-custom)'],
+        sample:['Sample time','var(--data-hit)'],motion:['Motion change','var(--series-smoke)'],yes:['Yes · Y','var(--data-hit)'],no:['No · N','var(--data-miss)']
     };
     const now = () => Date.now()/1000;
     const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
@@ -23,15 +24,17 @@
         return new Date(ts*1000).toLocaleString(i18n.language,options);
     };
     let span=3600, start=0, live=true, drag, timer, version=0, ticket=0, selected=null;
-    let historical=[], focus='', sourceKey='', lastMode='', controller, items=[], footage=[], custom=false;
+    let historical=[], focus='', sourceKey='', lastMode='', controller, items=[], footage=[], mode='';
+    const history=new MonitorIntervals.History();
+    let server=[], settings={}, redraw=0;
     const latest = () => now() - span*.75;
     const earliest = () => now() - 604800;
     const furthest = () => now() - span*.5;
     const percent = ts => (ts-start)*100/span + '%';
     let saved=[], describing=false;
     const titleOf = key => key.startsWith('custom:')?key.slice(7):t(kinds[key][0]);
-    const order = () => [...new Set([
-        ...Object.keys(kinds).filter(k=>k!=='custom' || custom || items.some(x=>x.category===k)),
+    const order = () => mode==='cv'?['motion']:mode==='direct'?['yes','no']:describing?[]:[...new Set([
+        'person','baby','fire','smoke','pet',
         ...saved, ...items.map(x=>x.category).filter(k=>k.startsWith('custom:'))
     ])];
     function closeDetails() {
@@ -83,13 +86,15 @@
             ' – '+time(Math.min(last.end,start+span),'full') : t('No video in this view');
     }
     function draw() {
+        embeddingChart.sync(mode,camera.value,start,start+span);
+        items=history.visible(mode,camera.value,start,start+span,server);
         drawFootage();
         const labels=el('labels'), lanes=el('lanes');
         const keys=order();
         const key=JSON.stringify(keys) + i18n.language;
         if (labels.dataset.key!==key) {
             labels.dataset.key=key;
-            labels.replaceChildren(make('div',t('Event type')));
+            labels.replaceChildren(make('div',t(mode==='direct'?'Answer':'Event type')));
             lanes.replaceChildren();
             for(const name of keys) {
                 const label=make('div'), lane=make('div',undefined,'timeline-lane');
@@ -125,6 +130,7 @@
             target.end=Math.max(target.end,x+hitWidth);
             target.marks.push({item,left,right});
         }
+        const placed=new Map();
         for(const {lane,x,end,marks} of targets) {
             const id=String(marks[0].item.id);
             let bar=current.get(id);
@@ -132,8 +138,11 @@
                 bar=make('button',undefined,'trigger-bar');
                 bar.dataset.id=id;
                 bar.setAttribute('aria-haspopup','dialog');
-                lane.append(bar);
             }
+            // Resizing may split a shared target. Keep keyboard order chronological.
+            const before=placed.has(lane)?placed.get(lane).nextElementSibling:lane.firstElementChild;
+            if(bar!==before)lane.insertBefore(bar,before);
+            placed.set(lane,bar);
             current.delete(id);
             bar.style.left=x+'px';
             bar.style.width=(end-x)+'px';
@@ -153,7 +162,19 @@
             bar.setAttribute('aria-expanded',String(bar.intervals.some(item=>item.id===selected)));
         }
         for(const node of current.values())node.remove();
-        el('count').textContent=count?t('Trigger intervals')+' · '+count:t('No triggers in this range');
+        const names=mode==='cv'?['Change intervals','No changes in this range']:
+            mode==='direct'?['VLM answers','No answers in this range']:['Trigger intervals','No triggers in this range'];
+        el('count').textContent=count?t(names[0])+' · '+count:t(names[1]);
+        el('scope').textContent=mode==='cv'?t('Minimum area')+' '+scenePreview.limit+'% · '+t('This tab only'):mode==='direct'?t('Only this tab keeps “No” answers'):'';
+    }
+    function scheduleDraw(){
+        if(redraw || drag || document.hidden || !live || document.body.dataset.page!=='monitor')return;
+        redraw=setTimeout(()=>{
+            redraw=0;
+            if(!drag && live && !describing && !document.hidden && document.body.dataset.page==='monitor'){
+                start=latest();scale();draw();
+            }
+        },400);
     }
     async function load() {
         if(describing || !camera.value || document.hidden || document.body.dataset.page!=='monitor' || drag)return;
@@ -167,7 +188,7 @@
             if(!response.ok)throw Error();
             const data=await response.json();
             if(v!==version || drag)return;
-            items=data.intervals;
+            server=data.intervals;
             footage=data.footage || [];
             draw();
         } catch(e) {
@@ -240,20 +261,33 @@
     function eventLabel(item) {
         return titleOf(item.category)+' · '+time(item.start,'full')+' – '+time(item.end,'full')+' × '+item.runs;
     }
-    function chooseInterval(bar) {
-        if(bar.intervals.length===1)return reveal(bar.intervals[0]);
+    function chooseInterval(bar,stamp) {
+        const open=item=>reveal(item,[item.id],0,stamp);
+        if(bar.intervals.length===1)return open(bar.intervals[0]);
         const {box,body}=uiActions.dialog('Event preview');
         body.classList.add('interval-picker');
         for(const item of bar.intervals) {
             const choice=make('button',eventLabel(item));
-            choice.onclick=()=>{box.close();reveal(item);};
+            choice.onclick=()=>{box.close();open(item);};
             body.append(choice);
         }
         box.showModal();
     }
-    function reveal(group, ids=[group.id], index=0) {
+    document.addEventListener('embedding-review',({detail})=>{
+        if(detail.source!==camera.value || !Number.isFinite(detail.stamp) || describing || mode==='cv')return;
+        reveal({local:true,id:'image-'+detail.stamp,start:detail.stamp,end:detail.stamp,category:'sample'});
+    });
+    function reveal(group, ids=[group.id], index=0, stamp) {
         const v=++ticket, source=camera.value, id=ids[index];
         selected=group.id;
+        // Snapshot the visible run. A live answer can keep growing during playback.
+        const local=group.local?{...group}:null;
+        // A long run may span days. Preview the tapped moment, or the first
+        // visible instant for a keyboard selection. Keep the full span in details.
+        if(local && local.end-local.start>60){
+            const first=Math.max(local.start,start), last=Math.min(local.end,start+span);
+            local.start=local.end=clamp(stamp??first,first,last);
+        }
         axis.querySelector('[aria-expanded=true]')?.setAttribute('aria-expanded','false');
         for(const bar of axis.querySelectorAll('.trigger-bar')) {
             if(bar.intervals.some(item=>item.id===group.id))bar.setAttribute('aria-expanded','true');
@@ -264,9 +298,23 @@
         detail.hidden=true;
         eventReview.open({label,setup:()=>changeRecording(source,true),
             preview:{detail,color:(kinds[group.category]||kinds.custom)[1],
-                     url:'/api/monitor/timeline/'+id+'/thumbnail',
+                     url:group.local?null:'/api/monitor/timeline/'+id+'/thumbnail',
                      close:()=>{if(v===ticket)closeDetails();}},
             async read(signal,refresh) {
+                if(group.local){
+                    const {start,end}=local;
+                    const params=new URLSearchParams({source_id:source,start:start-10,end:end+10});
+                    const response=await fetch('/api/archive/playback?'+params,{signal});
+                    if(!response.ok || v!==ticket)throw Error();
+                    const config=recording?.config;
+                    const active=config?.enabled && config.mode==='loop' && config.source_id===source;
+                    if(!refresh){
+                        const lines=[time(group.start,'full')+' – '+time(group.end,'full')];
+                        if(local.category==='motion')lines.push(t('Largest changed area')+' '+local.peak.toFixed(2)+'%');
+                        detail.append(make('p',lines.join(' · ')));detail.hidden=false;
+                    }
+                    return MonitorIntervals.review(await response.json(),start,end,!!active,now());
+                }
                 const response=await fetch('/api/monitor/timeline/'+id,{signal});
                 if(!response.ok)throw Error();
                 const row=await response.json();
@@ -347,9 +395,12 @@
     for(const type of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(type,drop);
     axis.onclick=e=>{
         const bar=e.target.closest('.trigger-bar');
-        if(!describing && !suppress && bar)chooseInterval(bar);
+        if(!describing && !suppress && bar){
+            const rect=axis.getBoundingClientRect();
+            chooseInterval(bar,e.detail?start+(e.clientX-rect.left)*span/rect.width:undefined);
+        }
     };
-    camera.onchange=()=>{eventReview.close();closeDetails();paintRecording();footage=[];items=[];move(start,live);};
+    camera.onchange=()=>{eventReview.close();closeDetails();paintRecording();footage=[];server=[];move(start,live);};
     function sources() {
         const list=state.sources.length?[...state.sources]:[{id:state.selectedSourceId,label:state.selectedSourceLabel}];
         for(const id of historical) {
@@ -363,34 +414,51 @@
         if(list.some(s=>s.id===chosen))camera.value=chosen;
         camera.onchange();
     }
-    document.addEventListener('monitor-status',e=>{
-        const {mode,custom_scenarios=[]}=e.detail.decision_settings;
-        if(describing!==(mode==='describe')){
-            describing=mode==='describe';
-            const timeline=document.getElementById('event-timeline');
-            timeline.classList.toggle('recording-only',describing);
-            for(const panel of timeline.querySelectorAll('#timeline-ranges,.timeline-nav,.timeline-grid')) {
-                panel.inert=describing;
-                for (const button of panel.querySelectorAll('button')) button.disabled=describing;
-            }
-            i18n.text(el('title'),describing?'Loop recording':'Event timeline');
-            if (describing) {
-                controller?.abort();
-                clearTimeout(timer);
-                version++;
-                drag=null;
-                plane.style.transform='';
-                axis.classList.remove('dragging');
-                eventReview.close();
-                closeDetails();
-            } else move(start,live);
+    function applyMode(){
+        const next=scenePreview.selected?'cv':settings.mode;
+        const labels=['cv','direct','describe'].includes(next)?[]:
+            (settings.custom_scenarios||[]).map(r=>'custom:'+r.name);
+        const signature=JSON.stringify([next,labels]);
+        if(lastMode===signature)return;
+        lastMode=signature;
+        if(next!==mode){
+            history.break();
+            controller?.abort();version++;
+            clearTimeout(timer);clearTimeout(redraw);redraw=0;
+            drag=null;plane.style.transform='';axis.classList.remove('dragging');
+            eventReview.close();closeDetails();server=[];
         }
-        const next=['direct','describe'].includes(mode)?[]:custom_scenarios.map(r=>'custom:'+r.name);
-        const signature=JSON.stringify([mode,next]);
-        if(lastMode!==signature){
-            lastMode=signature;saved=next;custom=mode==='direct';draw();
+        mode=next;saved=labels;describing=mode==='describe';
+        const timeline=document.getElementById('event-timeline');
+        timeline.dataset.mode=mode;
+        timeline.classList.toggle('recording-only',describing);
+        for(const panel of timeline.querySelectorAll('#timeline-ranges,.timeline-nav,.timeline-grid')) {
+            panel.inert=describing;
+            for(const button of panel.querySelectorAll('button'))button.disabled=describing;
         }
+        i18n.text(el('title'),mode==='cv'?'Change intervals':mode==='direct'?'VLM answers':
+            describing?'Loop recording':'Event timeline');
+        if(describing)draw();
+        else move(start,live);
+    }
+    document.addEventListener('cv-mode',applyMode);
+    document.addEventListener('cv-limit',()=>{if(mode==='cv')scheduleDraw();});
+    document.addEventListener('cv-interval',({detail:d})=>{
+        if(mode!=='cv')return;
+        if(d.alert){
+            history.add(d.source,'motion',d.stamp,1.25,d.limit,{peak:d.area});
+            if(camera.value===d.source)scheduleDraw();
+        }else history.break(d.source);
+    });
+    document.addEventListener('monitor-status',({detail:data})=>{
+        settings=data.decision_settings;
+        applyMode();
         sources();
+        if(mode==='direct'){
+            const revision=history.revision;
+            history.answers(data);
+            if(history.revision!==revision)scheduleDraw();
+        }
     });
     async function historyCameras() {
         try {
