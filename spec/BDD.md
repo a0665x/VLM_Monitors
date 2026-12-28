@@ -27,13 +27,13 @@
 | B17 | 媒體仍在啟動、已退出或埠衝突 | 啟動與重試 | 等候控制 API，退避重啟自有程序，忙碌埠保持未變。剛關閉的 TCP 連線不阻擋重跑 | [程序](../tests/behavior/test_media_runtime.py) · [啟動](../tests/behavior/test_operations.py) |
 | B18 | 完整驗收曾失敗、畫面丟幀或出現輕微無障礙違規 | 執行下一輪並彙整報告 | 只計入未丟棄幀，任何自動違規都擋下，失敗重置連勝，重複失敗或耗盡次數須停止 | [判定規則](../scripts/acceptance-policy.cjs) · [失敗與恢復測試](../tests/ui/acceptance.cjs) |
 | B19 | 已選本機影像模式 | 編輯 VLM 單題提示詞、儲存提示、重新整理，再改用畫面解說 | 可讀回歷史，問題獨立保留，回答顯示且不觸發告警 | [瀏覽器](../tests/integration/vision-browser.cjs) · [分析](../tests/behavior/test_local_inference.py) |
-| B20 | 有本機分類器及 Ollama | 切換 Laya、視覺模型加 Qwen 或展開安裝清單 | 可見服務狀態，通訊失敗不產生安全判斷，僅管理員可安裝限定模型 | [本機推論](../tests/behavior/test_local_inference.py) |
+| B20 | 有本機分類器及 Ollama | 切換 Laya、視覺模型加 Qwen 或選取新增模型 | 可見服務狀態，通訊失敗不產生安全判斷，僅管理員可安裝本機模型 | [本機推論](../tests/behavior/test_local_inference.py) |
 | B21 | 合成 720p 相機及獨立 MediaMTX | 比較兩條管線並重啟 tee 的媒體服務 | 播放持續解碼，RGB 取樣有界且唯讀，重啟後可再次收流 | [串流測試](../tests/integration/camera_stream.py) |
 | B22 | 啟用循環錄影 | 取得兩段完整影片再停錄，切相機、拖曳和倍速播放 | 最後短片也能解碼，播放器跨段繼續，無法讀別人的片段。縮時可獨立選用 | [實際串流](../tests/integration/loop_stream.py) · [權限與輪替](../tests/behavior/test_dvr.py) |
 | B23 | 當日有多個 AI 事件 | 以鍵盤、事件列或標記選一筆，再換選及收合 | 選取前不取細節，不提前載入事件截圖。選取後定位、僅一筆展開，可回看事發前及下載原片段。切日不殘留 | [回放流程](../tests/integration/replay-browser.cjs) · [事件證據](../tests/behavior/test_dvr.py) |
 | B24 | Jetson 容器可讀核心 GPU 計數器 | 讀取系統用量、分析 Laya，再模擬 0 和缺少資料 | 顯示實際整機百分比，閒置 0% 與無法量測分開。只有完成的推論能標出 CPU 或 CUDA，舊服務不猜測 | [資源讀值](../tests/unit/test_system_monitor.py) · [裝置](../tests/behavior/test_local_inference.py) · [瀏覽器](../tests/integration/vision-browser.cjs) |
-| B25 | 多個即時來源 | 啟動共用模式，模擬切換和授權失效 | 先取最新影格，僅已授權的來源並行送出。焦點結果不被其他鏡頭覆寫 | [同步與撤權](../tests/unit/test_monitor_round.py) |
-| B26 | 管理員查看觸發歷史 | 切五種尺度、拖曳、點選分組再回放 | 現在位於時間刻度的 75%。點選後才載入縮圖，可切換群組內的事件，按播放才請求自己的影片 | [時間軸](../tests/integration/vision-browser.cjs) · [權限](../tests/unit/test_accounts_archive.py) |
+| B25 | 多個即時來源 | 啟動監控，模擬來源切換和授權失效 | 先取最新影格，僅已授權的來源並行送出。焦點結果不被其他鏡頭覆寫 | [同步與撤權](../tests/unit/test_monitor_round.py) |
+| B26 | 管理員查看觸發歷史 | 切五種尺度、拖曳、點選分組再回放 | 現在位於時間刻度的 75%。點選後才載入縮圖，可切換群組內的事件，可靜音取預覽，確認播放後才開始回放自己的影片 | [時間軸](../tests/integration/vision-browser.cjs) · [權限](../tests/unit/test_accounts_archive.py) |
 | B27 | 主機指定 CUDA 批次模式 | 一次性恢復後連續測五項 | 顯示實際權重裝置、耗時和顯存峰值，過期指令和雲端模式不得啟動 | [啟動](../tests/unit/test_monitor_round.py) · [對照](../scripts/benchmark_laya.py) |
 | B28 | 監控和循環錄影共用同一來源 | 點選彩色事件、標記或事件列，取消或確認 | 取消不播放。確認後從事件前 10 秒播到結束後 10 秒。等待封存並接續，缺口不跳到無關影片 | [後端](../tests/behavior/test_dvr.py) · [播放](../tests/integration/replay-browser.cjs) |
 | B29 | 已在錄影或分析 | 改相機、切換錄影模式、執行單次分析或遇到錯誤 | 確認後才取代目前的錄影。其他分頁異動回 409。無法切換時還原選項並解釋。暫停分析不影響錄影 | [工作台](../tests/integration/vision-browser.cjs) · [錄影](../tests/integration/replay-browser.cjs) |
@@ -47,6 +47,27 @@
 | B37 | VLM 持續監控合成紅圓 | 詢問紅圓、綠三角，再以中文問紅圓 | YES、NO、YES，兩個編輯入口同步，暫停清除邊框。解釋中提到 yes 不觸發 | [介面](../tests/integration/vision-browser.cjs) · [解析](../tests/unit/test_inference.py) |
 | B38 | 兩台相機持續分析 | 單台確認事件，模擬過期、暫停和減少動態效果 | 各台獨立顯示，等待時無舊紅框，減少動態仍有文字和邊框 | [介面](../tests/integration/vision-browser.cjs) |
 | B39 | VLM 畫面解說 | 逐路查看字幕，再切回條件監控 | 影像上方顯示各自解說，不因 YES 或音量觸發。停用通知與事件設定，保留錄影，切回後復原 | [多來源](../tests/unit/test_monitor_round.py) · [服務](../tests/unit/test_server_status.py) · [瀏覽器](../tests/integration/vision-browser.cjs) |
+| B40 | 開啟 CV 並錄製本機相機 | 選高敏感度，移動鏡頭，等待穩定，人物進入、停住再離開 | 依序產生三段異動。回放頁顯示各段起訖，可播放對應影片。換來源、停錄、跨帳號和重送不能覆蓋其他事件 | [合成影格](../tests/ui/scene.cjs) · [瀏覽器](../tests/integration/scene-preview.cjs) · [錄影](../tests/behavior/test_dvr.py) |
+| B41 | 其他專案正在監聽 8888 | 啟動 Docker 監控，再次執行 `up` | HLS 使用並沿用 18888，代理保留查詢參數和 Range，Funnel 檢查實際使用的埠。兩個 HLS 埠都忙碌時停止，其他必要埠衝突也會阻擋啟動 | [選埠](../tests/behavior/test_operations.py) · [媒體重啟](../tests/behavior/test_media_runtime.py) · [代理](../tests/unit/test_inference_backends.py) · [Funnel](../tests/unit/test_client_network.py) |
+| B42 | Snap Docker 的 AppArmor 切換受阻 | 用舊映像與含 setpriv 的映像檢查啟動流程，再對照一般 Docker | Snap 舊映像須重建。受保護的入口允許 AppArmor 先套用，監控程序仍啟用 NoNewPrivs。一般 Docker 保留引擎層限制 | [引擎分支](../tests/behavior/test_operations.py) · [部署實測](ACCEPTANCE.md) |
+| B43 | 循環錄影片段尚未封存 | 點異動區間，關閉或選擇存好後播放 | 立即顯示儲存狀態，關閉即停止重查。等待後可自動顯示縮圖或播放相交片段。停錄或逾時不會無限等候 | [回放](../tests/ui/intervals.cjs) · [帳號狀態](../tests/behavior/test_dvr.py) · [瀏覽器](../tests/integration/scene-preview.cjs) |
+| B44 | 聚焦相機的移動人物剛停住 | 觀察熱圖及事件，再換鏡頭 | 熱圖只顯示最近一對取樣的差值，歷史比對可維持事件。換來源清空，桌面和手機均不覆蓋 WebRTC | [影格](../tests/ui/scene.cjs) · [版面](../tests/integration/scene-preview.cjs) |
+| B45 | 新瀏覽器偏好繁中，沒有本站語言記錄 | 首次設定、切換語言、重整、跨頁開啟對話框及預覽啟動流程 | 初始英文，繁中選擇可保存。設定、儲存提示、對話框和輔助標籤同步翻譯，使用者內容不變。Docker 引導為英文 | [語系](../tests/integration/locale.cjs) · [啟動](../tests/behavior/test_model_setup.py) |
+| B46 | 本機 JEV 模型尚未安裝 | 按安裝並啟動，切到 CV 與 VLM，重整後重試 | 一次只有一個工作。可見進度，完成時維持正在測試的模式，按使用才切換 | [主機](../tests/behavior/test_decision_install.py) · [介面](../tests/integration/controls.cjs) |
+| B47 | 同一畫面以五級 CV 比較 | 測試亮度及異動面積邊界 | 新中等於舊極低，新極高等於舊中。較高等級可辨認較小區塊 | [合成影格](../tests/ui/scene.cjs) |
+| B48 | 同一相機有已存及未錄影事件 | 滾輪縮放、按加減和快速時間按鈕 | 錨點穩定，僅有實際錄影的區間顯示亮邊，間隙與他人影片不計 | [介面](../tests/integration/controls.cjs) · [錄影](../tests/behavior/test_dvr.py) |
+| B49 | 目前用量大於新上限 | 調低 MB，取消、重試、確認 | 預告時間、段數與容量。清單改變不沿用舊確認。只刪最舊片段，持續依新上限輪替 | [容量](../tests/behavior/test_dvr.py) · [提示](../tests/integration/controls.cjs) |
+| B50 | 管理員尚未綁定手機 | 開啟用戶端，切換語言並回到監控 | 頁首有指定圖示與返回入口。保留登入狀態和語言 | [往返](../tests/integration/controls.cjs) |
+| B51 | 一台 USB 和一台手機持續監控 | 點選影像或以鍵盤切換，改變手機模式 | 新手機預設 CV，聚焦不改主機世代。分數、FPS 與毫秒數按來源更新。切換某一路不會清除其他鏡頭的判斷視窗 | [監控](../tests/integration/cameras.cjs) · [排程](../tests/unit/test_monitor_round.py) |
+| B52 | 同帳號錄製兩路 | 切到所有相機，停掉其中一路 | 每路各一列，回放只查該路，另一路寫入器、緩衝與異動授權保留 | [雙路錄影](../tests/behavior/test_dvr.py) · [時間軸](../tests/integration/cameras.cjs) |
+| B53 | CUDA SmolVLM 收到兩張不同影像 | 逐張、合批、顛倒順序，各跑 1、4、5 項情境 | 異圖分數不同，分類相同且與單張各項分數差距至多 0.0005。缺少合批能力時退回逐張 | [CUDA 比對](../tests/integration/smolvlm_pair.py) · [特徵轉接](../tests/unit/test_decisions.py) |
+| B54 | JEV 畫面持續取得 86% 的「出現」結果 | 在分析模式將門檻由 87% 調為 86%，保留 3/5 | 前者每次占一格且未命中，後者第三次命中就觸發。原始分數不變，虛線與圖例同步，重整後保留 | [判定](../tests/unit/test_triggers.py) · [設定](../tests/unit/test_workspace_settings.py) · [圖表](../tests/integration/scores.cjs) |
+| B55 | 多路相機採固定間隔 | 在分析模式改為連續分析，展開手機觀看頁的 AI 分析 | 每個新結果更新序號。同分會標明連續筆數。重送狀態不重計，手機收合時停止推送連線 | [相機](../tests/unit/test_monitor_round.py) · [即時結果](../tests/integration/scores.cjs) |
+| B56 | 已選 VLM 的 YES / NO | 點內建卡、儲存具名卡、重載後選近期卡並修改或移除具名卡 | 上方條件同步到監控與設定，移除後保留現用提示，解說問題與 JEV 情境不變 | [卡片](../tests/integration/prompts.cjs) · [儲存](../tests/unit/test_workspace_settings.py) |
+| B57 | VLM 提示欄內已有文字 | 反白一段後按麥克風，再試取消、拒絕或結束卻沒有逐字稿 | 只在本機辨識成功時替換反白處，未選取則替換全文。失敗保留原文，稍後的結果不得覆蓋新輸入 | [口述](../static/js/dictation.js) · [瀏覽器](../tests/integration/prompts.cjs) |
+| B58 | 設定 CV 或 JEV | 點選五段漸層或使用方向鍵 | 左端低敏，右端敏感，選取處不顯示數字。JEV 從五次命中降至一次，CV 越往右能察覺越小的變化 | [JEV](../tests/integration/vision-browser.cjs) · [CV](../tests/integration/scene-preview.cjs) |
+| B59 | 全新設定，VLM 條件監控 | 關閉分析字幕，調整頻率並重整，切換通知與模式 | 字幕預設開啟且保留關閉偏好。連續 YES 只在有開啟通知的條件監控中可見，不影響 JEV 或錄影判定 | [設定](../tests/unit/test_continuous_analysis.py) · [瀏覽器](../tests/integration/ollama.cjs) |
+| B60 | 本機 Ollama | 在模型選單選新增模型，貼上名稱或執行範例，確認下載並重整 | 保留原模型，顯示進度，可重試。清單自動更新，排除純文字與雲端項目，明確選取後切換 | [安裝](../tests/behavior/test_local_inference.py) · [介面](../tests/integration/actions.cjs) · [本機服務](../tests/integration/ollama.cjs) |
 
 ## 驗證政策
 

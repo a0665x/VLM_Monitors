@@ -3,6 +3,7 @@ import threading
 import time
 
 from shared.frames import fresh, remote_frames
+from services.camera_modes import BROWSER, mode_for
 
 
 class ArchiveCapture:
@@ -40,8 +41,9 @@ class ArchiveCapture:
                 return False
             # Slow rounds or a configured post-analysis wait must not discard
             # the phone decoder before its next snapshot.
-            monitored = (self.state.auto_analyze and meta.get('status') == 'online'
-                         and (self.state.decision_settings['mode'] != 'jev'
+            mode = mode_for(self.state, source)
+            monitored = (self.state.auto_analyze and mode not in BROWSER and meta.get('status') == 'online'
+                         and (mode != 'jev'
                               or self.state.cloud_sources.get(source) is meta))
             return monitored or time.monotonic() - tap['requested'] < 5
 

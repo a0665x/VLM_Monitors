@@ -1,7 +1,7 @@
 """Stable, origin-relative client contract. No dependence on DOM or Socket.IO."""
 from flask import Blueprint, g, jsonify, request
 
-from services import client_network, tailnet, triggers
+from services import camera_modes, client_network, tailnet, triggers
 from services.decisions import display_settings
 from services.visual_decisions import IMAGE_MODES, LOCAL_VISION, provider_status
 
@@ -15,7 +15,9 @@ def source_response(source, legacy_serializer):
 
 
 def active_provider(state):
-    mode = state.decision_settings['mode']
+    mode = camera_modes.mode_for(state, state.selected_source_id)
+    if mode in camera_modes.BROWSER:
+        return 'browser', mode.upper()
     if mode in LOCAL_VISION:
         return mode, LOCAL_VISION[mode]
     if mode in IMAGE_MODES:
@@ -42,24 +44,26 @@ def camera_snapshot(state):
             'playback': {'whep':f'/proxy/webrtc/{path}/whep','hls':f'/proxy/hls/{path}/index.m3u8',
                          'web':f'/proxy/webrtc/{path}/'},
         })
-    mode = state.decision_settings['mode']
+    mode = camera_modes.mode_for(state, state.selected_source_id)
     backend, model = active_provider(state)
     descriptions = {}
-    if mode == 'describe':
-        for source in sources:
-            result = state.source_results.get(source['id'], {})
-            if source['ready'] is not False and result.get('mode') == mode and result.get('description'):
-                descriptions[source['id']] = result['description']
+    for source in sources:
+        result = state.source_results.get(source['id'], {})
+        if (source['ready'] is not False and camera_modes.mode_for(state, source['id']) == 'describe'
+                and result.get('mode') == 'describe' and result.get('description')):
+            descriptions[source['id']] = result['description']
     return {
         'api_version':1, 'service_connected':True, 'media_ready':paths is not None,
         'share_ready':tailnet.get_share_status().get('ready',False),
         'sources':sources,'selected_source_id':state.selected_source_id,
         'backend':backend, 'model':model,
-        'analysis':{'mode':mode, 'analysis_running':state.analysis_running, 'auto_analyze':state.auto_analyze,
+        'analysis':{'mode':mode, 'source_id':state.selected_source_id,
+                    'analysis_interval':state.analysis_interval, 'continuous_analysis':state.continuous_analysis,
+                    'analysis_running':state.analysis_running, 'auto_analyze':state.auto_analyze,
                     'descriptions':descriptions,
                     'last_inference_text':state.last_inference_text,'last_inference_error':state.last_inference_error,
                     'last_inference_at':state.last_inference_at,'last_inference_latency_ms':state.last_inference_latency_ms,
-                    'decision_settings':display_settings(state.decision_settings),'decision_result':state.decision_result,
+                    'decision_settings':display_settings(camera_modes.settings_for(state, state.selected_source_id)),'decision_result':state.decision_result,
                     'decision_window':triggers.WINDOWS[state.decision_settings.get('smoothing',triggers.DEFAULT)],
                     'analysis_epoch':state.analysis_epoch},
     }

@@ -117,6 +117,13 @@ def test_no_sudo_on_unrelated_errors_or_existing_public_routes(monkeypatch):
     config['Web']={host:{'Handlers':{'/':{'Proxy':'http://127.0.0.1:15050'}}}}
     with pytest.raises(SystemExit,match='Funnel'):
         runner['configure'](True)
+    monkeypatch.setenv('MONITOR_HLS_PORT', '18888')
+    handler = config['Web'][host]['Handlers']['/']
+    handler['Proxy'] = 'http://127.0.0.1:8888'
+    assert runner['configure']() == {}
+    handler['Proxy'] = 'http://127.0.0.1:18888'
+    with pytest.raises(SystemExit,match='Funnel'):
+        runner['configure']()
     assert len(calls)==1
 
 

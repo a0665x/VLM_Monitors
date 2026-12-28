@@ -41,11 +41,17 @@ def worker_main(pipe, mode):
         elif mode == 'smolvlm':
             from scripts.smolvlm_model import classify
         else:
+            if (ROOT / 'qwen/model.safetensors').is_file():
+                os.environ.setdefault('DECISION_MODEL', str(ROOT / 'qwen'))
             from scripts.decision_model import classify, Request
         while True:
             body = pipe.recv()
             try:
-                if mode in ('laya','smolvlm'):
+                if mode == 'smolvlm' and 'second_image' in body:
+                    from scripts.smolvlm_model import classify_pair
+                    images = [base64.b64decode(body[key], validate=True) for key in ('image', 'second_image')]
+                    result = classify_pair(images, body['scenarios'], body['custom_scenarios'])
+                elif mode in ('laya','smolvlm'):
                     result = classify(base64.b64decode(body['image'], validate=True), body['scenarios'], body['custom_scenarios'])
                 else:
                     result = classify(Request(**body))
@@ -107,12 +113,14 @@ def health():
         'laya/engine.safetensors', 'laya/port.safetensors', 'laya/stats.npz', 'laya/vega_config.json',
         'reader/model.safetensors-00001-of-00001.safetensors', 'reader/tokenizer.json',
         'reader/preprocessor_config.json')) and find_spec('laya') is not None
-    qwen_ready = bool(os.getenv('DECISION_MODEL')) or os.getenv('HF_HUB_OFFLINE') != '1'
+    qwen_ready = (bool(os.getenv('DECISION_MODEL')) or os.getenv('HF_HUB_OFFLINE') != '1'
+                  or (ROOT / 'qwen/model.safetensors').is_file())
     return {'ready': qwen_ready, 'loaded': loaded and active_mode == 'parallel_decision', 'model': MODEL,
             'laya': {'ready':laya_ready, 'model':LAYA_MODEL, 'loaded':loaded and active_mode == 'laya',
                      'method':'laya_image_choice', **(laya_compute if active_mode=='laya' else {})},
             'smolvlm': {'ready':smolvlm_runtime.ready(ROOT), 'model':smolvlm_runtime.MODEL,
                         'loaded':loaded and active_mode=='smolvlm', 'method':'smolvlm_image_choice',
+                        'camera_batch':os.getenv('LAYA_DEVICE','cpu').strip().lower()=='cuda',
                         **(laya_compute if active_mode=='smolvlm' else {})},
             'ollama_laya': {'ready':bundled.ready(), 'version':ollama_laya.VERSION,
                             'loaded':loaded and active_mode=='ollama_laya', 'method':'ollama_systemone'},
@@ -143,6 +151,17 @@ def laya(body: ImageRequest):
 def smolvlm(body: ImageRequest):
     if not smolvlm_runtime.ready(ROOT):
         raise HTTPException(503, 'Install Laya Vision SmolVLM first')
+    return dispatch(body, 'smolvlm')
+
+
+class CameraPair(ImageRequest):
+    second_image: str = Field(min_length=4, max_length=8_000_000)
+
+
+@app.post('/smolvlm-pair')
+def smolvlm_pair(body: CameraPair):
+    if not smolvlm_runtime.ready(ROOT) or not health()['smolvlm']['camera_batch'] or len(body.scenarios)>5:
+        raise HTTPException(400, 'Camera batching unavailable')
     return dispatch(body, 'smolvlm')
 
 
@@ -197,9 +216,10 @@ def dispatch(body, mode):
             result = response['result']
             laya_compute = {
                 **{k: result[k] for k in ('device', 'dtype', 'cuda_peak_mib') if k in result},
-                'scenarios': len(result['results']),
+                'scenarios': len(body.scenarios),
+                'camera_count': len(result.get('cameras', [None])),
                 'batch': result.get('batch', False),
-                'frames': laya_compute.get('frames', 0) + 1,
+                'frames': laya_compute.get('frames', 0) + len(result.get('cameras', [None])),
                 'last_ms': round((time.perf_counter() - started) * 1000),
             }
         loaded = True

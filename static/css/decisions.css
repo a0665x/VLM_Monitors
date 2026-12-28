@@ -70,7 +70,7 @@
 #profile-engine .engine-fields { grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
 #analysis-profile #decision-service-status { margin:0; font-size:var(--type-footnote); }
 #analysis-profile #decision-info { margin:8px 0 var(--space-05); }
-#analysis-profile #install-start { margin-top:var(--space-04); }
+
 #profile-dirty { margin-inline-end:auto; }
 #profile-apply[aria-disabled=true] { background:#29444a; color:#c6d5da; border:1px solid #405966; }
 @media(max-width:600px) {
@@ -91,7 +91,7 @@
 #profile-classes .custom-class { display:flex; flex-wrap:wrap; gap:4px; max-width:100%; }
 #profile-classes button:not([aria-pressed]) { padding-inline:var(--space-04); font-size:var(--type-footnote); }
 #profile-classes button:not([aria-pressed])::before { display:none; }
-#profile-add-scenario,#save-prompt-scenario { margin-top:12px; }
+#profile-add-scenario { margin-top:12px; }
 .scenario-form { display:grid; grid-template-columns:minmax(0,1fr); }
 .scenario-form label { display:block; margin:var(--space-05) 0 var(--space-03); font-weight:600; }
 .scenario-form .form-control { box-sizing:border-box; background:#0d1820; border:1px solid #58717c; padding:var(--space-03); width:100%; color:#eff7f9; border-radius:var(--radius-control); font:inherit; line-height:1.5; }
@@ -144,12 +144,6 @@
 #monitor-chart .decision-panel h3 { font-size:var(--type-headline); }
 #frame-settings { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-03); justify-content:space-between; }
 #window-label { font-size:var(--type-subhead); }
-#window-select { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--space-01);
-    width:min(100%,260px); background:var(--well); padding:4px; border-radius:var(--radius-media); }
-#window-select button { font:inherit; font-weight:600; color:var(--secondary); background:none; padding:0;
-    border:1px solid transparent; border-radius:var(--radius-control); min-height:40px; cursor:pointer; }
-#window-select button:hover { background:#283e49; }
-#window-select button[aria-pressed=true] { background:#77e5c4; color:#09241d; }
 .recording-settings { padding:var(--space-06); background:#14232b; border:1px solid #2d454f; border-radius:var(--radius-media); margin-bottom:var(--space-05); }
 .recording-settings h3 { margin:0 0 var(--space-05); }
 .recording-settings label { font-size:var(--type-subhead); font-weight:600; }

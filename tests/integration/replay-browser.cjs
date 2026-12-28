@@ -18,6 +18,10 @@ async function main(){
     const baseURL='http://127.0.0.1:'+port;
     browser=await chromium.launch({executablePath:process.env.VLM_CHECK_CHROMIUM||'/usr/bin/chromium',headless:true});
     const context=await browser.newContext({baseURL,locale:'zh-TW',viewport:{width:1440,height:955}});
+    const welcome=await context.newPage();
+    await welcome.goto('/setup');
+    await welcome.selectOption('[data-language-select]','zh-TW');
+    await welcome.close();
     const {csrf}=await (await context.request.get('/auth/status')).json();
     const auth=await context.request.post('/auth/setup',{headers:{'X-CSRF-Token':csrf},
       data:{email:'test@example.invalid',password:crypto.randomUUID(),code}});

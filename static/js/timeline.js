@@ -20,7 +20,7 @@
         const options = {hourCycle:'h23'};
         if (format !== 'clock') Object.assign(options,{month:'2-digit',day:'2-digit'});
         if (format !== 'day') Object.assign(options,{hour:'2-digit',minute:'2-digit'});
-        if (format === 'full') options.second = '2-digit';
+        if (format === 'full' || (format === 'clock' && span<600)) options.second = '2-digit';
         return new Date(ts*1000).toLocaleString(i18n.language,options);
     };
     let span=3600, start=0, live=true, drag, timer, version=0, ticket=0, selected=null;
@@ -32,8 +32,11 @@
     const furthest = () => now() - span*.5;
     const percent = ts => (ts-start)*100/span + '%';
     let saved=[], describing=false;
-    const titleOf = key => key.startsWith('custom:')?key.slice(7):t(kinds[key][0]);
-    const order = () => mode==='cv'?['motion']:mode==='direct'?['yes','no']:describing?[]:[...new Set([
+    const all='@all';
+    const allSources=()=>[...camera.options].map(o=>o.value).filter(id=>id!==all);
+    const titleOf = key => key.startsWith('camera:')?sourceName(key.slice(7)):
+        key.startsWith('custom:')?key.slice(7):t(kinds[key][0]);
+    const order = () => mode===all?allSources().map(id=>'camera:'+id):mode==='cv'?['motion']:mode==='direct'?['yes','no']:describing?[]:[...new Set([
         'person','baby','fire','smoke','pet',
         ...saved, ...items.map(x=>x.category).filter(k=>k.startsWith('custom:'))
     ])];
@@ -50,21 +53,25 @@
     }
     function scale() {
         const width=axis.clientWidth;
-        const step=[300,600,900,1800,3600,7200,10800,21600,43200,86400,172800,259200]
+        const step=[1,2,5,10,15,30,60,120,300,600,900,1800,3600,7200,10800,21600,43200,86400,172800,259200]
             .find(x => x*width/span >= (span>86400 ? 80 : 62)) || 259200;
         const ticks=document.createDocumentFragment();
         const offset=new Date(start*1000).getTimezoneOffset()*60;
         for(let ts=Math.ceil((start-offset)/step)*step+offset;ts<start+span;ts+=step) {
             const format=step>=86400?'day':span>86400?'date':'clock';
             const room=(start+span-ts)*width/span, untilNow=(now()-ts)*width/span;
-            const labelWidth=format==='date'?98:50;
+            const labelWidth=format==='date'?98:span<600?60:50;
             const visible=room>=labelWidth && (untilNow< -26 || untilNow>labelWidth+21);
             const tick=make('span',visible?time(ts,format):'');
             tick.style.left=percent(ts);
             ticks.append(tick);
         }
         el('ticks').replaceChildren(ticks);
-        el('period').textContent=time(start,'date')+' – '+time(start+span,'date');
+        const format=span<600?'full':'date';
+        el('period').textContent=time(start,format)+' – '+time(start+span,format);
+        for(const b of el('ranges').children)b.setAttribute('aria-pressed',String(Number(b.dataset.hours)*3600===span));
+        el('zoom-in').disabled=span<=10;
+        el('zoom-out').disabled=span>=604800;
         el('live').setAttribute('aria-pressed',String(live));
         el('prev').disabled=start<=earliest()+1;
         el('next').disabled=start>=furthest()-.5;
@@ -73,6 +80,9 @@
         marker();
     }
     function drawFootage() {
+        el('footage').hidden=mode===all;
+        el('available').hidden=mode===all;
+        if(mode===all)return;
         const visible=footage.filter(r=>r.start<start+span && r.end>start);
         el('footage').replaceChildren(...visible.map(r=>{
             const mark=make('span');
@@ -86,15 +96,21 @@
             ' – '+time(Math.min(last.end,start+span),'full') : t('No video in this view');
     }
     function draw() {
-        embeddingChart.sync(mode,camera.value,start,start+span);
-        items=history.visible(mode,camera.value,start,start+span,server);
+        embeddingChart.sync(mode===all || mode==='off'?'':mode,camera.value,start,start+span);
+        if(mode===all){
+            items=allSources().flatMap(source=>{
+                const rows=server.filter(item=>item.source===source);
+                return ['cv','direct','jev'].flatMap(kind=>history.visible(kind,source,start,start+span,rows))
+                    .map(item=>({...item,source}));
+            });
+        }else items=history.visible(mode,camera.value,start,start+span,server);
         drawFootage();
         const labels=el('labels'), lanes=el('lanes');
         const keys=order();
-        const key=JSON.stringify(keys) + i18n.language;
+        const key=JSON.stringify(keys) + i18n.language + (mode===all?sourceKey:'');
         if (labels.dataset.key!==key) {
             labels.dataset.key=key;
-            labels.replaceChildren(make('div',t(mode==='direct'?'Answer':'Event type')));
+            labels.replaceChildren(make('div',t(mode===all?'Choose camera':mode==='direct'?'Answer':'Event type')));
             lanes.replaceChildren();
             for(const name of keys) {
                 const label=make('div'), lane=make('div',undefined,'timeline-lane');
@@ -114,7 +130,7 @@
         // timestamp intact and share a chooser only when touch areas collide.
         const targets=[], lastByLane=new Map();
         for(const item of [...items].sort((a,b)=>a.start-b.start)) {
-            const lane=rows.get(item.category);
+            const lane=rows.get(mode===all?'camera:'+item.source:item.category);
             if(!lane || !width || item.end<start || item.start>start+span)continue;
             count+=item.runs;
             const left=(Math.max(start,item.start)-start)*width/span;
@@ -128,7 +144,10 @@
                 targets.push(target);
             }
             target.end=Math.max(target.end,x+hitWidth);
-            target.marks.push({item,left,right});
+            // Server groups know which individual runs overlap. For local
+            // samples use only closed clips returned for the selected camera.
+            const video=item.video ?? footage.some(r=>(mode!==all || r.source===item.source) && r.start<=item.end && r.end>item.start);
+            target.marks.push({item:{...item,video},left,right});
         }
         const placed=new Map();
         for(const {lane,x,end,marks} of targets) {
@@ -152,7 +171,10 @@
                 const markWidth=Math.max(2,right-left);
                 mark.style.left=clamp(left-x,0,end-x-markWidth)+'px';
                 mark.style.width=markWidth+'px';
+                if(mode===all)mark.style.setProperty('--lane-color',(kinds[item.category]||kinds.custom)[1]);
+                else mark.style.removeProperty('--lane-color');
                 mark.classList.toggle('grouped',item.runs>1);
+                mark.classList.toggle('recorded',!!item.video);
                 if(!mark.parentNode)bar.append(mark);
             });
             bar.intervals=marks.map(m=>m.item);
@@ -165,7 +187,8 @@
         const names=mode==='cv'?['Change intervals','No changes in this range']:
             mode==='direct'?['VLM answers','No answers in this range']:['Trigger intervals','No triggers in this range'];
         el('count').textContent=count?t(names[0])+' · '+count:t(names[1]);
-        el('scope').textContent=mode==='cv'?t('Minimum area')+' '+scenePreview.limit+'% · '+t('This tab only'):mode==='direct'?t('Only this tab keeps “No” answers'):'';
+        el('scope').textContent=mode==='cv'?t('Detection sensitivity')+' · '+scenePreview.sensitivity():
+            mode==='direct'?t('Only this tab keeps “No” answers'):'';
     }
     function scheduleDraw(){
         if(redraw || drag || document.hidden || !live || document.body.dataset.page!=='monitor')return;
@@ -183,13 +206,24 @@
         controller=new AbortController();
         const params=new URLSearchParams({source_id:camera.value,start,end:start+span,
             bins:clamp(Math.floor(axis.clientWidth/15),12,240)});
+        if(mode==='cv')params.set('mode','cv');
         try {
-            const response=await fetch('/api/monitor/timeline?'+params,{signal:controller.signal});
-            if(!response.ok)throw Error();
-            const data=await response.json();
+            const overview=mode===all;
+            if(overview)params.set('mode','all');
+            const sources=overview?allSources():[camera.value];
+            const signal=controller.signal;
+            const windows=await Promise.all(sources.map(async source=>{
+                const query=new URLSearchParams(params);
+                query.set('source_id',source);
+                const response=await fetch('/api/monitor/timeline?'+query,{signal});
+                if(!response.ok)throw Error();
+                const data=await response.json();
+                const identify=row=>({...row,source});
+                return {events:data.intervals.map(identify),footage:(data.footage||[]).map(identify)};
+            }));
             if(v!==version || drag)return;
-            server=data.intervals;
-            footage=data.footage || [];
+            server=windows.flatMap(w=>w.events);
+            footage=windows.flatMap(w=>w.footage);
             draw();
         } catch(e) {
             if(v===version && e.name!=='AbortError')el('count').textContent=t('Timeline unavailable');
@@ -204,35 +238,53 @@
         timer=setTimeout(load,90);
     }
     const record=el('record');
-    let recording, switching=false, requestId=0;
+    let recording, switching=false, requestId=0, clockOffset=0;
     const sourceName=id=> {
         const source=state.sources.find(s=>s.id===id);
         return source ? i18n.sourceLabel(source) : id;
     };
+    const recordingFor=id=>recording?.recordings?recording.recordings[id]:recording;
     function paintRecording() {
-        const config=recording?.config;
+        for(const [id,tile] of tiles){
+            const row=recordingFor(id);
+            const active=row?.config?.enabled && row.config.source_id===id;
+            const status=active ? row.error?'error':row.writing?'writing':'waiting' : 'off';
+            if(tile.dataset.recording!==status)tile.dataset.recording=status;
+            const dot=tile.querySelector('.source-recording');
+            dot.hidden=!active;
+            dot.title=t(row?.error?'Check recording':row?.writing?'Recording':'Waiting for the first recording…');
+            dot.setAttribute('aria-label',dot.title);
+        }
+        const current=recordingFor(camera.value);
+        const config=current?.config;
         const active=config?.enabled && config.source_id===camera.value && config.mode==='loop';
-        const writing=active && recording.writing && !recording.error;
+        const writing=active && current.writing && !current.error;
         const indicator=document.getElementById('recording-indicator');
-        const otherSource=config?.enabled && config.source_id!==state.selectedSourceId;
-        const label=!recording?'…':!config?.enabled?t('Recording is off'):
-            recording.error?t('Check recording'):recording.writing?t('Recording'):t('Waiting for the first recording…');
-        indicator.textContent=otherSource ? sourceName(config.source_id)+' · '+label : label;
-        indicator.dataset.state=!config?.enabled?'off':recording.writing && !recording.error?'writing':'waiting';
-        record.disabled=switching;
+        const focus=recordingFor(state.selectedSourceId);
+        const label=!recording?'…':!focus?.config?.enabled?t('Recording is off'):
+            focus.error?t('Check recording'):focus.writing?t('Recording'):t('Waiting for the first recording…');
+        indicator.textContent=focus?.config?.enabled && focus.config.source_id!==state.selectedSourceId ?
+            sourceName(focus.config.source_id)+' · '+label : label;
+        indicator.dataset.state=!focus?.config?.enabled?'off':focus.writing && !focus.error?'writing':'waiting';
+        record.hidden=camera.value===all;
+        record.disabled=switching || camera.value===all;
         record.dataset.state=writing?'writing':active?'waiting':'off';
         record.textContent=t(switching?'Applying…':writing?'Loop recording on':active ?
-            (recording.error?'Check recording':'Waiting for the first recording…'):'Start loop recording');
-        record.title=active ? t(recording.error || 'Stop recording') : t('Start loop recording');
+            (current.error?'Check recording':'Waiting for the first recording…'):'Start loop recording');
+        record.title=active ? t(current.error || 'Stop recording') : t('Start loop recording');
     }
     async function refreshRecording() {
-        if(switching || document.hidden || document.body.dataset.page!=='monitor')return;
+        if(switching || document.hidden || (document.body.dataset.page!=='monitor' && !scenePreview.running))return;
         const id=++requestId;
         try {
+            const sent=now();
             const response=await fetch('/api/archive/recording');
             if(!response.ok)throw Error();
             const result=await response.json();
-            if(id===requestId){recording=result;paintRecording();}
+            if(id===requestId){
+                if(Number.isFinite(result.server_time))clockOffset=result.server_time-(now()+sent)/2;
+                recording=result;paintRecording();
+            }
         } catch {
             if(id===requestId){recording=null;paintRecording();record.textContent=t('Check recording');document.getElementById('recording-indicator').textContent=t('Check recording');}
         }
@@ -241,14 +293,15 @@
         if(switching)return;
         if(!recording)await refreshRecording();
         if(!recording)return uiActions.notice('Request failed');
-        const config=recording.config;
+        const current=recordingFor(source);
+        const config=current?.config;
         const active=config?.enabled && config.source_id===source && config.mode==='loop';
-        if(active && startOnly)return uiActions.notice(recording.error || 'Loop recording on');
+        if(active && startOnly)return uiActions.notice(current.error || 'Loop recording on');
         switching=true;requestId++;paintRecording();
         try {
-            if(active && recording.error)await uiActions.notice(recording.error);
-            const result=await uiActions.record({config,source,mode:'loop',enabled:!active,
-                label:sourceName(source),previous:recording.label || config?.source_id,
+            if(active && current.error)await uiActions.notice(current.error);
+            const result=await uiActions.record({config,source,mode:'loop',enabled:!active,independent:!!recording.recordings,
+                label:sourceName(source),previous:current?.label || config?.source_id,
                 ready:state.sources.some(s=>s.id===source && s.ready===true)});
             if(result)recording=result;
         } catch(e) { await uiActions.notice(e.message); }
@@ -259,7 +312,8 @@
     document.addEventListener('visibilitychange',refreshRecording);
     refreshRecording();
     function eventLabel(item) {
-        return titleOf(item.category)+' · '+time(item.start,'full')+' – '+time(item.end,'full')+' × '+item.runs;
+        return (mode===all?sourceName(item.source)+' · ':'')+titleOf(item.category)+' · '+time(item.start,'full')+' – '+time(item.end,'full')+' × '+item.runs+
+            ' · '+t(item.video?'Video available':'No recording at this time');
     }
     function chooseInterval(bar,stamp) {
         const open=item=>reveal(item,[item.id],0,stamp);
@@ -267,7 +321,8 @@
         const {box,body}=uiActions.dialog('Event preview');
         body.classList.add('interval-picker');
         for(const item of bar.intervals) {
-            const choice=make('button',eventLabel(item));
+            const choice=make('button');
+            i18n.text(choice,()=>eventLabel(item));
             choice.onclick=()=>{box.close();open(item);};
             body.append(choice);
         }
@@ -278,7 +333,7 @@
         reveal({local:true,id:'image-'+detail.stamp,start:detail.stamp,end:detail.stamp,category:'sample'});
     });
     function reveal(group, ids=[group.id], index=0, stamp) {
-        const v=++ticket, source=camera.value, id=ids[index];
+        const v=++ticket, source=group.source || camera.value, id=ids[index];
         selected=group.id;
         // Snapshot the visible run. A live answer can keep growing during playback.
         const local=group.local?{...group}:null;
@@ -292,7 +347,7 @@
         for(const bar of axis.querySelectorAll('.trigger-bar')) {
             if(bar.intervals.some(item=>item.id===group.id))bar.setAttribute('aria-expanded','true');
         }
-        const label=titleOf(group.category)+' · '+camera.selectedOptions[0].textContent;
+        const label=()=>titleOf(group.category)+' · '+sourceName(source);
         const detail=make('section');
         detail.id='timeline-detail';
         detail.hidden=true;
@@ -306,14 +361,18 @@
                     const params=new URLSearchParams({source_id:source,start:start-10,end:end+10});
                     const response=await fetch('/api/archive/playback?'+params,{signal});
                     if(!response.ok || v!==ticket)throw Error();
-                    const config=recording?.config;
+                    const config=recordingFor(source)?.config;
                     const active=config?.enabled && config.mode==='loop' && config.source_id===source;
                     if(!refresh){
-                        const lines=[time(group.start,'full')+' – '+time(group.end,'full')];
-                        if(local.category==='motion')lines.push(t('Largest changed area')+' '+local.peak.toFixed(2)+'%');
-                        detail.append(make('p',lines.join(' · ')));detail.hidden=false;
+                        const summary=make('p');
+                        i18n.text(summary,()=>{
+                            const lines=[time(group.start,'full')+' – '+time(group.end,'full')];
+                            if(local.category==='motion')lines.push(t('Detection sensitivity')+' · '+scenePreview.sensitivity(local.level));
+                            return lines.join(' · ');
+                        });
+                        detail.append(summary);detail.hidden=false;
                     }
-                    return MonitorIntervals.review(await response.json(),start,end,!!active,now());
+                    return MonitorIntervals.review(await response.json(),start,end,!!active,now()+clockOffset);
                 }
                 const response=await fetch('/api/monitor/timeline/'+id,{signal});
                 if(!response.ok)throw Error();
@@ -333,10 +392,14 @@
                 actions.append(prev,make('span',(index+1)+' / '+group.runs),next);
             }
             const more=make('details');
-            const stats=[t('Trigger samples')+' '+row.samples, row.model, t('Last inference')+' '+row.latency+' ms'];
-            if(row.peak!=null)stats.push(t('Peak score')+' '+(100*row.peak).toFixed(1));
-            more.append(make('summary',t('Event details')),make('p',time(row.start,'full')+' – '+time(row.end,'full')),
-                        make('p',stats.join(' · ')));
+            const summary=make('p'),range=make('p');
+            i18n.text(summary,()=>{
+                const stats=[t('Trigger samples')+' '+row.samples, row.model, t('Last inference')+' '+row.latency+' ms'];
+                if(row.peak!=null)stats.push(t('Peak score')+' '+(100*row.peak).toFixed(1));
+                return stats.join(' · ');
+            });
+            i18n.text(range,()=>time(row.start,'full')+' – '+time(row.end,'full'));
+            more.append(make('summary',t('Event details')),range,summary);
             if(row.playback!=null) {
                 const a=make('a',t('Recordings'));
                 a.href='/archive?'+new URLSearchParams({source_id:row.source,at:row.playback});
@@ -347,12 +410,26 @@
             detail.hidden=false;
         }
     }
+    function zoom(factor,fraction=.5){
+        if(drag || describing)return;
+        const previous=span;
+        span=clamp(previous*factor,10,604800);
+        if(span!==previous)move(start+(previous-span)*fraction);
+    }
+    axis.addEventListener('wheel',e=>{
+        if(!(e.ctrlKey || e.metaKey) || describing || !e.deltaY)return;
+        e.preventDefault();
+        const rect=axis.getBoundingClientRect();
+        const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?240:1);
+        zoom(2**clamp(delta/240,-1,1),clamp((e.clientX-rect.left)/rect.width,0,1));
+    },{passive:false});
+    el('zoom-in').onclick=()=>zoom(.5);
+    el('zoom-out').onclick=()=>zoom(2);
     el('ranges').onclick=e=>{
         const button=e.target.closest('[data-hours]');
         if(!button)return;
         const center=start+span/2;
         span=Number(button.dataset.hours)*3600;
-        for(const b of el('ranges').children)b.setAttribute('aria-pressed',String(b===button));
         move(center-span/2,live);
     };
     el('prev').onclick=()=>move(start-span/2);
@@ -400,29 +477,31 @@
             chooseInterval(bar,e.detail?start+(e.clientX-rect.left)*span/rect.width:undefined);
         }
     };
-    camera.onchange=()=>{eventReview.close();closeDetails();paintRecording();footage=[];server=[];move(start,live);};
-    function sources() {
+    camera.onchange=()=>{applyMode();eventReview.close();closeDetails();paintRecording();footage=[];server=[];move(start,live);};
+    function sources(translateOnly=false) {
         const list=state.sources.length?[...state.sources]:[{id:state.selectedSourceId,label:state.selectedSourceLabel}];
         for(const id of historical) {
             if(!list.some(s=>s.id===id))list.push({id,label:id+' · '+t('Offline')});
         }
         const key=JSON.stringify(list.map(s=>[s.id,i18n.sourceLabel(s)]));
         if(sourceKey===key && focus===state.selectedSourceId)return;
-        const chosen=focus===state.selectedSourceId?camera.value:state.selectedSourceId;
+        const chosen=camera.value===all || focus===state.selectedSourceId?camera.value:state.selectedSourceId;
         sourceKey=key;focus=state.selectedSourceId;
         camera.replaceChildren(...list.map(s=>new Option(i18n.sourceLabel(s),s.id)));
-        if(list.some(s=>s.id===chosen))camera.value=chosen;
-        camera.onchange();
+        if(list.length>1)camera.add(new Option(t('All cameras'),all));
+        if([...camera.options].some(o=>o.value===chosen))camera.value=chosen;
+        if(translateOnly!==true || camera.value!==chosen)camera.onchange();
     }
     function applyMode(){
-        const next=scenePreview.selected?'cv':settings.mode;
+        const next=camera.value===all?all:cameraView.routed() && state.sources.some(s=>s.id===camera.value)?
+            cameraView.mode(camera.value):scenePreview.selected?'cv':settings.mode;
         const labels=['cv','direct','describe'].includes(next)?[]:
             (settings.custom_scenarios||[]).map(r=>'custom:'+r.name);
         const signature=JSON.stringify([next,labels]);
         if(lastMode===signature)return;
         lastMode=signature;
         if(next!==mode){
-            history.break();
+            if(!cameraView.routed())history.break();
             controller?.abort();version++;
             clearTimeout(timer);clearTimeout(redraw);redraw=0;
             drag=null;plane.style.transform='';axis.classList.remove('dragging');
@@ -441,20 +520,59 @@
         if(describing)draw();
         else move(start,live);
     }
-    document.addEventListener('cv-mode',applyMode);
+    document.addEventListener('cv-mode',()=>{applyMode();if(scenePreview.selected)refreshRecording();});
     document.addEventListener('cv-limit',()=>{if(mode==='cv')scheduleDraw();});
+    // Capture the onset promptly, then checkpoint long intervals and flush on close.
+    // Reordered writes only extend the same event. Never queue video or pixel data.
+    async function saveMotion(row,closing=false){
+        if(!row?.session || row.category!=='motion' || row.sent===row.end ||
+            (!closing && row.sent!=null && row.end-row.sent<2))return;
+        const {id,source,start,end,level,session}=row;
+        row.sent=end;
+        const warning=document.getElementById('scene-save-error');
+        try{
+            const response=await fetch('/api/archive/motion',{method:'POST',keepalive:true,
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({id,source_id:source,start,end,level,session})});
+            if(response.status===409){refreshRecording();return;}
+            if(!response.ok)throw Error();
+            warning.hidden=true;
+        }catch{
+            if(row.sent===end)row.sent=null;
+            warning.hidden=false;
+        }
+    }
     document.addEventListener('cv-interval',({detail:d})=>{
-        if(mode!=='cv')return;
+        if(!cameraView.routed() && mode!=='cv')return;
+        const previous=history.open.get(d.source);
         if(d.alert){
-            history.add(d.source,'motion',d.stamp,1.25,d.limit,{peak:d.area});
-            if(camera.value===d.source)scheduleDraw();
-        }else history.break(d.source);
+            const current=recordingFor(d.source);
+            const config=current?.config;
+            const session=config?.enabled && config.source_id===d.source ? current.motion_session : null;
+            const stamp=d.stamp+clockOffset;
+            const measurement={level:d.level,start:(d.start??d.stamp)+clockOffset};
+            if(previous && (previous.session!==session || stamp-previous.end>1.25)){
+                saveMotion(previous,true);
+                history.break(d.source);
+                measurement.start=stamp;
+            }
+            if(session && !history.open.has(d.source)){
+                const bytes=crypto.getRandomValues(new Uint8Array(16));
+                measurement.id='cv-'+Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+            }
+            const row=history.add(d.source,'motion',stamp,1.25,session,measurement);
+            saveMotion(row);
+            if(camera.value===d.source || camera.value===all)scheduleDraw();
+        }else if(previous){
+            saveMotion(previous,true);
+            history.break(d.source);
+        }
     });
     document.addEventListener('monitor-status',({detail:data})=>{
         settings=data.decision_settings;
         applyMode();
         sources();
-        if(mode==='direct'){
+        if(cameraView.routed() || mode==='direct'){
             const revision=history.revision;
             history.answers(data);
             if(history.revision!==revision)scheduleDraw();
@@ -468,21 +586,32 @@
     }
     let sourceIds='';
     document.addEventListener('camera-list',()=>{
+        paintRecording();
         sources();
         const ids=JSON.stringify(state.sources.map(s=>s.id));
         if(sourceIds!==ids){sourceIds=ids;historyCameras();}
     });
-    document.addEventListener('language-changed',()=>{paintRecording();closeDetails();sources();scale();draw();});
+    document.addEventListener('language-changed',()=>{paintRecording();sources(true);scale();draw();});
     const refresh=()=>{
         if(describing || drag || document.hidden || document.body.dataset.page!=='monitor' || document.querySelector('.event-review[open]'))return;
         if(live)start=latest();
         scale();load();
     };
-    new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(refresh,100);}).observe(axis);
+    new ResizeObserver(()=>{
+        if(!axis.clientWidth || describing)return;
+        scale();draw();
+        clearTimeout(timer);
+        timer=setTimeout(refresh,100);
+    }).observe(axis);
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('hashchange',refresh);
+    document.addEventListener('recording-limit-changed',()=>{
+        footage=[];server=[];version++;
+        draw();refresh();
+    });
     setInterval(()=>{if(!describing && !document.hidden && !drag)marker();},1000);
-    setInterval(()=>{if(live)refresh();},5000);
+    // A close-up freezes the viewport, not the availability of nearby video.
+    setInterval(()=>{if(live || start+span>now()-30)refresh();},5000);
     move(0,true);sources();
 })();
 
@@ -522,6 +651,18 @@
             if (ticket===version) usage.textContent=t('Request failed');
         }
     };
+    function warning({confirmation:c,server_time}){
+        const lang=i18n.language;
+        const date=stamp=>new Date(stamp*1000).toLocaleString(lang,{dateStyle:'medium',timeStyle:'medium'});
+        const age=Math.max(0,server_time-c.end);
+        const [unit,scale]=age>=86400?['day',86400]:age>=3600?['hour',3600]:age>=60?['minute',60]:['second',1];
+        const relative=new Intl.RelativeTimeFormat(lang).format(-Math.floor(age/scale),unit);
+        const mb=bytes=>(bytes/1048576).toLocaleString(lang,{maximumFractionDigits:2})+' MB';
+        return [t('Storage limit')+' · '+mb(c.limit_bytes),
+            t('This will remove the oldest {count} clips.').replace('{count}',c.count)+' ('+mb(c.bytes)+')',
+            date(c.start)+' – '+date(c.end)+' ('+relative+')',
+            t('Deleted video cannot be recovered.')].join('\n');
+    }
     async function save() {
         if (!info || saving || input.value===shown) return;
         const bytes=Math.round(input.valueAsNumber*unit.value);
@@ -539,15 +680,19 @@
                 const r=await fetch('/api/archive/capacity',{method:'POST',headers:{'Content-Type':'application/json'},
                     body:JSON.stringify(change)});
                 const data=await r.json();
-                if (r.ok) { info=data; break; }
+                if (r.ok) {
+                    info=data;
+                    document.dispatchEvent(new Event('recording-limit-changed'));
+                    showToast('Storage limit updated');
+                    break;
+                }
                 if (r.status!==409) throw Error();
                 info=data;
                 if (!data.confirmation || change.confirm) {
                     await uiActions.notice('Storage limit changed');
                     break;
                 }
-                const warning=t('This will remove the oldest {count} clips.').replace('{count}',data.confirmation.count);
-                if (!await uiActions.ask('Reduce storage limit?',warning,'Reduce limit')) break;
+                if (!await uiActions.ask('Reduce storage limit?',()=>warning(data),'Reduce limit')) break;
                 change.confirm=data.confirmation;
             }
         } catch { await uiActions.notice('Request failed'); }

@@ -19,7 +19,8 @@
 | 埠 | 用途與範圍 |
 | --- | --- |
 | TCP 15050 | Flask UI、API、Socket.IO 和受登入保護的訊號代理。預設 127.0.0.1。 |
-| TCP 18889 / 8888 | MediaMTX WebRTC 訊號與 HLS，只在 loopback。手機使用 Web 站台相對路徑。 |
+| TCP 18889 | MediaMTX WebRTC 訊號，只在 loopback。 |
+| TCP 8888 或 18888 | MediaMTX HLS，只在 loopback。Docker 啟動時若 8888 已被占用，[埠檢查](../scripts/check-ports.py) 會選用 18888，兩者都無法使用才中止。重跑 `up` 沿用執行中容器的埠。手機仍透過 Web 站台的 `/proxy/hls/` 觀看。 |
 | TCP 8554 / 9997 | 本機 RTSP 和 MediaMTX 控制 API。不要轉送到外部。 |
 | UDP 8189 | 本機模式的 ICE。私人分享時改綁 Tailscale IPv4 並加入 TCP 8189。 |
 | HTTPS 15443 | 可選的 Tailscale Serve。現有可驗證路由可使用其他 HTTPS 埠。 |
@@ -42,9 +43,17 @@
 
 [分類工作程序](../scripts/laya_model.py) 的 `LAYA_DEVICE` 預設為 `cpu`，使用 FP32 及 3 個 Torch 執行緒。`cuda` 需要與主機相容的 PyTorch，支援時使用 BF16，否則使用 FP16。指定 CUDA 卻無法使用會回報錯誤。部分 Jetson 的 cuDNN 無法執行視覺 Conv3d，使用 `LAYA_CUDNN=0` 可單獨停用該程序的 cuDNN 路徑，運算仍在 CUDA 上。正式安裝環境和試驗環境分開，替換前先依[效能測試](TESTING.md)驗證。
 
+### Linux 桌機 NVIDIA GPU
+
+「系統 GPU」是整張顯示卡的負載，含桌面、瀏覽器與其他程序。顯示 N/A 代表[取樣器](../src/services/system_monitor.py)拿不到讀值。要確認某次推論跑在哪裡，請看[模型資訊](../static/js/workspace.js)中的 GPU (CUDA) 或 CPU。只看使用率無法判斷單次推論的裝置。
+
+- 監控容器使用[選用的 NVIDIA 設定](../config/compose.nvidia.yml)。主機需有可用的 NVIDIA Docker runtime。在本機 `.env` 設定 `COMPOSE_FILE=docker-compose.yml:config/compose.nvidia.yml`。若已有其他 Compose 檔案，將新檔案附加到清單。執行 `./run.sh up` 後，容器透過 NVIDIA utility 取得第 0 張卡的 NVML 資料。無 NVIDIA runtime 的主機保留預設設定。
+- [主機分類服務](../scripts/start-decision.sh)獨立於容器執行。確認 PyTorch 可用 CUDA，在同一份 `.env` 設定 `LAYA_DEVICE=cuda`。首次執行 `./run.sh decision-up`，已執行時用 `systemctl --user restart vlm-decision.service` 重新載入。改回 CPU 則設定 `LAYA_DEVICE=cpu` 後重啟。這個設定不改變瀏覽器 CV 或 SigLIP 2 的執行位置。
+- [SmolVLM](../scripts/smolvlm_model.py)只在 GPU 原生支援 BF16 時使用該精度，其他 CUDA 顯卡用 FP32。閒置時分類器會釋放模型。2026-12-28 用 RTX 2080 Ti、PyTorch 2.9.1+cu128、640 × 360 合成圖及五個情境測試，排除首次載入後各取八次中位數。CPU FP32 為 1206 ms，CUDA 模擬 BF16 為 138 ms，CUDA FP32 為 105.5 ms。這些數字只涵蓋分類呼叫。見[精度選擇測試](../tests/unit/test_decisions.py)。
+
 ### Jetson 本機部署
 
-目前主機的專案 `.env` 指定 `LAYA_DEVICE=cuda`、`LAYA_CUDNN=0` 和 `LAYA_BATCH=1`。[啟動器](../scripts/start-decision.sh) 選用專案內 `temp/laya-cuda-env` 與 `temp/laya-jetson-libs/cudnn`，既有的 `DECISION_PYTHON` 可覆寫選擇。這台機器已驗證 Python 3.10、PyTorch 2.8.0、torchvision 0.23.0、CUDA 12.6、cuDNN 9.3、transformers 5.20.2、vegaml 0.20.8 與 Laya 0.6.0。保留這些未追蹤的目錄。通用 CPU 安裝不會自動建立這套 Jetson 環境。
+原 Jetson 驗證主機的專案 `.env` 指定 `LAYA_DEVICE=cuda`、`LAYA_CUDNN=0` 和 `LAYA_BATCH=1`。[啟動器](../scripts/start-decision.sh) 選用專案內 `temp/laya-cuda-env` 與 `temp/laya-jetson-libs/cudnn`，既有的 `DECISION_PYTHON` 可覆寫選擇。這台機器已驗證 Python 3.10、PyTorch 2.8.0、torchvision 0.23.0、CUDA 12.6、cuDNN 9.3、transformers 5.20.2、vegaml 0.20.8 與 Laya 0.6.0。保留這些未追蹤的目錄。通用 CPU 安裝不會自動建立這套 Jetson 環境。
 
 更新後預設暫停。若主機操作員明確要求恢復本機影像分析，重啟前將 300 秒內到期的 Unix 秒數寫入與已選模型相符的單一檔案。Vega 使用 `temp/resume-laya-once`，Laya Vision SmolVLM 使用 `temp/resume-smolvlm-once`。容器的 `temp/` 預設對應主機 `temp/docker/`。服務讀取後刪除，只有選定模型相符、服務就緒且期限有效時，才對本次執行開啟自動監控。只寫入到期秒數時，推論之間不額外等待。若要保留既有推論間隔，在到期秒數後加上空格與 `keep-timing`，沿用已儲存的計時設定或預設值。這項操作不會啟用錄影或雲端傳輸。見[恢復條件測試](../tests/unit/test_monitor_round.py)。
 

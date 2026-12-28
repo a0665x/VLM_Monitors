@@ -32,6 +32,9 @@ wait_local() {
 }
 case "${1:-local-status}" in
   local-up)
+    mkdir -p temp
+    python3 scripts/decision_installer.py --enable temp --port "${DECISION_PORT:-18051}" ||
+        echo 'Local model installer unavailable. Use ./run.sh models.' >&2
     install_unit vlm-monitor scripts/start-local.sh
     systemctl --user enable --now vlm-monitor.service
     wait_local

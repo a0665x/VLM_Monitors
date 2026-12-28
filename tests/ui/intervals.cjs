@@ -79,3 +79,17 @@ test('the vector store compacts long sessions and expires old samples',()=>{
     s.add('b',604800+2500*15,[0,1],2);
     assert.equal(s.rows.length,1);
 });
+
+test('recent intervals wait only for their own loop, using server time and a bounded grace period',()=>{
+    const data={clips:[{start:90,end:99}],loop_recording:true,server_time:101};
+    const open=review(data,100,100.5,false,700);
+    assert.equal(open.pending,true);
+    assert.deepEqual(open.clips,[]);
+    data.loop_recording=false;
+    assert.equal(review(data,100,100.5,true,101).pending,false);
+    data.loop_recording=true;
+    data.server_time=126;
+    assert.equal(review(data,100,100.5,true,101).pending,false);
+    data.clips.push({start:99,end:111});
+    assert.equal(review(data,100,100.5,true,101).clips.length,2);
+});

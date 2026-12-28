@@ -25,9 +25,11 @@ curl -fsS http://127.0.0.1:15050/healthz
 ```
 
 - `/healthz` 僅表示 Web 服務完成初始化。未登入查 `/api/status` 回 401 屬預期行為。帳號設定碼由主機執行 `./run.sh docker-account` 查看。
-- 埠被占用時，用 `ss -ltnup` 核對 [服務埠](RUNTIME.md)，另確認有無原生單元或其他 Compose 專案。只停止已識別且由自己啟動的衝突服務。不要依程序名稱批次終止。新版檢查允許已結束 TCP 連線的正常回收。
+- `./run.sh up` 找不到 `/dev/video0` 時，會在建立容器前退出。Compose 需要掛載主機的相機裝置。插入相機後重跑，若 `v4l2-ctl --list-devices` 顯示擷取節點是 `/dev/video2`，可執行 `VIDEO_DEVICE=/dev/video2 ./run.sh up`。
+- 其他專案占用 8888 時，`./run.sh up` 會自動改用 18888 提供 HLS，管理頁仍使用 15050。兩個埠都被占用或其他必要埠發生衝突時，用 `ss -ltnup` 核對[服務埠](RUNTIME.md)。只停止已識別且由自己啟動的衝突服務。不要依程序名稱批次終止。檢查允許已結束 TCP 連線的正常回收。
+- 若容器反覆重啟，記錄顯示 `exec /sbin/docker-init: operation not permitted`，請核對 `docker info --format '{{.DockerRootDir}}'` 和核心記錄。若 AppArmor 對 `snap.docker.dockerd` 顯示 `info="no new privs"`，執行 `./run.sh up` 重建映像。對資料根目錄位於 `/var/snap/docker/` 下的引擎，[啟動腳本](../scripts/docker-access.sh) 會確認[映像入口](../Dockerfile) 含有 `setpriv --no-new-privs`，等 AppArmor 切換完成後才對監控服務啟用限制。其他引擎仍由 Docker 先啟用限制。無需關閉 AppArmor 或使用特權容器。
 - 模型檔驗證失敗時，在根目錄執行 `python3 scripts/fetch-vision.py --check`。重跑 `./run.sh docker-setup` 會依固定版本補回缺少或不符的檔案。檢查可用磁碟、網路及目錄權限。
-- Docker 提示已存在公開 Funnel 時，檢查 `tailscale serve status` 和 DNS 名稱。確認公開目的地與主機埠後再由管理員處理。切勿把 18889、8554、8888 或 9997 公開轉送。
+- Docker 提示已存在公開 Funnel 時，檢查 `tailscale serve status` 和 DNS 名稱。確認公開目的地與主機埠後再由管理員處理。切勿公開轉送 MediaMTX 的 18889、8554、HLS（8888 或 18888）或 9997。
 
 ## 相機與手機
 

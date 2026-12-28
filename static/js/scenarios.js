@@ -15,7 +15,7 @@ window.scenarioEditor=(()=>{
         if(items.length>=12 && !items.some(r=>r.id===row.id))return 'You can save up to 12 custom scenarios.';
         return '';
     }
-    function create({item,initial='',inSettings=false}={}){
+    function create({item,inSettings=false}={}){
         const ui=dialog(item?'Edit scenario':'Add scenario');
         const {box,body,buttons,cancel}=ui;
         const form=node('form');
@@ -28,7 +28,7 @@ window.scenarioEditor=(()=>{
         const name=field('Scenario name','scenario-name','Delivery package');
         const condition=field('Visible condition','scenario-condition','Is a package visible by the door?','textarea');
         condition.rows=3;
-        name.value=item?.name||'';condition.value=item?.prompt||initial;
+        name.value=item?.name||'';condition.value=item?.prompt||'';
         const count=node('small'), warning=node('p',null,'review-notice');
         warning.setAttribute('role','alert');
         const help=node('p',null,'scenario-help');
@@ -98,41 +98,28 @@ window.scenarioEditor=(()=>{
         });
         showToast(auto?'Scenario added. Waiting for the next frame.':'Scenario added. Turn on AI monitoring to see scores.');
     }
-    async function add(initial=''){
-        const editor=create({initial});
+    async function add(){
+        const editor=create();
         const {box,bind,help,target,save,warning}=editor;
         save.disabled=true;
         help.textContent=t('Loading…');
         try{
             if(window.flushDecisionEdits && !await window.flushDecisionEdits())throw Error('Refresh settings and try again.');
             if(!await flushMonitorPrompt())throw Error('Failed to update prompt');
-            const r=await fetch('/api/settings/decisions');
+            const cameraTarget=cameraView.target();
+            const r=await fetch(cameraView.settingsURL());
             if(!r.ok)throw Error('Request failed');
-            const {settings,providers,engine,auto,epoch}=await r.json();
+            const {settings,engine,auto,epoch}=await r.json();
             if(!box.open)return;
             const {category,needsEngine,modes}=profilePlan;
-            const single=category(settings.mode)==='vlm';
+            if(category(settings.mode)!=='jev')throw Error('Refresh settings and try again.');
             const items=settings.custom_scenarios||[];
-            const model=node('select',null,'form-control');
-            if(single){
-                save.textContent=t('Add and switch to JEV');
-                help.textContent=t('Switch to local multi-scenario analysis. Your VLM prompt is kept. Each scenario gets a score and a timeline row.');
-                const label=node('label',t('Decision model'));
-                model.id='scenario-model';label.htmlFor=model.id;
-                target.append(label,model);
-                for(const key of ['laya','smolvlm','siglip2','parallel_decision','ollama_laya']){
-                    if(providers[key]?.ready && (!needsEngine(key) || engine.model))
-                        model.add(new Option(analysisProfile.summary(key,engine.model),key));
-                }
-                if(!model.value)throw Error('Configure a local JEV model in Settings first.');
-            }else{
-                target.append(node('strong',analysisProfile.summary(settings.mode,engine.model)));
-                help.textContent=t(settings.mode==='jev'?modes.jev[2]:'Each scenario gets a score and a timeline row.');
-            }
+            target.append(node('strong',analysisProfile.summary(settings.mode,engine.model)));
+            help.textContent=t(settings.mode==='jev'?modes.jev[2]:'Each scenario gets a score and a timeline row.');
             save.disabled=false;
             bind(items,async row=>{
-                const mode=single?model.value:settings.mode;
-                const body={epoch,mode,category:'jev',custom_scenarios:[...items,row],scenarios:[...settings.scenarios,row.id]};
+                const mode=settings.mode;
+                const body={...cameraTarget,epoch,mode,category:'jev',custom_scenarios:[...items,row],scenarios:[...settings.scenarios,row.id]};
                 if(needsEngine(mode))body.engine=engine;
                 if(auto && mode==='jev'){
                     if(!await uiActions.ask('Pause monitoring?',

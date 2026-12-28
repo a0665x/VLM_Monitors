@@ -1,0 +1,7 @@
+# Optional desktop NVIDIA telemetry. The host classifier owns the CUDA context.
+services:
+  llm-monitor:
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "0"
+      NVIDIA_DRIVER_CAPABILITIES: utility

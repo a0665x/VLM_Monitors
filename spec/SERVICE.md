@@ -19,13 +19,35 @@
 4. 依終端機提示到 [本機首次設定](http://127.0.0.1:15050/setup) 建立第一個管理員。若略過，執行 `./run.sh docker-account` 重新查看設定碼。首次設定完成後使用 [登入頁](http://127.0.0.1:15050/login)。
 5. 跑 `./run.sh docker-status`，分別檢查服務、影像發布與模型檔。登入控制台，確認畫面持續更新，選擇情境並開啟「AI 智能監控」。無影像時即使健康檢查通過，也須檢查裝置。再依[私人手機連線](CLIENT_NETWORK.md) 決定是否開放 tailnet。主機本機觀看不需要任何隧道。
 
+## Docker 啟動檢查
+
+日常啟動使用 `./run.sh up`。加上 `--dry-run` 只預覽相機、HLS 備用埠與首次設定網址。啟動流程、Docker 權限與健康檢查、選擇模型、首次設定及手機連線引導以英文顯示。網頁可[另選語言](USER_MANUAL.md#切換語言)。若剛更新啟動腳本或映像入口，第一次保留預設建置步驟。[啟動腳本](../scripts/docker-service.sh)會依序解析 Compose、檢查相機與連接埠、準備模型及私人路由，最後建立容器並等待健康檢查。
+
+| 情況 | 啟動行為與處理 |
+| --- | --- |
+| 找不到 webcam | 啟動前需要可掛載的 V4L2 字元裝置。預設 `/dev/video0`。用 `v4l2-ctl --list-devices` 找到正確節點，必要時用 `VIDEO_DEVICE=/dev/video2 ./run.sh up`。容器內一律掛載到 `/dev/video0`。只有容器啟動後，[擷取程序](../src/shared/camera.py)才會在管線中斷時重試。 |
+| 其他專案使用 8888 | 新啟動時，只有 8888 回報位址已被占用才改試 18888。兩者皆不可用、權限不足或其他必要埠衝突時停止。重跑 `up` 沿用執行中容器的 HLS 埠。管理頁仍在 `127.0.0.1:15050`。 |
+| Snap Docker 拒絕執行 docker-init | [權限檢查](../scripts/docker-access.sh)依 Docker 引擎的資料根目錄辨識 `/var/snap/docker/`。只在確認映像使用 [setpriv 入口](../Dockerfile)後，才將限制生效時機延後至 AppArmor 切換完成。舊映像若缺少入口，請移除 `--no-build` 再執行。 |
+
+[埠檢查](../scripts/check-ports.py)選出的 `MONITOR_HLS_PORT` 同時提供給 [MediaMTX](../src/services/media_runtime.py)、[網頁代理](../src/services/stream_gateway.py)、[來源網址](../src/server.py)和 [Funnel 檢查](../scripts/docker-tailnet.py)。用戶端仍經過受登入保護的 `/proxy/hls/`。不要直接公開原始媒體埠。
+
+Snap Docker 相容流程保留 `init`、主機使用者身分和 `cap_drop: ALL`。監控服務、健康檢查及啟動腳本的狀態與帳號指令都透過 `setpriv --no-new-privs` 執行。其他引擎維持 Docker 層的 `no-new-privileges:true`。更多診斷見[啟動排錯](TROUBLESHOOTING.md#安裝與啟動)。
+
+## 設定頁安裝本機判斷模型
+
+一般 `./run.sh up` 或 `local-up` 在 Linux 啟用[使用者級安裝服務](../scripts/decision_installer.py)。`vlm-model-install.socket` 監聽執行目錄下的 `vlm-model-install.sock`，權限 0600。Docker 透過既有掛載在 `/app/temp` 存取。主機收到請求才由 systemd 啟動同一使用者的服務。不需要 Docker 控制權。自動測試預設略過，指定 `VLM_AUTOTEST=1 VLM_ENABLE_INSTALLER=1` 可一併啟用。
+
+管理員從 JEV 選擇需設定的模型，按「安裝並啟動」。[背景工作](../static/js/decision-install.js)全主機同時一件。SmolVLM、Laya 及文字分類 Qwen 共用本機分類器。已啟動時只檢查和補齊檔案，否則依序準備環境、安裝選定模型、啟動服務並等待健康檢查。SigLIP 2 準備 ONNX 檔案，原生版仍需視覺依賴。Ollama Laya 需要已可用的相容 Ollama。兩階段模型仍需選擇視覺引擎。雲端 Jev 需另設憑證及影像傳送同意。
+
+可用 `systemctl --user status vlm-model-install.socket` 確認監聽狀態，用 `journalctl --user -u vlm-model-install.service` 查主機錯誤。缺少 systemd 使用者工作階段時，監控仍可運作，可沿用下列命令列方式安裝。
+
 ## 模型安裝引導
 
 [Compose](../docker-compose.yml) 採主機網路，預設透過 `http://127.0.0.1:11434` 使用主機 Ollama。容器只呼叫 HTTP API，權重與 GPU 由主機 Ollama 管理，不掛載模型目錄或 Docker socket。已安裝的服務會沿用。缺少 Ollama 時，互動引導會先詢問是否執行官方 Linux 安裝程式，另行確認缺少的系統工具。已安裝但未啟動時，可確認啟動 systemd 服務。非互動模式不代為授權。`./run.sh docker-status` 可檢查容器能否列出所選的本機 Ollama 模型。模型出現在清單只代表連線與檔案正常，仍需在監控頁確認推論。
 
 只有 CPU 的主機建議先用 SigLIP 2 處理多情境。需要畫面解說可先試 Qwen3.5 0.8B。首次載入、輸出長度和主機效能都會影響耗時。若遇到 120 秒逾時，先換小模型。可參考[隔離機驗收數據](ACCEPTANCE.md)。
 
-設定頁可直接下載視覺模型，下載成功後按「使用此模型」。若找不到 Ollama，複製對應指令在主機執行後按「檢查服務」。模型清單空白也可能是服務尚未安裝視覺模型，仍可嘗試下載。
+在「視覺引擎 → Ollama → 模型 → 新增模型…」開啟[安裝操作](../static/js/ollama-install.js)。[官方目錄](https://ollama.com/search?c=vision)在新分頁開啟。介面可從 `ollama run` 或 `ollama pull` 取出單一名稱，只把名稱傳給後端。[安裝服務](../src/services/ollama_models.py)透過本機 [Ollama pull](https://docs.ollama.com/api/pull) 處理一件下載，依各層位元組顯示進度，收到成功訊息後重新列出[本機視覺模型](../src/adapters/ollama_client.py)。不執行貼上的指令、不接受網址、自訂主機或雲端標籤。主機未安裝 Ollama 時，先完成以下主機引導。
 
 在主機執行 `./run.sh models`，或在 `./run.sh menu` 選 `p`。互動式 `docker-setup` 與原生首次使用流程也會詢問是否開啟引導。預設略過。一般 `up` 和 `restart` 不會加裝選用模型。安裝只寫入主機的模型目錄或本機 Ollama，沿用目前服務設定。
 
@@ -103,6 +125,6 @@ export COMPOSE_FILE=docker-compose.yml:config/compose.audio.yml
 - 執行 `./run.sh decision-up`，確認 `curl -fsS http://127.0.0.1:18051/health` 中 `laya.ready` 與 `ready` 分別表示 Laya 及 Qwen 可用。待機時 `loaded=false` 正常。停止用 `./run.sh decision-down`。若 18051 已使用，統一修改 `DECISION_PORT` 並重啟分類器及監控服務。`DECISION_URL` 只覆寫 Qwen 文字服務。
 - 需要 [SmolVLM 版 Laya Vision](https://huggingface.co/thaitea/laya-vision) 時，先確認非商業授權符合用途，再執行 `./run.sh decision-setup --model smolvlm`。以 `smolvlm.ready` 確認安裝。這個選項及下方的 Ollama 隔離套件都要單獨選取，既有 `all` 只含 Laya 和 Qwen。
 - [Ollama Laya](https://ollama.com/library/laya) 可使用本機 Ollama 0.40.4 或更新版本及 `ollama pull laya`。JetPack 6 主機若要保留既有舊版 Ollama，可執行 `./run.sh decision-setup --model ollama-laya`。安裝需要 curl、tar 和 zstd。隔離版只在使用這個判斷模式時開啟本機動態連接埠，使用獨立模型目錄，切換或閒置會釋放。分類器的 `ollama_laya.ready` 只代表隔離套件。
-- VLM 解說、自訂提示及 Qwen 或 Ollama Laya 兩階段模式另需視覺模型。管理員可在「設定」選 Ollama，展開「安裝視覺模型」，確認大小後下載。完成後再選用模型。只允許對本機 Ollama 發起安裝，安裝失敗不會取代原模型。
+- VLM 解說、自訂提示及 Qwen 或 Ollama Laya 兩階段模式另需視覺模型。管理員可在 Ollama 的模型選單新增本機模型。安裝期間與失敗時維持原模型，明確選取後才切換。vLLM 只顯示服務已載入的模型。
 
 [2026 年 9 月 x86 實測](LOCAL_VALIDATION.md) 屬歷史環境。本次 Docker、USB、瀏覽器與模型實測範圍在 [驗收紀錄](ACCEPTANCE.md)。

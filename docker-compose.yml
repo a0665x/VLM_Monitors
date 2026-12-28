@@ -11,9 +11,10 @@ services:
     devices:
       - "${VIDEO_DEVICE:-/dev/video0}:/dev/video0"
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    security_opt: ["no-new-privileges:${MONITOR_DOCKER_NNP:-true}"]
     environment:
       VIDEO_DEVICE: /dev/video0
+      MONITOR_HLS_PORT: "${MONITOR_HLS_PORT:-8888}"
       MTX_MOQ: "no"
       CAMERA_FPS: ${CAMERA_FPS:-30}
       CAMERA_WIDTH: ${CAMERA_WIDTH:-}
@@ -52,7 +53,7 @@ services:
       - ${MONITOR_RUNTIME_DIR:-./temp/docker}:/app/temp
       - ./temp/models/siglip2:/models:ro
     healthcheck:
-      test: ["CMD","curl","-fsS","--max-time","3","http://127.0.0.1:15050/healthz"]
+      test: ["CMD","/usr/bin/setpriv","--no-new-privs","--","curl","-fsS","--max-time","3","http://127.0.0.1:15050/healthz"]
       interval: 10s
       timeout: 5s
       retries: 6

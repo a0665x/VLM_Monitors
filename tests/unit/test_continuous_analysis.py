@@ -50,3 +50,18 @@ def test_continuous_scheduler_does_not_wait_configured_interval(monkeypatch):
     worker.start();worker.join(timeout=1)
     worker.stop();worker.join(timeout=1)
     assert len(calls)==2 and calls[1]-calls[0]<1
+
+
+def test_new_install_captions_enabled_and_explicit_opt_out_survives_timing_change(monkeypatch,tmp_path):
+    state=AppState()
+    monkeypatch.setattr(server,'app_state',state)
+    monkeypatch.setattr(server,'analysis_thread',None)
+    target=tmp_path/'analysis.json'
+    monkeypatch.setattr(server,'ANALYSIS_SETTINGS_PATH',target)
+    client=server.app.test_client()
+    assert state.show_inference_overlay
+    assert client.post('/api/analysis/config',json={'show_inference_overlay':False}).status_code==200
+    assert client.post('/api/analysis/config',json={'continuous_analysis':True}).status_code==200
+    assert client.post('/api/analysis/config',json={'show_inference_overlay':'false'}).status_code==400
+    assert not state.show_inference_overlay
+    assert json.loads(target.read_text())==dict(show_inference_overlay=False,continuous_analysis=True,interval=5)

@@ -196,6 +196,20 @@ def test_direct_resume_only_for_same_local_model(tmp_path,monkeypatch):
         flag.write_text(json.dumps(dict(expires=int(time.time())+delta,model=model)))
         server.resume_local_analysis(state,worker)
         assert not flag.exists() and state.auto_analyze is expected
+    assert state.continuous_analysis
+    worker.set_auto_analyze(False)
+    state.continuous_analysis = False
+    state.analysis_interval = 9
+    flag.write_text(json.dumps(dict(expires=int(time.time())+60,model=state.scoring_model,keep_timing=True)))
+    server.resume_local_analysis(state,worker)
+    assert state.auto_analyze and not state.continuous_analysis and state.analysis_interval == 9
+    worker.set_auto_analyze(False)
+    state.decision_settings['mode'] = 'describe'
+    for mode in ['direct', 'describe']:
+        flag.write_text(json.dumps(dict(expires=int(time.time())+60, model=state.scoring_model,
+                                        mode=mode, keep_timing=True)))
+        server.resume_local_analysis(state, worker)
+        assert state.auto_analyze is (mode=='describe') and not state.continuous_analysis
 
 
 def test_smoke_confirmation_reopens_only_after_real_breaks(monkeypatch):
@@ -247,7 +261,8 @@ def test_phone_join_mid_round_shares_questions_and_keeps_its_own_window(monkeypa
         if len(calls)==1:
             server.upsert_remote_source('phone','Phone')
         return dict(vision_model='Fixture',observations='test',total_ms=42,
-                    results={key:dict(state='present' if remote==(key=='smoke') else 'absent') for key in scenarios})
+                    results={key:dict(state='present' if remote==(key=='smoke') else 'absent',
+                                      probabilities={'present':.9 if remote==(key=='smoke') else .1}) for key in scenarios})
     monkeypatch.setattr(visual_decisions,'evaluate',infer)
     for i in range(4):
         state.latest_frame_at=phone.stamp=time.time()
@@ -256,6 +271,8 @@ def test_phone_join_mid_round_shares_questions_and_keeps_its_own_window(monkeypa
             assert state.source_results[state.local_source_id]['triggers']==['person']
             assert not state.source_results['phone']['triggers']
     assert calls==[False,False,True,False,True,False,True]
+    assert state.source_results['phone']['decision']['sequence']==3
+    assert state.source_results['agx-local']['decision']['same_scores']==4
     assert state.analysis_epoch==epoch and state.auto_analyze
     assert state.source_results['phone']['triggers']==['smoke']
     assert state.source_results[state.local_source_id]['triggers']==['person']
@@ -288,3 +305,115 @@ def test_description_is_per_camera_never_an_event_even_when_text_says_yes(monkey
     assert mobile.camera_snapshot(state)['analysis']['descriptions']=={'phone':'A blue wall.'}
     state.decision_settings['mode']='direct'
     assert mobile.camera_snapshot(state)['analysis']['descriptions']=={}
+
+
+def test_routed_round_new_camera_cv_then_mixed_and_independent_reset(monkeypatch):
+    from services import camera_modes
+    state, phone, worker = site('smolvlm')
+    state.camera_plan = camera_modes.initial(state, 'smolvlm')
+    calls = []
+    async def evaluate(mode, image, scenarios):
+        calls.append(mode)
+        return dict(vision_model=mode, observations='fixture', total_ms=125,
+                    results={'person':{'state':'present','probabilities':{'present':.9}}})
+    async def direct(**kwargs):
+        calls.append(kwargs['frame'].source)
+        return None, SimpleNamespace(risk=False, confidence=.2, verdict='no',
+                                     explanation='Fixture', model='Direct', latency_ms=75), None
+    worker.engine = SimpleNamespace(process_next_frame=direct)
+    monkeypatch.setattr(visual_decisions, 'evaluate', evaluate)
+    worker._analyze()
+    assert calls == ['smolvlm']
+    assert state.source_results['agx-local']['fps'] is None
+    state.camera_plan = camera_modes.updated(state, 'phone', 'direct')
+    state.latest_frame_at = time.time()
+    worker._analyze()
+    assert calls == ['smolvlm','smolvlm','phone']
+    original = state.source_results['agx-local']
+    assert original['fps'] > 0 and original['decision']['source_id'] == 'agx-local'
+    assert state.source_results['phone']['verdict'] == 'no'
+    worker.forget_camera('phone')
+    assert state.source_results == {'agx-local':original}
+    state.camera_plan = camera_modes.updated(state, 'phone', 'smolvlm')
+    state.camera_plan = camera_modes.updated(state, 'agx-local', 'cv')
+    worker.forget_camera('agx-local')
+    worker._analyze()
+    assert calls[-1] == 'smolvlm'
+    assert state.source_results['phone']['decision']['results']['person']['probabilities']['present'] == .9
+    assert state.source_results['phone']['fps'] is None
+
+
+def test_rate_uses_monotonic_completions_and_resets_on_source_epoch(monkeypatch):
+    from services import analysis
+    state, phone, worker = site('laya')
+    values = iter([1.,1.25,2.,3.,4.])
+    monkeypatch.setattr(analysis,'time',SimpleNamespace(monotonic=lambda:next(values)))
+    state.source_results['phone'] = {}
+    def observe(epoch=1):
+        return worker.completion_rate('phone',epoch,'laya',state.sources['phone'],30)
+    assert observe() is None and observe()==4 and observe()==2
+    assert observe(2) is None
+    state.sources['phone'] = dict(state.sources['phone'])
+    assert observe(2) is None
+
+
+def test_camera_assignment_persists_with_revision_and_never_inherits_cloud(tmp_path, monkeypatch):
+    from services import camera_modes
+    state, phone, worker = site('jev')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(server,'app_state',state)
+    monkeypatch.setattr(server,'analysis_thread',worker)
+    monkeypatch.setattr(server,'decision_blocker',lambda settings:None)
+    monkeypatch.setattr(server,'broadcast_status',lambda status:None)
+    state.camera_plan = camera_modes.load(state, 'jev')
+    state.source_results['agx-local'] = {'mode':'jev'}
+    def switch(value,rev,source='phone'):
+        with server.app.test_request_context(json=dict(source_id=source, category=value,camera_revision=rev)):
+            return server.app.make_response(server.set_camera_mode())
+    rev = state.camera_plan['revision']
+    assert camera_modes.mode_for(state,'phone')=='cv'
+    assert switch('cloud',rev).status_code==400
+    assert switch('jev',rev,'missing').status_code==409
+    assert switch('jev',rev).status_code==200
+    assert camera_modes.load(state)['modes']=={'phone':'smolvlm','agx-local':'jev'}
+    assert switch('off',rev).status_code==409
+    assert 'agx-local' in state.source_results and state.analysis_epoch==0
+    assert state.cloud_consent is None
+
+
+def test_smolvlm_pair_preserves_frame_and_camera_identity(monkeypatch):
+    from services import camera_modes
+    state, phone, worker = site('smolvlm')
+    state.camera_plan = camera_modes.updated(state, 'phone', 'smolvlm')
+    calls = []
+    phone.rgb.fill(222)
+    async def pair(images, scenarios):
+        calls.append(images)
+        assert images[0] != images[1]
+        return [dict(camera_count=2, vision_model='Fixture', observations='read', total_ms=80,
+                     results={'person':{'state':label}}) for label in ('present', 'absent')]
+    monkeypatch.setattr(visual_decisions,'evaluate_pair',pair)
+    worker._analyze()
+    worker._analyze()
+    assert len(calls)==1
+    local = state.source_results['agx-local']['decision']
+    remote = state.source_results['phone']['decision']
+    assert remote['camera_count']==2 and remote['frame_id']!=local['frame_id']
+    assert local['results']['person']['state']=='present'
+    assert remote['results']['person']['state']=='absent'
+    assert remote['source_id']=='phone' and local['source_id']=='agx-local'
+
+
+def test_failing_primary_does_not_pause_other_source(monkeypatch):
+    from services import camera_modes
+    state, phone, worker = site('laya')
+    state.camera_plan = camera_modes.updated(state,'phone','siglip2')
+    async def evaluate(mode, image, scenarios):
+        if mode=='laya':
+            raise ValueError('Unavailable')
+        return dict(vision_model='Fixture', observations='read', total_ms=12,
+                    results={'person':{'state':'present'}})
+    monkeypatch.setattr(visual_decisions,'evaluate',evaluate)
+    worker._analyze()
+    assert state.auto_analyze and state.source_results['agx-local']['error']
+    assert state.source_results['phone']['decision']['results']['person']['state']=='present'

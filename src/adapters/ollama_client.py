@@ -38,6 +38,8 @@ def _model_capabilities(base_url: str, model: str, digest: str):
         response = client.post(f"{base_url}/api/show", json={"name": model})
         response.raise_for_status()
         details = response.json()
+    if details.get("remote_model") or details.get("remote_host"):
+        return frozenset()
     capabilities = details.get("capabilities")
     if isinstance(capabilities, list):
         return frozenset(capabilities)
@@ -259,6 +261,8 @@ class OllamaClient:
                 return [m["name"] for m in models]
             filtered = []
             for item in models:
+                if item.get("remote_model") or item.get("remote_host"):
+                    continue
                 name, digest = item["name"], item.get("digest")
                 try:
                     inspect = _model_capabilities if digest else _model_capabilities.__wrapped__

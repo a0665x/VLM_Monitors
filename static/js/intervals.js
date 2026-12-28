@@ -29,7 +29,7 @@ const MonitorIntervals = (() => {
                 previous.end=stamp;
                 previous.samples++;
                 previous.peak=Math.max(previous.peak||0,measurement.peak||0);
-                return;
+                return previous;
             }
             const row={id:'tab-'+(++this.serial),local:true,source,category,session,
                 start:stamp,end:stamp,runs:1,samples:1,...measurement};
@@ -39,13 +39,18 @@ const MonitorIntervals = (() => {
                 const removed=this.rows.shift();
                 if(this.open.get(removed.source)===removed)this.break(removed.source);
             }
+            return row;
         }
         answers(data){
-            if(!data.auto_analyze || data.last_inference_error){this.break();return;}
+            if(!data.auto_analyze || (!data.camera_modes && data.last_inference_error)){
+                for(const [id,row] of this.open)if(row.category!=='motion')this.break(id);
+                return;
+            }
             const wait=data.continuous_analysis?0:Number(data.analysis_interval)||0;
             const results=data.source_results||{};
-            for(const source of this.open.keys())if(!results[source])this.break(source);
+            for(const [source,row] of this.open)if(!results[source] && row.category!=='motion')this.break(source);
             for(const [source,r] of Object.entries(results)){
+                if(this.open.get(source)?.category==='motion')continue;
                 if(!r || r.error || r.mode!=='direct' || !['yes','no'].includes(r.verdict)){
                     this.break(source);continue;
                 }
@@ -55,7 +60,7 @@ const MonitorIntervals = (() => {
         }
         visible(mode,source,start,end,server){
             if(mode==='describe')return [];
-            if(mode!=='cv' && mode!=='direct')return server.filter(r=>r.category!=='custom');
+            if(mode!=='cv' && mode!=='direct')return server.filter(r=>r.category!=='custom' && r.category!=='motion');
             const rows=this.rows.filter(r=>r.source===source && r.end>=start && r.start<end &&
                 (mode==='cv')===(r.category==='motion'));
             if(mode==='direct'){
@@ -72,12 +77,16 @@ const MonitorIntervals = (() => {
                 return [...yes,...rows.filter(r=>r.category!=='yes' ||
                     !yes.some(y=>r.start>=y.start && r.end<=y.end))].sort((a,b)=>a.start-b.start);
             }
-            return rows;
+            const liveIds=new Set(rows.map(r=>r.id));
+            const recorded=server.filter(r=>r.category==='motion' && !liveIds.has(r.id));
+            return [...rows,...recorded.map(r=>({...r,local:true}))].sort((a,b)=>a.start-b.start);
         }
     }
     // Use the existing, account-scoped recording lookup. Do not bridge outages or
     // present neighbouring recordings as footage of a missing event.
     function review(data,trigger,end,recording,now){
+        recording=data.loop_recording??recording;
+        now=data.server_time??now;
         const start=trigger-10, stop=end+10;
         const all=data.clips||[];
         const hit=all.findIndex(c=>c.start<=end && c.end>trigger);

@@ -6,7 +6,7 @@ from urllib import request as urllib_request, error as urllib_error
 import httpx
 from flask import Blueprint, Response, jsonify, request
 
-from services.client_network import rewrite_location
+from services.client_network import hls_port, rewrite_location
 
 logger = logging.getLogger(__name__)
 media = Blueprint('media', __name__)
@@ -45,7 +45,7 @@ def proxy_hls(resource: str):
     """Proxy MediaMTX HLS assets through the UI origin for remote HTTPS clients."""
     if not re.fullmatch(r'[a-zA-Z0-9_./-]+',resource) or '..' in resource:
         return jsonify(error='Invalid HLS path'),400
-    upstream = f"http://127.0.0.1:8888/{resource.lstrip('/')}"
+    upstream = f"http://127.0.0.1:{hls_port()}/{resource.lstrip('/')}"
     if request.query_string:
         upstream += "?" + request.query_string.decode("ascii")
     upstream_headers = {}

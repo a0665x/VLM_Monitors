@@ -22,7 +22,6 @@ COPY config/mediamtx.local.yml config/
 COPY scripts/ scripts/
 COPY static/ static/
 RUN mkdir -p temp data
-CMD ["python","-m","gunicorn","--workers","1","--threads","12","--timeout","180","--graceful-timeout","8","--bind","127.0.0.1:15050","src.wsgi:app"]
 
 FROM runtime AS test
 COPY requirements-dev.txt .
@@ -33,3 +32,7 @@ COPY pytest.ini run.sh ./
 CMD ["python","-m","pytest","-q","-rs"]
 
 FROM runtime AS monitor
+# Set no_new_privs after the container's AppArmor profile has been applied.
+RUN test -x /usr/bin/setpriv
+ENTRYPOINT ["/usr/bin/setpriv","--no-new-privs","--"]
+CMD ["python","-m","gunicorn","--workers","1","--threads","12","--timeout","180","--graceful-timeout","8","--bind","127.0.0.1:15050","src.wsgi:app"]

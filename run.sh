@@ -25,25 +25,25 @@ case "${1:-help}" in
     cat <<'HELP'
 VLM Monitor — Linux ARM64 / x86_64
   ./run.sh menu
-  ./run.sh models [--model ID] [--dry-run|--check]  逐步選擇、預覽或檢查本機模型
-  ./run.sh verify [--dry-run]              以獨立測試站循環驗證 USB 與 WebRTC 操作
-  ./run.sh docker-first [--dry-run]         首次安裝，選擇模型並啟動監控
-  ./run.sh docker-install [--dry-run]       Docker Engine 與 Compose 安裝引導
-  ./run.sh docker-setup [--dry-run]         檢查裝置、下載模型、建置、啟動及首次登入
+  ./run.sh models [--model ID] [--dry-run|--check]  Select, preview or check local models
+  ./run.sh verify [--dry-run]              Test USB and WebRTC on an isolated host
+  ./run.sh docker-first [--dry-run]         Choose a model and start monitoring
+  ./run.sh docker-install [--dry-run]       Docker Engine Install Docker Engine and Compose
+  ./run.sh docker-setup [--dry-run]         Check hardware, prepare models, build and start
   ./run.sh docker-up [--no-build] [--follow] [--tailscale|--no-tunnel|--ngrok]
-  ./run.sh docker-account                   僅在主機顯示首次設定碼
-  ./run.sh docker-tailnet                   啟用私人 HTTPS 和 WebRTC 手機掃碼
+  ./run.sh docker-account                   Show the setup code on the host only
+  ./run.sh docker-tailnet                   Enable private HTTPS and QR pairing via WebRTC
   ./run.sh docker-status|docker-logs|docker-down
   ./run.sh up|restart|down_up|rebuild|status|logs|stop|down|destroy
   ./run.sh setup --arch x86_64|aarch64 [--dry-run] [--vllm]
   ./run.sh account-setup
   ./run.sh local-up|local-restart|local-down|local-status|local-logs|local-tailnet
   ./run.sh vllm-up|vllm-down|vllm-status|vllm-logs
-  ./run.sh decision-setup [--model laya|qwen|smolvlm|ollama-laya|all]   安裝本機分類器與權重，all 只含 laya 與 qwen
+  ./run.sh decision-setup [--model laya|qwen|smolvlm|ollama-laya|all]   Install local classifiers. The all option includes laya and qwen only.
   ./run.sh decision-up|decision-down|decision-status|decision-logs
 
-預設只在 http://127.0.0.1:15050 服務。原生服務與 Docker 請擇一啟動。
-docker-down 保留帳號與錄影。destroy 另外移除本專案的 Compose 映像。
+The default address is http://127.0.0.1:15050. Run one deployment at a time, native or Docker.
+docker-down keeps accounts and recordings. destroy also removes this project’s Compose images.
 HELP
     ;;
   *) echo 'Unknown command. See ./run.sh help' >&2; exit 2 ;;

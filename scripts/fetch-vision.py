@@ -24,25 +24,31 @@ def digest(path):
     return h.hexdigest()
 
 
-def install(folder, check=False):
+def install(folder, check=False, progress=None):
     for name, expected in FILES.items():
         path = folder / name
         if path.is_file() and digest(path) == expected:
+            if progress: progress.complete()
             print('Verified', name)
             continue
         if check:
             raise SystemExit(f'Missing or damaged {name}. Run python3 scripts/fetch-vision.py')
-        print('下載 SigLIP 2 並核對 SHA-256 ·', name, flush=True)
+        print('Downloading SigLIP 2 and verifying SHA-256 ·', name, flush=True)
         path.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(dir=path.parent, delete=False) as f:
             tmp = Path(f.name)
         try:
-            subprocess.run(['curl','-fSL','--progress-bar' if os.isatty(2) else '-sS','--retry','3','--max-time','1200',
-                            f'{BASE}/{name}', '-o', str(tmp)],check=True)
+            command = ['curl','-fSL','--progress-bar' if os.isatty(2) else '-sS','--retry','3','--max-time','1200',
+                            f'{BASE}/{name}', '-o', str(tmp)]
+            if progress:
+                progress.download(command, tmp)
+            else:
+                subprocess.run(command, check=True)
             if digest(tmp) != expected:
                 raise SystemExit(f'Checksum failed for {name}')
             tmp.chmod(0o644)
             os.replace(tmp,path)
+            if progress: progress.complete()
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -52,4 +58,5 @@ if __name__ == '__main__':
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--dir', type=Path, default=Path('temp/models/siglip2'))
     opts = parser.parse_args()
-    install(opts.dir, opts.check)
+    from weight_progress import WeightProgress
+    install(opts.dir, opts.check, WeightProgress(len(FILES)))

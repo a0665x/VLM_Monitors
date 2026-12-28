@@ -69,6 +69,7 @@ def active_custom(settings):
 
 def display_settings(settings):
     """Broadcast only names and ids. The editor loads conditions separately."""
+    settings = {'score_threshold': triggers.DEFAULT_SCORE_THRESHOLD, **settings}
     if 'custom_scenarios' not in settings:
         return settings
     return {**settings, 'custom_scenarios': [dict(id=r['id'], name=r['name']) for r in settings['custom_scenarios']]}
@@ -85,6 +86,11 @@ def validate_settings(data):
     settings = {'mode': data['mode'], 'scenarios': selected}
     if custom:
         settings['custom_scenarios'] = custom
+    if 'score_threshold' in data:
+        threshold = data['score_threshold']
+        if type(threshold) is not int or not 0 <= threshold <= 100:
+            raise ValueError('Score threshold must be an integer from 0 to 100.')
+        settings['score_threshold'] = threshold
     if 'smoothing' in data:
         preset = data['smoothing']
         if not isinstance(preset, str) or preset not in triggers.WINDOWS:

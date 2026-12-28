@@ -1,4 +1,33 @@
-# 平台驗收紀錄 · 2026-12-27
+# 平台驗收紀錄 · 2026-12-28
+
+## 2026-12-28 · 短事件、獨立熱圖與語言
+
+| 驗收 | 條件與結果 |
+| --- | --- |
+| [B43](BDD.md) 封存前點擊 | 隔離 Chromium 暫時隱藏已產生的合成片段。點時間軸後顯示儲存中，關閉後停止查詢。重新開啟並預約播放，片段就緒後自動播放。未預約時只更新預覽。另以 [回放流程](../tests/integration/replay-browser.cjs) 驗證跨段、定位及手機操作。 |
+| [真實分段器](../tests/integration/loop_stream.py) | 兩個無外網容器各自發送合成 RTSP。H.264 封存 4、4、1.46 秒，VP8 封存 4、4、1.50 秒。停止後最後短段可解碼。這是固定關鍵影格條件下的結果。 |
+| [B44](BDD.md) 連續熱圖 | [九項影格測試](../tests/ui/scene.cjs)通過。歷史差值可維持事件但不會留在熱圖。合成畫面在 [1440 px](../docs/assets/ui-continuous-20261228/visitor-desktop.png) 和 [390 px](../docs/assets/ui-continuous-20261228/visitor-mobile.png) 量測熱圖與影像沒有交集。 |
+| [B45](BDD.md) 語言與存檔 | [隔離瀏覽器](../tests/integration/locale.cjs)偏好繁中，首次載入英文。選擇繁中後重整保留，跨分頁可更新開啟的錄影確認視窗和儲存提示。另檢查主機、手機連線、回放、輔助標籤、提示詞和自訂相機名稱。 |
+| 回歸與部署 | 隔離副本 264 項 Python 測試、npm test 與 Chromium 的 scene、intervals、locale、profile、actions、layout 流程通過。重新建置 Docker 後健康檢查 ready，USB 串流與 WebRTC 就緒，HLS 沿用 18888。核對服務提供的兩份 CV 程式、語系程式與字典、回放程式及樣式，均與工作樹相符。未使用正式帳號的錄影片段做回放測試。 |
+
+## 2026-12-28 · CV 異動與個人錄影
+
+本機工作樹以 `33da866` 為基底。這次分別驗證[異動偵測](ANALYSIS.md#cv-多時間間隔絕對差分)、[個人錄影](ACCOUNTS_ARCHIVE.md#cv-異動區間)及 [B40 至 B42](BDD.md)。完整 Python 回歸在隔離的程式副本執行，262 項通過。以下區分測試資料與實際主機。
+
+| 驗證環境 | 操作 | 觀察結果 |
+| --- | --- | --- |
+| Node 合成影格 | `npm test` 中的 [8 項 CV 測試](../tests/ui/scene.cjs) | 人物進出可分段，靜止後回穩。平移、轉場及緩慢漂移可觸發。單次閃光和微小雜訊未觸發。時間中斷與不同鏡頭的歷史分開。 |
+| 隔離 Chromium 與合成串流 | `node tests/integration/vision-browser.cjs --scene-only`，另跑 `--intervals-only` | 在 1440、390、320 px 檢查介面與敏感度操作。鏡頭移動、人物進入與離開依序出現三段，重新載入後仍有三段，從錄影回放可播放測試影片。[回放畫面](../docs/assets/ui-motion-20261228/replay-cv.png) |
+| 隔離錄影資料庫 | [個人異動測試](../tests/behavior/test_dvr.py) | 拒絕無 CSRF、錯誤來源及失效版本。重送未縮短區間，另一帳號和一般 AI 時間軸都看不到該段，刪除事件後未留下孤立區間。 |
+
+這組瀏覽器結果使用合成影像。實體相機的夜間雜訊、逆光、輕微晃動與不同裝置的檢出率仍待量測。尚未比較 SuperPoint 或光流法。
+
+## 2026-12-28 · Docker 啟動與相機串流
+
+1. 主機已有其他服務監聽 `127.0.0.1:8888`。舊版埠檢查中止，更新後選到 18888。使用 MediaMTX v1.21.1 與 Flask 測試用戶端查詢 `/proxy/hls/camera/` 回 HTTP 200。模擬 Docker 的啟動測試另確認重跑可沿用已選埠，缺少相機節點會在建立容器前中止。
+2. Snap Docker 29.10.0 建置成功後，容器以 255 反覆退出，記錄顯示 `exec /sbin/docker-init: operation not permitted`，當時沒有健康檢查紀錄。停用 init 後 Python 也無法執行。隔離容器使用 `/bin/true` 對照一般使用者與 root，兩者都只在提前套用 `no-new-privileges` 時失敗。核心記錄顯示 AppArmor 對 `snap.docker.dockerd` 拒絕執行，原因為 `no new privs`。
+3. 依[啟動檢查](SERVICE.md#docker-啟動檢查)調整限制生效的順序，再於主機執行 `VLM_AUTOTEST=1 ./run.sh up`，略過顯示一次性設定碼。實測容器 `healthy`，觀察時重啟次數為 0，`/healthz` 回報就緒、`/setup` 回 HTTP 200。SigLIP 2 完成準備，MediaMTX 和 USB 相機均在串流。8888 的既有服務仍在監聽，HLS 和管理頁分別使用 18888、15050。
+4. 主機容器套用 `docker-default`，未開啟特權模式。Python、MediaMTX 和 GStreamer 的 UID 為 1000，均讀到 `NoNewPrivs=1` 且有效 capabilities 為零。這次驗證未建立管理員帳號，也沒有測試實體手機遠端觀看。
 
 ## 2026-12-27 · 新主機安裝與操作恢復
 

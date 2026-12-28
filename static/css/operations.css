@@ -240,9 +240,6 @@ summary { cursor: pointer; min-height: 44px; padding-block: var(--space-03); }
 
 .monitor-mode { display: grid; gap: var(--space-02); margin-top: 12px; grid-column: 1/-1; min-width: 0; }
 .monitor-mode #monitor-category { font-size: var(--type-footnote); color: var(--secondary); }
-#install-ollama { margin: var(--space-05) 0; padding-top: 12px; border-top: 1px solid var(--edge); }
-#install-ollama summary { cursor: pointer; color: var(--action); padding: var(--space-03) 0; }
-#install-start { margin-top: 12px; }
 .describing :is(#prompt-workspace,#scenario-mode-hint,.scenario-grid,.scenario-note,.scenario-workspace > .section-heading,#notification-controls) { display: none !important; }
 #describe-question { line-height: 1.6; resize: vertical; font-size: var(--type-callout); }
 #describe-settings h2 { font-size: var(--type-headline); margin: 0 0 8px; }
@@ -274,9 +271,6 @@ summary { cursor: pointer; min-height: 44px; padding-block: var(--space-03); }
 #analysis-profile .profile-header { gap:8px; }
 #analysis-profile .engine-fields > div { min-width:0; }
 #analysis-profile :is(.profile-categories label,.engine-settings) { min-width:0; }
-.voice-entry { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:var(--space-03) 0; color:var(--secondary); font-size:var(--type-footnote); }
-.voice-entry .btn { width:auto; min-height:40px; margin:0; }
-.voice-entry button[aria-pressed=true] { color:#ffb1ae; border-color:#ff7775; }
 .host-app #prompt-workspace .helper-copy { margin:var(--space-03) 0; }
 .host-app .source-tile-stream { isolation:isolate; }
 .source-tile[data-detection=detecting] { --signal:var(--ok); }
@@ -338,11 +332,10 @@ summary { cursor: pointer; min-height: 44px; padding-block: var(--space-03); }
 }
 .source-tile:has(.description-caption.active) .detection-badge { top:auto; bottom:44px; }
 .source-stream-overlay.description-caption:not(.active) { display:none; }
-.describing #describe-add,.describing #threshold-slider,.describing :is(label[for=threshold-slider],#threshold-value),
+.describing #threshold-slider,.describing :is(label[for=threshold-slider],#threshold-value),
 .describing [data-target=notification-settings],.describing #device-settings :is(.toggle-group,select:disabled) {
   opacity:.55; cursor:not-allowed;
 }
-.describing #describe-add { min-height:40px; }
 #event-timeline.recording-only :is(.timeline-nav,.timeline-grid,.timeline-footer,#timeline-ranges,#timeline-available) {
   display:none;
 }

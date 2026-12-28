@@ -55,29 +55,31 @@
  }
  function playbackSignature(){
   const u=data?.usage;
-  return JSON.stringify([u?.latest,u?.oldest,u?.clips,u?.latest_clip,u?.n,data?.events?.[0]?.id,i18n.language]);
+  return JSON.stringify([u?.latest,u?.oldest,u?.clips,u?.latest_clip,u?.n,data?.events?.[0]?.id,data?.events?.[0]?.end,i18n.language]);
  }
+ const cameraConfig=source=>data.recordings ? data.recordings[source]?.config : data.config;
  function recordingState(){
   if(!data)return;
   const source=el('archive-source').value;
+  const config=cameraConfig(source);
   const toggle=el('archive-enabled');
-  toggle.checked=!!data.config?.enabled&&data.config.source_id===source;
+  toggle.checked=!!config?.enabled&&config.source_id===source;
   uiActions.busy(toggle,changing);
   toggle.title=!toggle.checked&&!sources.some(s=>s.id===source&&s.ready===true) ? t(uiActions.offline) : '';
   const mode=el('record-mode');
-  const nextKey=JSON.stringify([source,data.config?.source_id,data.config?.mode]);
+  const nextKey=JSON.stringify([source,config?.source_id,config?.mode]);
   if(nextKey!==modeKey){
    modeKey=nextKey;
-   mode.value=data.config?.mode||'loop';
+   mode.value=config?.mode||'loop';
   }
   mode.disabled=changing;
   el('archive-source').disabled=changing;
   i18n.text(el('empty-hint'),toggle.checked&&calendar.value===localDay(new Date())
     ? 'Waiting for the first recording…' : 'Choose another day or start recording.');
-  const activeSource=sources.find(s=>s.id===data.config?.source_id);
-  const active=activeSource?i18n.sourceLabel(activeSource):data.source_labels?.[data.config?.source_id]||data.config?.source_id;
-  el('recording-state').textContent=data.config?.enabled ?
-   t(data.error?'Check recording':'Recording')+' · '+active+' · '+t(data.config.mode==='loop'?'Loop recording':'Timelapse') : t('Recording is off');
+  const activeSource=sources.find(s=>s.id===config?.source_id);
+  const active=activeSource?i18n.sourceLabel(activeSource):data.source_labels?.[config?.source_id]||config?.source_id;
+  el('recording-state').textContent=config?.enabled ?
+   t((data.recordings?data.recordings[source]?.error:data.error)?'Check recording':'Recording')+' · '+active+' · '+t(config.mode==='loop'?'Loop recording':'Timelapse') : t('Recording is off');
  }
  function showExport(){
   const state=data?.job?.state;
@@ -94,19 +96,23 @@
   const id=++refreshId, next=await request('/api/archive');
   if(id!==refreshId)return;
   data=next;
+  renderArchive();
+  await loadDay(daySignature!==playbackSignature());
+ }catch(e){message(e.message);}}
+ function renderArchive(){
+  if(!data)return;
   const chosen=seek?targetSource:el('archive-source').value;
   const ids=new Map(sources.map(s=>[s.id,i18n.sourceLabel(s)]));
   // Preserve the selected camera when its publisher disappears. Do not silently
   // switch the recording checkbox to the host camera.
-  for(const id of [data.config?.source_id,...(data.recorded_sources||[])]){
+  for(const id of [data.config?.source_id,...Object.keys(data.recordings||{}),...(data.recorded_sources||[])]){
     if(id&&!ids.has(id))ids.set(id,(data.source_labels?.[id]||id)+' · '+t('Offline')+' · '+id.slice(-4));
   }
   const sourceKey=JSON.stringify([...ids]);if(el('archive-source').dataset.options!==sourceKey){el('archive-source').replaceChildren(...[...ids].map(([id,label])=>new Option(label,id)));el('archive-source').dataset.options=sourceKey;}el('archive-source').value=ids.has(chosen)?chosen:ids.has(data.config?.source_id)?data.config.source_id:[...ids.keys()][0]||'';recordingState();message(data.error|| (data.storage?.paused?'Host disk space is low. Recording paused.':''));
   el('retention').textContent=`${t('Retention')}: ${data.retention_days} ${t('days')}`;el('usage-meter').value=100*data.usage.bytes/data.quota_bytes;el('usage').textContent=`${(data.usage.bytes/1048576).toFixed(1)} / ${(data.quota_bytes/1048576).toFixed(0)} MB`;
   const dayKey=JSON.stringify(data.days.map(d=>d.day));if(el('export-day').dataset.options!==dayKey){const old=el('export-day').value;el('export-day').replaceChildren(...data.days.map(d=>new Option(d.day,d.day)));if(data.days.some(d=>d.day===old))el('export-day').value=old;el('export-day').dataset.options=dayKey;}
   showExport();
-  await loadDay(daySignature!==playbackSignature());
- }catch(e){message(e.message);}}
+ }
  el('archive-source').onchange=()=>{recordingState();loadDay();};
  calendar.onchange=()=>chooseDay(calendar.value);
  for(const [id,step] of [['previous-day',-1],['next-day',1]])el(id).onclick=()=>{
@@ -118,7 +124,7 @@
   if(changing || !data)return;
   changing=true;
   refreshId++;
-  const source=el('archive-source').value, config=data.config;
+  const source=el('archive-source').value, config=cameraConfig(source);
   const label=id=>{
    const current=sources.find(s=>s.id===id);
    return current ? i18n.sourceLabel(current) : data.source_labels?.[id]||id;
@@ -127,9 +133,9 @@
   el('record-mode').value=original;
   recordingState();
   try {
-   const result=await uiActions.record({source,label:label(source),enabled,mode,config,
+   const result=await uiActions.record({source,label:label(source),enabled,mode,config,independent:!!data.recordings,
      previous:label(config?.source_id),ready:sources.some(s=>s.id===source && s.ready===true)});
-   if(result){data.config=result.config; modeKey='';}
+   if(result){data.config=result.config;data.recordings=result.recordings;modeKey='';}
   }catch(e){await uiActions.notice(e.message);}
   finally {
    changing=false;
@@ -174,10 +180,10 @@
  sync();
  let nextPoll=0;
  setInterval(()=>{
-  const active=data?.job?.state==='working'||data?.config?.enabled;
+  const active=data?.job?.state==='working'||data?.config?.enabled||Object.values(data?.recordings||{}).some(r=>r.config.enabled);
   if(active||Date.now()>=nextPoll){nextPoll=Date.now()+10000;sync();}
  },2000);
- document.addEventListener('language-changed',sync);
+ document.addEventListener('language-changed',()=>{renderArchive();sync();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)player.pause();else sync();});
  window.addEventListener('pagehide',player.pause);
 })();

@@ -10,16 +10,16 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-VISION = '需要先有視覺模型讀圖。可在「設定 → 安裝視覺模型」安裝，或從模型清單選擇 Ollama 視覺模型。'
-OLLAMA = '使用本機 Ollama。下載大小依版本而異，可先在設定頁查看容量。'
+VISION = 'Requires a vision model. Install one in Settings or select an Ollama vision model.'
+OLLAMA = 'Uses local Ollama. Download size varies by version. Check sizes in Settings.'
 # IDs are also the complete allowlist for non-interactive use.
 MODELS = {
-    'siglip2': ('JEV · SigLIP 2', 'Docker 預設，CPU，約 785 MB。原生環境另需 requirements-vision.txt。'),
-    'smolvlm': ('JEV · Laya Vision SmolVLM 201M', '直接讀圖，約 810 MB。請先確認符合非商業授權 CC BY-NC-SA 4.0。'),
-    'laya': ('JEV · Laya Vega + Qwen3.5', '直接讀圖，含讀圖模型，約 1.84 GB。'),
-    'qwen': ('JEV · Qwen2.5 1.5B 文字分類', '約 3.1 GB。' + VISION),
-    'ollama:laya': ('JEV · Ollama Laya', '需本機 Ollama 0.40.4 以上。' + VISION),
-    'ollama-laya': ('JEV · 隔離版 Ollama Laya', '僅 JetPack 6，另需 tar 與 zstd。' + VISION),
+    'siglip2': ('JEV · SigLIP 2', 'Docker default. CPU, about 785 MB. Native installations also require requirements-vision.txt.'),
+    'smolvlm': ('JEV · Laya Vision SmolVLM 201M', 'Direct image analysis, about 810 MB. Check the noncommercial CC BY-NC-SA 4.0 license first.'),
+    'laya': ('JEV · Laya Vega + Qwen3.5', 'Direct image analysis, about 1.84 GB including the vision model.'),
+    'qwen': ('JEV · Qwen2.5 1.5B text classifier', 'About 3.1 GB. ' + VISION),
+    'ollama:laya': ('JEV · Ollama Laya', 'Requires local Ollama 0.40.4 or later. ' + VISION),
+    'ollama-laya': ('JEV · Isolated Ollama Laya', 'JetPack 6 only. Also requires tar and zstd. ' + VISION),
     'ollama:qwen3-vl:2b': ('VLM · Qwen3 VL 2B', OLLAMA),
     'ollama:qwen3.5:0.8b-q8_0': ('VLM · Qwen3.5 0.8B', OLLAMA),
     'ollama:qwen3.5:2b-q4_K_M': ('VLM · Qwen3.5 2B', OLLAMA),
@@ -28,12 +28,12 @@ MODELS = {
 
 
 def catalog(first=False):
-    print('步驟 1/3  選擇用途與模型（容量不含執行環境）')
-    print('只有 CPU？情境偵測建議 SigLIP 2。畫面解說先試 Qwen3.5 0.8B，較大的視覺模型可能逾時。')
+    print('Step 1/3  Choose a task and model (sizes exclude the runtime)')
+    print('CPU only? Try SigLIP 2 for detection or Qwen3.5 0.8B for descriptions. Larger vision models may time out.')
     for number, (key, (name, note)) in enumerate(MODELS.items(), 1):
         print(f'{number:2}) {name}  [{key}]\n    {note}')
-    print('CV 定點變化在網頁執行，無須權重。雲端 Jev 另需金鑰與傳輸授權。')
-    print(' 0) 取消安裝' if first else ' 0) 略過，保留目前設定')
+    print('CV runs in the browser without model weights. Cloud Jev requires a key and permission to transfer images.')
+    print(' 0) Cancel installation' if first else ' 0) Skip and keep current settings')
 
 
 def command(key, check):
@@ -53,7 +53,7 @@ def install_model(key, check=False):
         if not check and (sys.stdin.isatty() or not shutil.which('ollama')):
             subprocess.run(['bash', 'scripts/model-prereqs.sh', 'ollama'], cwd=ROOT, check=True)
         if not shutil.which('ollama'):
-            raise RuntimeError('找不到 ollama。請從互動終端執行 ./run.sh models。')
+            raise RuntimeError('Ollama not found. Run ./run.sh models in an interactive terminal.')
     subprocess.run(command(key, check), cwd=ROOT, env=env, check=True)
 
 
@@ -72,7 +72,7 @@ def classifier(key):
         except (OSError, ValueError):
             pass
         time.sleep(1)
-    raise RuntimeError('分類服務尚未就緒。請執行 ./run.sh decision-logs 檢查。')
+    raise RuntimeError('Classifier is still starting. Check ./run.sh decision-logs.')
 
 
 def choose(keys, prompt):
@@ -80,7 +80,7 @@ def choose(keys, prompt):
     if choice == '0':
         return None
     if choice not in {str(i) for i in range(1, len(keys)+1)}:
-        raise ValueError('請輸入清單中的編號。')
+        raise ValueError('Enter a number from the list.')
     return list(keys)[int(choice)-1]
 
 
@@ -89,33 +89,33 @@ def first_model(runtime):
     decision = runtime/'decision-settings.json'
     engine = runtime/'engine-settings.json'
     if decision.exists() or engine.exists():
-        raise SystemExit('已存在模型設定，保留目前選擇。')
+        raise SystemExit('Existing model settings found. Keeping your current selection.')
     while True:
         catalog(first=True)
         try:
-            key = choose(MODELS, '首次模型 [1] ')
+            key = choose(MODELS, 'Initial model [1] ')
             if key is None:
-                raise SystemExit('已取消，尚未啟動監控。')
+                raise SystemExit('Cancelled. The monitor has not started.')
             if key == 'siglip2':
-                print('將下載並驗證 SigLIP 2，使用 CPU 進行情境偵測。')
+                print('Downloading and verifying SigLIP 2 for CPU-based scenario detection.')
                 return
             vision = None
             if key == 'ollama-laya':
                 subprocess.run(['bash', 'scripts/model-prereqs.sh', 'jetpack-check'], cwd=ROOT, check=True)
             if key in ('qwen', 'ollama:laya', 'ollama-laya'):
-                print('文字分類還需一個讀圖模型。')
+                print('Text classification also requires a vision model.')
                 options = [x for x in MODELS if x.startswith('ollama:') and x != 'ollama:laya']
                 for i, item in enumerate(options, 1):
                     print(f'{i}) {MODELS[item][0]}')
-                vision = choose(options, '讀圖模型 [1]，0 返回 ')
+                vision = choose(options, 'Vision model [1] or 0 to go back ')
                 if not vision:
                     continue
             elif key.startswith('ollama:'):
                 vision = key
-            print('首次啟用', MODELS[key][0], MODELS[vision][0] if vision and vision != key else '')
+            print('Initial selection', MODELS[key][0], MODELS[vision][0] if vision and vision != key else '')
             if key in ('smolvlm', 'laya', 'qwen', 'ollama-laya'):
-                print('將安裝分類環境並啟用本機 systemd 使用者服務。')
-            if input('安裝所選模型與依賴？[y/N] ').strip().lower() not in ('y', 'yes'):
+                print('This installs the classifier runtime and enables a local systemd user service.')
+            if input('Install selected models and dependencies? [y/N] ').strip().lower() not in ('y', 'yes'):
                 continue
             if vision and vision != key:
                 install_model(vision)
@@ -125,7 +125,7 @@ def first_model(runtime):
             mode = {'qwen':'parallel_decision', 'ollama-laya':'ollama_laya',
                     'ollama:laya':'ollama_laya'}.get(key, 'describe' if vision else key)
         except (subprocess.CalledProcessError, RuntimeError, ValueError, OSError) as exc:
-            print(f'尚未套用模型。{exc}\n可以重試，或選 1 使用 SigLIP 2。', file=sys.stderr)
+            print(f'Model not applied. {exc}\nTry again or choose 1 for SigLIP 2.', file=sys.stderr)
             continue
 
         created = []
@@ -141,64 +141,64 @@ def first_model(runtime):
             for path in created:
                 path.unlink(missing_ok=True)
             raise
-        print('首次模型已準備好。開啟監控頁後可在設定切換。')
+        print('Initial model ready. You can switch models in Settings.')
         return
 
 
 def main():
-    parser = argparse.ArgumentParser(description='選用模型安裝與檔案檢查')
+    parser = argparse.ArgumentParser(description='Install optional models or check local files')
     parser.add_argument('--model', choices=MODELS)
     action = parser.add_mutually_exclusive_group()
-    action.add_argument('--dry-run', action='store_true', help='只顯示用途或所選安裝計畫')
-    action.add_argument('--check', action='store_true', help='只檢查本機模型檔，需指定 --model')
+    action.add_argument('--dry-run', action='store_true', help='Preview the available tasks or selected installation')
+    action.add_argument('--check', action='store_true', help='Check local model files only. Requires --model')
     parser.add_argument('--onboard', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.onboard:
         if args.model or args.check or args.dry_run or not sys.stdin.isatty():
-            parser.error('首次模型選擇需要互動終端')
+            parser.error('Initial model selection requires an interactive terminal')
         first_model(args.onboard)
         return 0
     key = args.model
     if args.check and not key:
-        parser.error('--check 需要 --model')
+        parser.error('--check requires --model')
     if not key:
         catalog()
         if args.dry_run or not sys.stdin.isatty():
-            print('預覽單一項目可執行 ./run.sh models --model smolvlm --dry-run')
+            print('Preview a single item with ./run.sh models --model smolvlm --dry-run')
             return 0
-        choice = input('選擇編號 [0] ').strip()
+        choice = input('Choose a number [0] ').strip()
         if choice in ('', '0'):
             return 0
         if choice not in {str(i) for i in range(1, len(MODELS)+1)}:
-            parser.error('請選擇清單中的編號')
+            parser.error('Choose a number from the list')
         key = list(MODELS)[int(choice)-1]
 
     else:
-        print('步驟 1/3  已選擇 ' + key)
+        print('Step 1/3  Selected ' + key)
     cmd = command(key, args.check)
     name, note = MODELS[key]
-    print(f'步驟 2/3  {name}\n{note}\n{shlex.join(cmd)}')
+    print(f'Step 2/3  {name}\n{note}\n{shlex.join(cmd)}')
     if key.startswith('ollama:'):
-        next_step = '進入設定選用已安裝的模型。用 ollama list 檢查本機清單。'
+        next_step = 'Select the installed model in Settings. Check local models with ollama list.'
     elif key == 'siglip2':
-        next_step = '執行 ./run.sh docker-setup 或在已啟動的主機設定選 SigLIP 2。'
+        next_step = 'Run ./run.sh docker-setup or select SigLIP 2 in Settings on a running host.'
     else:
-        print('分類服務使用主機上的 uv 和 Python 3.11 隔離環境，另需安裝套件。')
-        next_step = ('執行 ./run.sh decision-up 和 ./run.sh decision-status，再到設定選擇模型。'
-                     '若分類服務早已在執行，請在可暫停分析時先用 ./run.sh decision-down 再啟動。')
+        print('The classifier uses an isolated uv and Python 3.11 environment on the host and requires additional packages.')
+        next_step = ('Run ./run.sh decision-up and ./run.sh decision-status, then select the model in Settings. '
+                     'If the classifier is running, stop it with ./run.sh decision-down first when you can pause analysis.')
     if args.dry_run:
-        print('步驟 3/3  ' + next_step)
+        print('Step 3/3  ' + next_step)
         return 0
-    if not args.model and input('只安裝這一項及其依賴？[y/N] ').strip().lower() not in ('y', 'yes'):
+    if not args.model and input('Install only this model and its dependencies? [y/N] ').strip().lower() not in ('y', 'yes'):
         return 0
 
     sys.stdout.flush()
     try:
         install_model(key, args.check)
     except (subprocess.CalledProcessError, RuntimeError, OSError) as exc:
-        print(f'未完成。{exc}\n請用 ./run.sh models --model {key} 重試。', file=sys.stderr)
+        print(f'Installation incomplete. {exc}\nRetry with ./run.sh models --model {key}', file=sys.stderr)
         return 1
-    print('步驟 3/3  ' + ('本機模型檢查通過。' if args.check else next_step))
+    print('Step 3/3  ' + ('Local model check passed.' if args.check else next_step))
     return 0
 
 
@@ -206,4 +206,4 @@ if __name__ == '__main__':
     try:
         raise SystemExit(main())
     except (EOFError, KeyboardInterrupt):
-        raise SystemExit('已取消')
+        raise SystemExit('Cancelled')

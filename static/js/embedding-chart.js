@@ -186,6 +186,7 @@ window.embeddingChart=(()=>{
     el('review').onclick=()=>{
         if(points.length)document.dispatchEvent(new CustomEvent('embedding-review',{detail:{source,stamp:points[index()].stamp}}));
     };
+    document.addEventListener('language-changed',()=>{render(true);status();});
     new ResizeObserver(()=>render()).observe(canvas);
     document.addEventListener('visibilitychange',()=>{generation++;lastVideo=null;});
     document.addEventListener('monitor-status',()=>{

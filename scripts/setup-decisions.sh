@@ -15,5 +15,6 @@ if ! command -v uv >/dev/null; then uv_bin=temp/bootstrap/bin/uv; fi
 envdir=temp/decision-env
 if [[ ! -x "$envdir/bin/python" ]]; then "$uv_bin" venv --python 3.11 "$envdir"; fi
 "$uv_bin" pip install --python "$envdir/bin/python" -r requirements-laya.txt
+if [[ "${VLM_INSTALL_PROGRESS:-}" == 1 ]]; then echo VLM_FETCH; fi
 python3 scripts/fetch-decisions.py "$@"
-echo '本機分類器已安裝。執行 ./run.sh decision-up 啟動服務。'
+echo 'Local classifier installed. Run ./run.sh decision-up to start it.'

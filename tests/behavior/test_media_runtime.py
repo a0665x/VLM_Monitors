@@ -34,6 +34,7 @@ def test_ready_before_camera_and_one_relay_per_worker(runtime,monkeypatch):
 
 def test_exited_relay_restarts_with_backoff_and_stops_only_its_own_process(runtime,monkeypatch):
     relay, launch, clock = runtime
+    monkeypatch.setenv('MONITOR_HLS_PORT', '18888')
     relay.maintain()
     first = relay.process
     monkeypatch.setattr(media_runtime,'prepare_media_config',lambda _: 'private.yml')
@@ -44,6 +45,7 @@ def test_exited_relay_restarts_with_backoff_and_stops_only_its_own_process(runti
     relay.maintain()
     assert launch.call_count == 2
     assert launch.call_args.args[0]==['media','private.yml']
+    assert launch.call_args.kwargs['env']['MTX_HLSADDRESS']=='127.0.0.1:18888'
     second = relay.process
     second.wait.side_effect = [subprocess.TimeoutExpired('media',2),0]
     relay.stop()

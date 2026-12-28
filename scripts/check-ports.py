@@ -1,5 +1,7 @@
 """Check private listener availability without interfering with running services."""
+import errno
 import socket
+import sys
 
 
 def check_port(port, datagram=False):
@@ -14,9 +16,26 @@ def check_port(port, datagram=False):
             probe.listen(1)
 
 
-if __name__ == '__main__':
-    for port in (15050, 8554, 8888, 18889, 9997, 8189):
+def check_ports():
+    """Return the HLS port for a new monitor. All other listeners are fixed."""
+    for port in (15050, 8554, 18889, 9997, 8189):
         try:
             check_port(port, datagram=port == 8189)
         except OSError as exc:
             raise SystemExit(f'Port {port} unavailable ({exc.strerror}). Check ./run.sh local-status and docker compose ps.')
+    try:
+        check_port(8888)
+        return 8888
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE:
+            raise SystemExit(f'Port 8888 unavailable ({exc.strerror}).')
+    try:
+        check_port(18888)
+    except OSError as exc:
+        raise SystemExit(f'HLS port 8888 in use and 18888 unavailable ({exc.strerror}). Check ss -ltn.')
+    print('Port 8888 is in use. Using 127.0.0.1:18888 for HLS.', file=sys.stderr)
+    return 18888
+
+
+if __name__ == '__main__':
+    print(check_ports())

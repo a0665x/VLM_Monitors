@@ -10,8 +10,8 @@ const root=path.resolve(__dirname,'../..');
 const run=async()=>{
   const py=spawn(process.env.VLM_CHECK_PYTHON||path.join(root,'.venv/bin/python'),
     [path.join(__dirname,'vision_host.py')],{cwd:root,stdio:['ignore','pipe','inherit'],
-      env:{...process.env,VLM_UI_FIXTURE:process.argv.some(arg=>
-        ['--actions-only','--layout-only','--profile-only','--scene-only','--intervals-only'].includes(arg))?'1':'0'}});
+      env:{...process.env,VLM_TEST_OLLAMA:process.argv.includes('--ollama-only')?'1':'0',VLM_UI_FIXTURE:process.argv.some(arg=>
+        ['--ollama-only','--prompts-only','--scores-only','--cameras-only','--controls-only','--locale-only','--actions-only','--layout-only','--profile-only','--scene-only','--intervals-only'].includes(arg))?'1':'0'}});
   let browser;
   try {
     const line=await Promise.race([once(createInterface({input:py.stdout}),'line').then(([l])=>l),
@@ -21,6 +21,17 @@ const run=async()=>{
     const baseURL='http://127.0.0.1:'+port;
     browser=await chromium.launch({executablePath:process.env.VLM_CHECK_CHROMIUM||'/usr/bin/chromium',headless:true});
     const context=await browser.newContext({baseURL,locale:'zh-TW',viewport:{width:1440,height:960}});
+    const welcome=await context.newPage();
+    await welcome.goto('/setup');
+    await welcome.locator('#submit:enabled').waitFor();
+    assert.equal(await welcome.locator('html').getAttribute('lang'),'en');
+    assert.equal(await welcome.locator('#submit').textContent(),'Create administrator');
+    await welcome.selectOption('[data-language-select]','zh-TW');
+    await welcome.reload();
+    await welcome.locator('#submit:enabled').waitFor();
+    assert.equal(await welcome.locator('html').getAttribute('lang'),'zh-TW');
+    assert.match(await welcome.locator('#submit').textContent(),/管理員/);
+    await welcome.close();
     const {csrf}=await (await context.request.get('/auth/status')).json();
     const auth=await context.request.post('/auth/setup',{headers:{'X-CSRF-Token':csrf},
       data:{email:'local-ai@example.invalid',password:crypto.randomUUID(),code}});
@@ -44,6 +55,30 @@ const run=async()=>{
       await page.waitForFunction(()=>!document.querySelector('#engine-model').matches(':disabled'));
       await sel('engine-model').selectOption('qwen3.5:latest');
     };
+    if(process.argv.includes('--ollama-only')){
+      await require('./ollama.cjs')({page,context,errors,ready,settled});
+      return;
+    }
+    if(process.argv.includes('--prompts-only')){
+      await require('./prompts.cjs')({page,context,errors,ready,settled,onMonitor,pickEngine});
+      return;
+    }
+    if(process.argv.includes('--scores-only')){
+      await require('./scores.cjs')({page,context,errors});
+      return;
+    }
+    if(process.argv.includes('--cameras-only')){
+      await require('./cameras.cjs')({page,context,errors});
+      return;
+    }
+    if(process.argv.includes('--controls-only')){
+      await require('./controls.cjs')({page,context,errors});
+      return;
+    }
+    if(process.argv.includes('--locale-only')){
+      await require('./locale.cjs')({page,context,errors});
+      return;
+    }
     if(process.argv.includes('--intervals-only')){
       await require('./intervals.cjs')({page,context,errors});
       return;
@@ -72,13 +107,15 @@ const run=async()=>{
       await settled();
       await page.waitForFunction(()=>state.decisionMode==='describe' && !state.switching);
       const locked=['threshold-slider','enable-sms-toggle','enable-webhook-toggle','twilio-sid','webhook-url',
-        'sound-detection-toggle','sound-threshold-slider','audio-device-select','describe-add','save-prompt-scenario'];
+        'sound-detection-toggle','sound-threshold-slider','audio-device-select'];
       for(const id of locked)assert.equal(await sel(id).isDisabled(),true,id);
       assert.ok(await page.locator('[data-target=notification-settings]').isDisabled());
       assert.ok(await sel('profile-add-scenario').isDisabled());
       assert.ok(await sel('profile-prompt').isEnabled());
       assert.ok(await sel('show-inference-overlay-toggle').isEnabled());
-      assert.equal(await sel('show-inference-overlay-toggle').isChecked(),false);
+      assert.equal(await sel('show-inference-overlay-toggle').isChecked(),true);
+      await page.click('label[for=show-inference-overlay-toggle]');
+      await page.waitForFunction(()=>!state.inferenceOverlayEnabled);
       await sel('monitor-toggle').click();
       await page.waitForFunction(()=>state.results?.[state.selectedSourceId]?.description ||
         !!state.analysisError,null,{timeout:100000});
@@ -138,7 +175,7 @@ const run=async()=>{
       await onMonitor();
       assert.ok(await sel('timeline-plot').isVisible());
       assert.ok(await sel('timeline-handle').isEnabled());
-      assert.ok(await sel('save-prompt-scenario').isEnabled());
+      assert.ok(await page.locator('#prompt-library .prompt-add').isEnabled());
       assert.deepEqual(errors,[]);
       console.log('PASS Qwen3-VL generated description, camera-specific captions, host and client, event lockout, recording and return to direct');
       return;
@@ -290,15 +327,24 @@ const run=async()=>{
       await snapshot('jev');
       assert.equal(await page.locator('[data-rule], #trigger-settings, #event-rules-open').count(),0);
       assert.equal(await page.locator('#window-select [aria-pressed=true]').getAttribute('data-preset'),'standard');
-      assert.deepEqual(await sel('window-select').locator('button').allTextContents(),['1','2','3','4','5']);
+      const steps=sel('window-select').locator('button');
+      assert.deepEqual(await steps.allTextContents(),Array(5).fill(''));
+      assert.deepEqual(await steps.evaluateAll(items=>items.map(b=>b.dataset.preset)),['five','steady','standard','quick','one']);
+      assert.deepEqual(await steps.evaluateAll(items=>items.map(b=>b.getAttribute('aria-label'))),['極低','低','中','高','極高']);
+      assert.deepEqual(await page.locator('#frame-settings .sensitivity-scale span').allTextContents(),['低敏','敏感']);
+      assert.equal(await page.locator('#required-hits,#analysis-profile #threshold-slider').count(),0);
+      assert.ok(await sel('direct-threshold').isHidden());
+      assert.ok(await sel('show-inference-overlay-toggle').isChecked());
+      assert.equal(await sel('window-select').evaluate(group=>getComputedStyle(group).backgroundImage),
+        await sel('scene-levels').evaluate(group=>getComputedStyle(group).backgroundImage));
       assert.ok(await page.locator('#settings-chart canvas').isVisible());
-      await page.locator('#window-select [data-preset=quick]').click();
+      await steps.nth(2).press('ArrowRight');
       await settled();
       assert.equal(writes.at(-1).smoothing,'quick');
       assert.equal(writes.at(-1).trigger_rules,undefined);
       assert.equal(await sel('window-label').textContent(),'靈敏度');
       assert.equal(await page.locator('#settings-chart .window-summary').count(),0);
-      assert.equal(await page.locator('#window-select [aria-pressed=true]').textContent(),'2');
+      assert.equal(await page.locator('#window-select [aria-pressed=true]').getAttribute('aria-label'),'高');
       for(const [level,preset] of [[1,'one'],[5,'five'],[2,'quick']]){
         await page.locator('#window-select [data-level="'+level+'"]').click();
         await settled();
@@ -338,6 +384,7 @@ const run=async()=>{
       await sel('engine-select').selectOption('vllm');
       await page.waitForFunction(()=>!!document.querySelector('#engine-status').textContent && document.querySelector('#engine-model option:disabled')?.value==='');
       assert.ok(await sel('install-ollama').isHidden());
+      assert.equal(await page.locator('#engine-model option[value="@add-ollama"]').count(),0);
       assert.ok(await sel('vllm-help').isVisible());
       assert.ok(await sel('decision-service-status').evaluate(el=>el.classList.contains('warning')));
       await sel('engine-select').selectOption('ollama');
@@ -429,16 +476,23 @@ const run=async()=>{
       assert.ok(await page.evaluate(()=>testPlayer===document.querySelector('#source-grid video')));
       await page.reload();
       await page.waitForFunction(()=>state.loaded && document.querySelector('#prompt-textarea').value==='Count red circles');
-      // The single-prompt editor has its own entry. Creating a named class
-      // must require a real confirmation and preserve the original VLM prompt.
+      // Prompt cards are separate from the named, multi-scenario decision model.
+      assert.equal(await sel('save-prompt-scenario').count(),0);
+      await page.locator('#prompt-library .prompt-add').click();
+      assert.equal(await sel('prompt-content').inputValue(),'Count red circles');
+      await page.locator('.prompt-card-form .action-cancel').click();
+      assert.equal(writes.length,savedCount);
+      await sel('profile-open').click();
+      await ready();
+      await sel('category-jev').check();
+      await sel('decision-mode').selectOption('laya');
+      await settled();
+      await onMonitor();
+      const beforeAdd=writes.length;
       const addCard=page.locator('[data-scenario=custom]');
       const form=page.locator('.action-dialog[open] .scenario-form');
       const confirm=form.locator('.action-confirm');
       const cancel=form.locator('.action-cancel');
-      await sel('save-prompt-scenario').click();
-      assert.equal(await sel('scenario-condition').inputValue(),'Count red circles');
-      await cancel.click();
-      assert.equal(writes.length,savedCount);
       await addCard.click();
       await confirm.click();
       assert.ok((await form.locator('[role=alert]').innerText()).length);
@@ -446,8 +500,8 @@ const run=async()=>{
       await sel('scenario-condition').fill('Is a red circle visible?');
       await confirm.click();
       assert.match(await form.locator('[role=alert]').innerText(),/同名/);
-      assert.equal(await sel('scenario-model').inputValue(),'laya');
-      assert.equal(writes.length,savedCount);
+      assert.equal(await sel('scenario-model').count(),0);
+      assert.equal(writes.length,beforeAdd);
       await sel('scenario-name').fill('紅色圓圈');
       await page.setViewportSize({width:320,height:720});
       assert.ok(await form.evaluate(f=>f.scrollWidth<=f.clientWidth+1));
@@ -479,7 +533,7 @@ const run=async()=>{
       },{preview,key:row.id});
       assert.match(rendered.chart,/紅色圓圈: 79.8/);
       assert.doesNotMatch(rendered.chart,/\d+\s*\/\s*5/);
-      assert.equal(rendered.cell,'79.8');
+      assert.equal(rendered.cell,'79.80');
       await page.evaluate(()=>document.fonts.ready);
       const measure=()=>sel('event-timeline').evaluate(el=>el.getBoundingClientRect().top+scrollY);
       const sameTop=await measure();
@@ -534,7 +588,7 @@ const run=async()=>{
       assert.equal(await card.count(),0);
       assert.equal(await page.locator('.decision-table tr').count(),6);
       assert.equal((await (await context.request.get('/api/settings/decisions')).json()).prompt,'Count red circles');
-      console.log('PASS scenario create, cancel, duplicate, VLM consent, persistence, score, lane, toggle, edit, remove and settings editor');
+      console.log('PASS scenario create, cancel, duplicate, VLM separation, persistence, score, lane, toggle, edit, remove and settings editor');
       await sel('edit-single-prompt').click();
       await ready();
       await pickEngine();
@@ -833,7 +887,7 @@ const run=async()=>{
     const prompt='Is a red circle visible?';
     await sel('prompt-textarea').fill(prompt);
     await sel('prompt-textarea').press('Tab');
-    await page.waitForFunction(p=>document.querySelector('#prompt-history option:nth-child(2)')?.value===p,prompt);
+    await page.waitForFunction(p=>document.querySelector('#prompt-library .prompt-recent')?.title===p,prompt);
     await page.reload();
     await sel('prompt-textarea').waitFor({state:'visible'});
     await page.waitForFunction(p=>document.getElementById('prompt-textarea').value===p,prompt);
@@ -864,7 +918,7 @@ const run=async()=>{
     await sel('analysis-provider').click();
     await sel('engine-model').waitFor({state:'visible'});
     await page.waitForFunction(()=>document.getElementById('engine-model').value==='qwen3.5:latest');
-    assert.ok((await sel('install-model').locator('option').allTextContents()).some(text=>text.includes('Llama')));
+    assert.equal(await sel('engine-model').locator('option').last().getAttribute('value'),'@add-ollama');
     await sel('decision-mode').selectOption('jev');
     assert.ok(await sel('decision-service-status').evaluate(el=>el.classList.contains('warning')));
     for(const width of [1440,390]){

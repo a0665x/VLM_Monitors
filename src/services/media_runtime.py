@@ -6,7 +6,7 @@ import subprocess
 import threading
 import time
 
-from services.client_network import invalidate_paths, live_paths, prepare_media_config
+from services.client_network import hls_port, invalidate_paths, live_paths, prepare_media_config
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,8 @@ class MediaRuntime:
             self.delay = min(30, self.delay * 2)
             # The relay does not need the app's cloud credentials or a host proxy.
             env = {k: v for k, v in os.environ.items() if k in {'PATH','HOME','LANG','TZ'}}
+            if 'MONITOR_HLS_PORT' in os.environ:
+                env['MTX_HLSADDRESS'] = f'127.0.0.1:{hls_port()}'
             # A private route may have been enabled since the previous launch.
             command = [self.executable, prepare_media_config(self.config)]
             self.process = subprocess.Popen(command, env={**env, 'MTX_MOQ':'no'})

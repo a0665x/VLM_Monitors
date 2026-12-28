@@ -1,11 +1,33 @@
 import asyncio
 import copy
+import sys
 import threading
 from types import SimpleNamespace
 import pytest
 from src import server
 from shared.state import AppState
 from services.decisions import validate_results, validate_settings
+
+
+@pytest.mark.parametrize('device,native,expected', [
+    ('cpu', False, 'fp32'), ('cuda', False, 'fp32'), ('cuda', True, 'bf16'),
+])
+def test_smolvlm_uses_native_precision_without_losing_cuda(monkeypatch, device, native, expected):
+    from scripts import smolvlm_model as model
+
+    cuda = SimpleNamespace(is_available=lambda: True,
+                           is_bf16_supported=lambda including_emulation=True: native or including_emulation)
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(cuda=cuda, set_num_threads=lambda _: None))
+    def agent(path, device, dtype):
+        return SimpleNamespace(device=device, dtype=dtype, model=SimpleNamespace(encode_images=None,encoder=SimpleNamespace(forward=lambda image_hidden_states:None)))
+    monkeypatch.setitem(sys.modules, 'laya_vision_ref.vlm', SimpleNamespace(VLMAgent=agent))
+    monkeypatch.setattr(model, 'ready', lambda _: True)
+    monkeypatch.setattr(sys, 'path', sys.path.copy())
+    monkeypatch.setenv('LAYA_DEVICE', device)
+    monkeypatch.setenv('HF_HUB_OFFLINE', '1')
+    monkeypatch.setenv('TRANSFORMERS_VERBOSITY', 'error')
+    loaded = model.load.__wrapped__()
+    assert (loaded.device, loaded.dtype) == (device, expected)
 
 
 def result():
@@ -247,3 +269,20 @@ def test_custom_names_conditions_ids_and_bounds():
     for items in invalid:
         with pytest.raises(ValueError):
             validate_settings({**base,'custom_scenarios':items})
+
+
+def test_image_features_reach_multimodal_encoder(monkeypatch):
+    from scripts.smolvlm_model import connect_image_features
+    monkeypatch.setitem(sys.modules, 'transformers.modeling_outputs',
+                        SimpleNamespace(BaseModelOutputWithPooling=SimpleNamespace))
+    hooks = []
+    encoder = SimpleNamespace(
+        forward=lambda mm_encoder_outputs=None, **kwargs: None,
+        register_forward_pre_hook=lambda fn, with_kwargs: hooks.append(fn))
+    connect_image_features(encoder)
+    features = object()
+    _, kwargs = hooks[0](encoder, (), dict(image_hidden_states=features, input_ids=3))
+    assert kwargs['mm_encoder_outputs']['image'].pooler_output is features
+    assert 'image_hidden_states' not in kwargs and kwargs['input_ids']==3
+    with pytest.raises(RuntimeError):
+        connect_image_features(SimpleNamespace(forward=lambda **kwargs: None))

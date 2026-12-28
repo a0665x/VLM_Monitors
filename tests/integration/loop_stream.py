@@ -13,11 +13,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'src'))
 from services.accounts import Accounts
 from services.archive import Archive
-from services import loop_recording
 
 
 def run(folder, codec):
-    loop_recording.SEGMENT_SECONDS=3
     archive=Archive(Accounts(folder/'private'),folder/'recordings',lambda _: np.zeros((144,256,3),np.uint8),
                     lambda: {'agx-local':{'is_local':True}})
     user='sample'

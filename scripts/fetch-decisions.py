@@ -38,13 +38,14 @@ def verified(path, digest):
     return h.hexdigest() == digest
 
 
-def install(folder, name, check=False):
+def install(folder, name, check=False, progress=None):
     repo, revision, weights, metadata = MODELS[name]
     dest = folder / name
     for filename in [*metadata.split(), *weights]:
         path = dest / filename
         digest = weights.get(filename)
         if verified(path, digest):
+            if progress: progress.complete()
             continue
         if check:
             raise SystemExit(f'Missing or damaged {path}')
@@ -54,10 +55,15 @@ def install(folder, name, check=False):
         with NamedTemporaryFile(dir=dest, delete=False) as handle:
             tmp = Path(handle.name)
         try:
-            subprocess.run(['curl', '-fsSL', '--retry', '4', '--max-time', '2400', url, '-o', str(tmp)], check=True)
+            command = ['curl', '-fsSL', '--retry', '4', '--max-time', '2400', url, '-o', str(tmp)]
+            if progress:
+                progress.download(command, tmp)
+            else:
+                subprocess.run(command, check=True)
             if not verified(tmp, digest):
                 raise SystemExit(f'Verification failed for {path}')
             tmp.replace(path)
+            if progress: progress.complete()
         finally:
             tmp.unlink(missing_ok=True)
     print('Verified', repo, flush=True)
@@ -69,15 +75,15 @@ if __name__ == '__main__':
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--model', choices=('laya','qwen','smolvlm','ollama-laya','all'), default='all')
     args = parser.parse_args()
+    from weight_progress import WeightProgress
+    groups = {'smolvlm':['smolvlm'], 'laya':['laya','reader'], 'qwen':['qwen'],
+              'all':['laya','reader','qwen']}.get(args.model, [])
+    progress = WeightProgress(sum(len(MODELS[k][2])+len(MODELS[k][3].split()) for k in groups))
     if args.model == 'ollama-laya':
         from install_ollama_laya import install as install_ollama_laya
         install_ollama_laya(args.dir,args.check)
     if args.model == 'smolvlm':
         from smolvlm_runtime import install_library
         install_library(args.check)
-        install(args.dir, 'smolvlm', args.check)
-    if args.model in ('laya', 'all'):
-        install(args.dir, 'laya', args.check)
-        install(args.dir, 'reader', args.check)
-    if args.model in ('qwen', 'all'):
-        install(args.dir, 'qwen', args.check)
+    for group in groups:
+        install(args.dir, group, args.check, progress)

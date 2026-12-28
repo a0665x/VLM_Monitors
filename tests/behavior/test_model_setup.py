@@ -101,7 +101,7 @@ def test_fresh_menu_invokes_the_whole_setup_on_enter(checkout):
 
 def test_first_run_preview_and_headless_never_change_host(checkout):
     result = run(checkout, 'docker-first', '--dry-run')
-    assert result.returncode == 0 and '選擇模型' in result.stdout
+    assert result.returncode == 0 and 'Choose a model' in result.stdout
     assert run(checkout, 'docker-first').returncode == 2
     assert not (checkout/'calls').exists() and not (checkout/'temp').exists()
 
@@ -128,7 +128,7 @@ def test_ollama_download_failure_leaves_no_partial_model_choice(checkout):
     runtime = checkout/'runtime'
     runtime.mkdir()
     result = run(checkout, 'models', '--onboard', 'runtime', answers='7\ny\n1\n')
-    assert result.returncode == 0 and '尚未套用模型' in result.stderr
+    assert result.returncode == 0 and 'Model not applied' in result.stderr
     assert not list(runtime.iterdir())
 
 
@@ -152,3 +152,13 @@ def test_local_uv_without_system_pip(checkout):
     assert result.returncode == 0, result.stderr
     calls=(checkout/'calls').read_text()
     assert 'uv venv --python 3.11' in calls and 'uv pip install --python temp/decision-env' in calls
+
+
+def test_startup_prompts_are_in_english_and_dry_run_is_read_only(checkout):
+    for command in ('up', 'docker-setup', 'docker-first', 'models', 'help'):
+        result = run(checkout, command, '--dry-run')
+        assert result.returncode == 0 and result.stdout.strip()
+        assert not any('\u4e00' <= c <= '\u9fff' for c in result.stdout + result.stderr)
+        if command == 'up':
+            assert '18888' in result.stdout and '/setup' in result.stdout
+    assert not (checkout/'calls').exists() and not (checkout/'temp').exists()

@@ -163,11 +163,17 @@ def test_switch_releases_previous_monitor_model_but_reuses_it_for_descriptions()
     assert worker.last_model_use is None
 
 
-def test_installer_rejects_unlisted_and_remote_requests(monkeypatch):
-    from services.ollama_models import ModelInstaller
+def test_installer_accepts_local_tags_and_rejects_commands_and_remote_requests(monkeypatch):
+    from services.ollama_models import ModelInstaller, model_name
     installer = ModelInstaller()
-    with pytest.raises(ValueError):
-        installer.start('unknown')
+    assert model_name(' molmo3:4b ') == 'molmo3:4b'
+    assert model_name('qwen3.5') == 'qwen3.5:latest'
+    assert model_name('team/local-vl:2b-q4_K_M') == 'team/local-vl:2b-q4_K_M'
+    for invalid in (None, [], ' ', 'ollama run molmo3:4b','--help', 'other.host/llava:7b',
+                    'model:cloud', 'model:7b-cloud', 'remote-cloud:4b', 'foo:1:2', 'x'*161,
+                    'http://example.org/model', 'bad/tag/path', '../test', 'tag; echo hi', 'a b'):
+        with pytest.raises(ValueError):
+            installer.start(invalid)
     monkeypatch.setenv('OLLAMA_BASE_URL','https://remote.invalid')
     with pytest.raises(ValueError):
         installer.start('llama3.2-vision:11b')
@@ -177,6 +183,8 @@ def test_installer_rejects_unlisted_and_remote_requests(monkeypatch):
 @pytest.mark.parametrize('message,expected', [
     ({'status':'success'},'installed'),
     ({'status':'pulling manifest'},'failed'),
+    ({'error':'pull model manifest: file does not exist'},'not_found'),
+    ({'error':'no space left on device'},'no_space'),
     ({'error':'requires a newer version of Ollama'},'update_required'),
 ])
 def test_installer_needs_an_explicit_success(monkeypatch,message,expected):
@@ -192,3 +200,40 @@ def test_installer_needs_an_explicit_success(monkeypatch,message,expected):
     installer = ModelInstaller()
     installer._pull('http://localhost:11434','llama3.2-vision:11b')
     assert installer.status()['state'] == expected
+
+
+def test_install_stream_reports_layer_progress_and_only_one_job(monkeypatch):
+    from contextlib import contextmanager
+    import services.ollama_models as models
+    installer = models.ModelInstaller()
+    monkeypatch.setenv("OLLAMA_BASE_URL","http://127.0.0.1:11434")
+    workers=[]
+    class Worker:
+        def __init__(self,target,args,daemon):
+            workers.append(lambda:target(*args))
+        def start(self):
+            pass
+    class Pull:
+        status_code=200
+        def raise_for_status(self):
+            pass
+        def iter_lines(self):
+            yield '{"status":"pulling layer","total":1000,"completed":310}'
+            assert installer.status() == dict(model='molmo3:4b',state='pulling',percent=31)
+            yield '{"status":"pulling layer","total":1000,"completed":1000}'
+            assert installer.status()['state']=='pulling'
+            yield '{"status":"verifying sha256 digest"}'
+            assert 'percent' not in installer.status()
+            yield '{"status":"success"}'
+    @contextmanager
+    def stream(method,url,**options):
+        assert method=='POST' and url=='http://127.0.0.1:11434/api/pull'
+        assert options['json']=={'model':'molmo3:4b','stream':True}
+        yield Pull()
+    monkeypatch.setattr(models,'threading',type('T',(),{'Thread':Worker}))
+    monkeypatch.setattr(httpx,'stream',stream)
+    assert installer.start('molmo3:4b')
+    assert not installer.start('llava:7b')
+    assert len(workers)==1
+    workers[0]()
+    assert installer.status()==dict(model='molmo3:4b',state='installed')

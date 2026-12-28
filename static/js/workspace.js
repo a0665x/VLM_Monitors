@@ -18,6 +18,7 @@ let appliedPrompt = '';
 function markScenario(text) {
     appliedPrompt = text;
     if (document.body.classList.contains('parallel-decisions')) return;
+    promptCards.highlight(document.getElementById('prompt-textarea'));
     const match = scenarios.find(s => s[4] === text)?.[0] || 'custom';
     document.querySelectorAll('.scenario-card:not([data-scenario="custom"])').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scenario === match)));
     setText('prompt-state', i18n.t('已套用') + ' · ' + i18n.t(match==='custom'?'Custom prompt':scenarios.find(s => s[0] === match)[2]));
@@ -25,7 +26,8 @@ function markScenario(text) {
 document.addEventListener('DOMContentLoaded', async () => {
     const main = document.getElementById('situation-room-view');
     const workspace = document.createElement('section'); workspace.className = 'scenario-workspace';
-    workspace.innerHTML = '<div class="section-heading"><div><h2>你想留意什麼？</h2></div><button class="btn quiet" id="edit-single-prompt" type="button">Edit VLM prompt</button></div><div class="scenario-grid"></div><p class="scenario-note">影像分析可能誤判。哭鬧情境只看畫面；聲音音量偵測可在設定另行開啟。</p><div id="prompt-workspace"><div class="section-heading"><h3>提示詞</h3><span id="prompt-state" role="status">讀取中…</span></div></div>';
+    workspace.innerHTML = '<div class="section-heading"><div><h2>你想留意什麼？</h2></div><button class="btn quiet" id="edit-single-prompt" type="button">Edit VLM prompt</button></div><div class="scenario-grid"></div><p class="scenario-note">影像分析可能誤判。哭鬧情境只看畫面；聲音音量偵測可在設定另行開啟。</p>';
+    workspace.prepend(document.getElementById('prompt-template').content.cloneNode(true));
     main.insertBefore(workspace,document.getElementById('monitor-chart'));
     for (const [id, number, title, subtitle, prompt] of scenarios) {
         const button = document.createElement('button'); button.className = 'scenario-card'; button.dataset.scenario = id;
@@ -34,37 +36,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (scenarioPaths[id]) {
             button.insertAdjacentHTML('afterbegin',`<svg class="scenario-icon" viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path d="${scenarioPaths[id]}"/></svg>`);
         }
-        button.addEventListener('click', async () => {
-            const input = document.getElementById('prompt-textarea');
-            if (prompt === null) return scenarioEditor.add();
-            document.querySelectorAll('.scenario-card').forEach(b => b.disabled = true);
-            input.value = prompt;
-            await applyPromptText(prompt);
-            document.querySelectorAll('.scenario-card').forEach(b => b.disabled = false);
-        });
         workspace.querySelector('.scenario-grid').append(button);
     }
-    const prompt = document.getElementById('prompt-settings');
-    document.getElementById('edit-single-prompt').onclick=()=>{
-        if(document.body.classList.contains('parallel-decisions'))return navigateHost('settings','direct');
-        document.getElementById('prompt-textarea').focus();
-    };
-    const usePrompt=uiActions.node('button','Save as new scenario','btn quiet');
-    usePrompt.id='save-prompt-scenario';
-    usePrompt.onclick=()=>scenarioEditor.add(document.getElementById('prompt-textarea').value);
-    const help=uiActions.node('p','Describe what to watch for. Each round starts with YES or NO. Only YES opens an event.','helper-copy');
-    document.getElementById('prompt-workspace').append(help);
-    const oldPromptSection = prompt.parentElement;
-    const editor=document.getElementById('prompt-workspace');
-    editor.append(prompt,usePrompt);
-    workspace.insertBefore(editor,workspace.querySelector('.scenario-grid'));
-    prompt.classList.add('always-open'); oldPromptSection.remove();
+    document.getElementById('edit-single-prompt').onclick=()=>navigateHost('settings','direct');
     const summary = document.getElementById('monitor-summary');
     // The model selector in the settings dialog owns engine and model changes together.
     document.getElementById('model-select').closest('.form-group').hidden = true;
     const input=document.getElementById('prompt-textarea');
     bindDictation(input);
-    bindDictation(document.getElementById('profile-prompt'));
+    const profile=document.getElementById('profile-prompt');
+    bindDictation(profile);
+    promptCards.mount(document.getElementById('prompt-library'),input);
+    promptCards.mount(document.getElementById('profile-library'),profile);
     function editCondition(e){
         clearTimeout(promptTimer);
         const valid=input.value.trim();
@@ -82,9 +65,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.refreshMonitorProfile=()=>{
         const d=latest;
         if(!d)return;
+        if(cameraView.mode(state.selectedSourceId)==='off'){
+            document.getElementById('monitor-category').textContent=i18n.t('Off');
+            document.getElementById('analysis-provider').textContent=i18n.t('Detection mode');
+            return;
+        }
         if(scenePreview.selected){
             document.getElementById('monitor-category').textContent='CV';
-            document.getElementById('analysis-provider').textContent=i18n.t('Fixed camera changes')+' · '+i18n.t('Local preview');
+            document.getElementById('analysis-provider').textContent=i18n.t('Scene changes')+' · '+i18n.t('Local preview');
             return;
         }
         const mode = d.decision_settings?.mode;
@@ -92,7 +80,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const model = d.active_model || (mode === 'siglip2' ? 'SigLIP 2' : mode === 'jev' ? 'Jev' : d.scoring_model);
         const profile=window.analysisProfile;
         document.getElementById('monitor-category').textContent = profile.category(mode).toUpperCase();
-        const description=profile.summary(mode,model);
+        const description=profile.summary(mode,model)+(profile.category(mode)==='jev'?
+            ' · '+i18n.t('Scenarios')+' '+d.decision_settings.scenarios.length:'');
         document.getElementById('analysis-provider').textContent = description;
         if(document.body.dataset.page!=='settings'||document.getElementById('profile-fields').disabled)document.getElementById('profile-active').textContent = profile.category(mode).toUpperCase()+' / '+description;
         const cadence = d.continuous_analysis ? i18n.t('Continuous analysis')
@@ -121,95 +110,6 @@ document.addEventListener('language-changed',()=>{
  loadStatus();
 });
 
-document.addEventListener('DOMContentLoaded', () => {
-    const el=id=>document.getElementById(id);
-    const section=el('install-ollama'), button=el('install-start'), choice=el('install-model');
-    const check=el('install-refresh'), use=el('install-use'), model=el('engine-model');
-    const message=el('install-status'), command=el('install-command');
-    let timer, pending=false, pulling=false, retry=false, job={};
-    function renderInstall(){
-        const locked=pending || pulling;
-        const found=Array.from(model.options).some(option=>option.value===choice.value);
-        const scanning=model.getAttribute('aria-busy')==='true';
-        uiActions.busy(button,locked,!locked && (scanning || found));
-        choice.disabled=locked;
-        uiActions.busy(check,pending,pulling);
-        button.hidden=found && !locked;
-        use.hidden=!found || locked || model.value===choice.value;
-        el('install-help').hidden=locked || (!retry && Array.from(model.options).some(option=>option.value));
-        command.textContent='./run.sh models --model ollama:'+choice.value;
-        const note=job.model===choice.value;
-        message.classList.toggle('warning',retry);
-        if(pulling)message.textContent=i18n.t('Downloading')+' · '+job.model+
-            (job.percent==null?'':' · '+job.percent+'%');
-        else if(pending)message.textContent=i18n.t('Loading…');
-        else if(found)message.textContent=i18n.t('Installed')+' · '+choice.value;
-        else if(retry)message.textContent=i18n.t(job.error || (note && job.state==='update_required'?
-            'This model requires a newer version of Ollama.':'Download failed. Check Ollama and available disk space.'));
-        else message.textContent='';
-    }
-    async function installation(action='status'){
-        if(pending || (action==='start' && (button.disabled || button.hidden)))return;
-        clearTimeout(timer);
-        pending=true;
-        renderInstall();
-        try {
-            if(action==='start'){
-                const response=await fetch('/api/settings/ollama/install',{
-                    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:choice.value})
-                });
-                if(response.status===409)job=await uiActions.read('/api/settings/ollama/install');
-                else {
-                    job=await response.json();
-                    if(!response.ok)throw Error(job.error || 'Request failed');
-                }
-            } else job=await uiActions.read('/api/settings/ollama/install');
-            pulling=job.state==='pulling';
-            retry=job.model===choice.value && ['update_required','failed'].includes(job.state);
-            if(!pulling && (action==='refresh' || job.state==='installed'))
-                await analysisProfile.refreshModels(job.model || choice.value);
-        } catch(error) {
-            job={error:error instanceof TypeError?'Cannot connect to host.':error.message};
-            retry=true;
-            pulling=false;
-        } finally {
-            pending=false;
-            renderInstall();
-            if(pulling && section.open)timer=setTimeout(installation,2000);
-        }
-    }
-    section.addEventListener('toggle',()=>{if(section.open)installation();else clearTimeout(timer);});
-    document.addEventListener('vision-models-changed',renderInstall);
-    document.addEventListener('language-changed',renderInstall);
-    choice.onchange=()=>{
-        retry=job.model===choice.value && ['update_required','failed'].includes(job.state);
-        i18n.text(el('copy-result'),'');
-        renderInstall();
-    };
-    check.onclick=()=>installation('refresh');
-    button.onclick=()=>installation('start');
-    use.onclick=()=>{
-        if(use.hidden || model.disabled || el('engine-select').value!=='ollama')return;
-        model.value=choice.value;
-        model.dispatchEvent(new Event('change'));
-        model.focus();
-    };
-    el('install-copy').onclick=async()=>{
-        try {
-            await navigator.clipboard.writeText(command.textContent);
-            i18n.text(el('copy-result'),'Command copied');
-        } catch {
-            const range=document.createRange();
-            range.selectNodeContents(command);
-            const selection=window.getSelection();
-            selection.removeAllRanges();
-            selection.addRange(range);
-            i18n.text(el('copy-result'),'Select Copy to copy this command.');
-        }
-    };
-});
-
-
 let promptTimer;
 async function flushMonitorPrompt(){
     clearTimeout(promptTimer);
@@ -218,60 +118,3 @@ async function flushMonitorPrompt(){
     if(pendingPrompt===null && text===appliedPrompt)return true;
     return applyPromptText(text);
 }
-
-// Dictation is optional. Never fall back to network speech recognition.
-let stopDictation;
-function bindDictation(input){
-    const Speech=window.SpeechRecognition || window.webkitSpeechRecognition;
-    const row=uiActions.node('div',null,'voice-entry');
-    const button=uiActions.node('button','Dictate','btn quiet');
-    const note=uiActions.node('span');
-    note.setAttribute('role','status');
-    row.append(button,note);
-    input.after(row);
-    const unsupported='Local dictation unavailable. Type the condition or use keyboard dictation.';
-    if(!window.isSecureContext || !Speech?.available || !('processLocally' in Speech.prototype)){
-        button.hidden=true;i18n.text(note,unsupported);return;
-    }
-    button.onclick=async()=>{
-        if(button.getAttribute('aria-pressed')==='true'){stopDictation?.();return;}
-        stopDictation?.();
-        const mic=new Speech();
-        mic.processLocally=true;
-        mic.lang={ja:'ja-JP',en:'en-US',ko:'ko-KR'}[i18n.language]||'zh-TW';
-        let active=true;
-        const finish=(message='')=>{
-            if(!active)return;
-            active=false;stopDictation=null;
-            button.setAttribute('aria-pressed','false');
-            i18n.text(button,'Dictate');i18n.text(note,message);
-            input.removeEventListener('input',cancel);
-        };
-        const cancel=()=>{finish();mic.abort();};
-        stopDictation=cancel;
-        input.addEventListener('input',cancel);
-        button.setAttribute('aria-pressed','true');
-        i18n.text(button,'Stop');i18n.text(note,'Loading…');
-        mic.onerror=()=>finish(unsupported);
-        mic.onend=()=>finish();
-        mic.onresult=e=>{
-            if(!active || !input.offsetHeight)return;
-            const words=e.results[0][0].transcript.trim();
-            if(!words)return;
-            finish();
-            if(input.selectionStart===input.selectionEnd)input.value=words;
-            else input.setRangeText(words,input.selectionStart,input.selectionEnd,'end');
-            input.value=input.value.slice(0,input.maxLength);
-            input.dispatchEvent(new Event('input',{bubbles:true}));
-            input.focus({preventScroll:true});
-        };
-        try{
-            const result=await Speech.available({langs:[mic.lang],processLocally:true});
-            if(!active)return;
-            if(result!=='available')return finish(unsupported);
-            mic.start();i18n.text(note,'Listening on this device…');
-        }catch{finish(unsupported);}
-    };
-}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopDictation?.();});
-document.addEventListener('change',e=>{if(e.target.matches('#decision-mode,[name=analysis-category],#engine-model,#engine-select'))stopDictation?.();});

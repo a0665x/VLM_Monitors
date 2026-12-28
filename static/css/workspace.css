@@ -33,7 +33,7 @@ body { background:var(--bg-primary); font-family:system-ui,-apple-system,'Noto S
 .scenario-card strong,.scenario-card small { display:block; } .scenario-card strong { font-size:var(--type-subhead); margin:var(--space-03) 0 var(--space-02); } .scenario-card small { color:#a7bcbf; font-size:var(--type-caption); }
 .scenario-number { font-size:var(--type-caption); color:#65ddbe; }
 .scenario-note { color:#91a6b0; font-size:var(--type-caption); line-height:1.7; margin:var(--space-05) 0 var(--space-06); } #prompt-state { font-size:var(--type-caption); color:#65ddbe; }
-.always-open { display:block!important; max-height:none!important; padding:0!important; overflow:visible!important; } #prompt-textarea { min-height:100px; font-size:var(--type-footnote); line-height:1.6; resize:vertical; } #prompt-workspace .form-group:has(#prompt-history) { margin-top:var(--space-04); } #prompt-history { max-width:100%; }
+.always-open { display:block!important; max-height:none!important; padding:0!important; overflow:visible!important; } #prompt-textarea { min-height:100px; font-size:var(--type-footnote); line-height:1.6; resize:vertical; }
 .form-control { border-radius:var(--radius-control); background:#0c161d; color:#edf5f5; border:1px solid #344852; } select { color-scheme:dark; }
 dialog { color:#edf5f5; background:#121c24; border:1px solid #344852; border-radius:var(--radius-panel); padding:var(--space-07); width:min(640px,calc(100% - 32px)); max-height:88dvh; margin:auto; box-shadow:0 8px 24px rgb(0 0 0 / 20%); }
 dialog::backdrop { background:#02090dbb; backdrop-filter:blur(5px); }

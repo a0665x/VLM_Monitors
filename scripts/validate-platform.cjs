@@ -121,9 +121,9 @@ async function startMonitoring(server) {
 async function continuousPlayback(page,video) {
   async function cadence(enabled) {
     await button(page,'Settings').click();
-    const section=page.locator('[data-target=analysis-settings]');
-    if(await section.getAttribute('aria-expanded')!=='true')await section.click();
-    const toggle=page.getByRole('checkbox',{name:'Continuous analysis'});
+    const section=page.locator('#analysis-profile #analysis-settings');
+    await section.waitFor();
+    const toggle=section.getByRole('checkbox',{name:'Continuous analysis'});
     assert.equal(await toggle.evaluate(input=>input.labels.length),1,'The analysis switch needs one label');
     const bounds=await toggle.boundingBox();
     assert.ok(bounds?.height>=44 && bounds.width>=44,'The analysis switch is too small to tap');
@@ -133,7 +133,7 @@ async function continuousPlayback(page,video) {
     }
     await page.getByText('No wait',{exact:true}).waitFor({state:enabled?'visible':'hidden'});
     assert.equal(await toggle.isChecked(),enabled);
-    assert.equal(await page.getByRole('slider',{name:'Interval (s)'}).isDisabled(),enabled);
+    assert.equal(await section.getByRole('slider',{name:'Wait between rounds'}).isDisabled(),enabled);
     await button(page,'Monitor').click();
   }
   await cadence(true);

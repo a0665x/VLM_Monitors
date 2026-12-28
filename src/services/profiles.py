@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 
+from services import camera_modes
 from services.decisions import validate_settings
 from services.visual_decisions import IMAGE_MODES
 
@@ -30,11 +31,13 @@ def parse(body):
     return settings, engine, prompt.strip() if prompt else None
 
 
-def save(settings, engine, prompt, store):
+def save(settings, engine, prompt, store, *, camera_plan=None):
     """Keep legacy settings files readable. Roll back failed writes before publishing the new mode."""
     directory = Path('temp')
     directory.mkdir(exist_ok=True)
     changes = {directory/'decision-settings.json': settings}
+    if camera_plan is not None:
+        changes[camera_modes.PATH] = camera_plan
     if engine:
         changes[directory/'engine-settings.json'] = engine
     backups = {p: p.read_bytes() if p.exists() else None for p in changes}

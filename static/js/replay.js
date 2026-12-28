@@ -12,9 +12,10 @@
         if (cls) n.className = cls;
         return n;
     };
-    const names = {person:'Person', baby:'Baby distress', fire:'Fire', smoke:'Smoke', pet:'Pets', custom:'Custom'};
+    const names = {person:'Person', baby:'Baby distress', fire:'Fire', smoke:'Smoke', pet:'Pets', custom:'Custom', motion:'Motion change'};
     const categoryTitle = key => key.startsWith('custom:') ? key.slice(7) : tr(names[key] || key);
     const categories = event => event.categories.map(categoryTitle).join(' · ');
+    const eventTime = event => clock(event.ts)+(event.end!=null?' – '+clock(event.end):'');
     const imageURL = id => '/api/archive/frame/' + encodeURIComponent(id);
     const video = el('playback-video'), image = el('playback-image'), seek = el('playback-seek');
     const zoom = el('playback-zoom'), badge = document.querySelector('.playback-badge');
@@ -73,12 +74,20 @@
             clock(left + i * (right-left)/4) : ['00:00','06:00','12:00','18:00','24:00'][i]));
         el('ruler-ticks').replaceChildren(...ticks);
         // Closely spaced events share one marker. Each remains selectable in the list.
+        const bands = events.filter(e=>e.end!=null && e.end>=left && e.ts<right).map(e=>{
+            const band=make('span',undefined,'motion-band');
+            const from=pct(Math.max(left,e.ts)), to=pct(Math.min(right,e.end));
+            band.style.left=from+'%';
+            band.style.width=(to-from)+'%';
+            band.setAttribute('aria-hidden','true');
+            return band;
+        });
         const groups = [];
         const markerWidth = Math.max(44, el('event-markers').clientWidth);
         const minDistance = 44 / markerWidth * 100;
         for (const event of events) {
-            if (event.ts < left || event.ts > right) continue;
-            const x = Math.min(100-minDistance/2,Math.max(minDistance/2,pct(event.ts)));
+            if ((event.end??event.ts) < left || event.ts > right) continue;
+            const x = Math.min(100-minDistance/2,Math.max(minDistance/2,pct(Math.max(event.ts,left))));
             if (groups.length && groups.at(-1).x - x < minDistance) groups.at(-1).items.push(event);
             else groups.push({x, items:[event]});
         }
@@ -87,11 +96,11 @@
             const btn = make('button', items.length>1 ? String(items.length) : '', 'marker');
             btn.style.left = x + '%';
             // Clamp the hit area at the ends, but point to the actual timestamp.
-            const offset = (pct(event.ts) - x) * markerWidth / 100;
+            const offset = (pct(Math.max(event.ts,left)) - x) * markerWidth / 100;
             btn.style.setProperty('--event-position', (22 + offset) + 'px');
             btn.type = 'button';
             btn.classList.toggle('selected', event.id===selected);
-            btn.setAttribute('aria-label', tr('Events')+' · '+clock(event.ts)+' · '+categories(event)+
+            btn.setAttribute('aria-label', tr('Events')+' · '+eventTime(event)+' · '+categories(event)+
                 (items.length>1 ? ' ('+items.length+')' : ''));
             btn.onclick = () => {
                 const current = items.findIndex(e => e.id===selected);
@@ -99,7 +108,7 @@
             };
             return btn;
         });
-        el('event-markers').replaceChildren(...markers);
+        el('event-markers').replaceChildren(...bands,...markers);
     }
     function clearVideo() {
         mediaVersion++;
@@ -265,7 +274,9 @@
             meta.append(make('dt',tr(label)),v);
         }
         pair('Recording camera',el('archive-source').selectedOptions[0]?.textContent || item.source_id);
-        pair('Event time',new Date(item.ts*1000).toLocaleString(i18n.language));
+        pair('Event time',new Date(item.ts*1000).toLocaleString(i18n.language)+
+            (item.end!=null?' – '+new Date(item.end*1000).toLocaleString(i18n.language):''));
+        if(item.level!=null)pair('Detection sensitivity',tr(['Very low','Low','Medium','High','Very high'][item.level]));
         if (d?.model) pair('Model',d.model);
         if (Number.isFinite(d?.latency_ms)) pair('Analysis time',(d.latency_ms/1000).toFixed(2)+' s');
         panel.append(meta);
@@ -290,7 +301,7 @@
                 panel.append(row);
             }
             panel.append(make('small',tr('Scores are not calibrated probabilities.')));
-        } else if (!d) panel.append(make('p',tr('No analysis details were saved for this event.')));
+        } else if (!d && item.end==null) panel.append(make('p',tr('No analysis details were saved for this event.')));
         if (!item.clip_id) panel.append(make('small',tr('No continuous video at this time.')));
         const btn=make('button',tr('Replay at event'),'quiet replay-event');
         btn.onclick=()=>openEvent(item);
@@ -321,7 +332,7 @@
             button.scrollIntoView({block:'nearest'});
         }
         const source=el('archive-source');
-        const label=categories(event)+' · '+source.selectedOptions[0].textContent;
+        const label=()=>categories(event)+' · '+source.selectedOptions[0].textContent;
         eventReview.open({label,setup:()=>window.startArchiveLoop(),
             async read(signal,refresh) {
                 try {
@@ -348,7 +359,7 @@
         const rows=events.slice(0,eventLimit).map(event=>{
             const row=make('div',undefined,'event-item');
             const btn=make('button',undefined,'timeline-event');
-            const time=make('time',clock(event.ts));
+            const time=make('time',eventTime(event));
             time.dateTime=new Date(event.ts*1000).toISOString();
             const label=make('span',categories(event));
             label.dataset.noI18n='';

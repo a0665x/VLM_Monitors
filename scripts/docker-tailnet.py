@@ -24,22 +24,22 @@ def enable_serve(private_port, port):
     reason = result.stderr.strip()
     if not any(text in reason.lower() for text in ('must be root', '401 unauthorized',
                                                      'access denied', 'permission denied')):
-        raise SystemExit(reason or '無法啟用 Tailscale Serve。請檢查 tailscale serve status。')
+        raise SystemExit(reason or 'Cannot enable Tailscale Serve. Check tailscale serve status.')
     binary = next((path for path in ('/usr/bin/tailscale', '/usr/local/bin/tailscale')
                    if os.access(path, os.X_OK)), None)
     if binary and shutil.which('sudo') and os.geteuid() != 0:
-        print('現有 Serve 設定需要管理員權限。只為本機監控新增私人 HTTPS 代理。', flush=True)
+        print('The existing Serve configuration requires administrator access. Adding private HTTPS for this local monitor only.', flush=True)
         sudo = ['sudo'] if sys.stdin.isatty() else ['sudo', '-n']
         if not subprocess.run([*sudo, binary, *command]).returncode:
             return
     retry = ' '.join(['sudo', binary or 'tailscale', *command])
-    raise SystemExit(f'無法取得 Tailscale Serve 授權。請在主機終端機執行\n{retry}\n然後再執行 ./run.sh docker-tailnet')
+    raise SystemExit(f'Cannot authorize Tailscale Serve. Run this in the host terminal\n{retry}\nThen run ./run.sh docker-tailnet')
 
 
 def activate_ice(address):
     """Apply just WebRTC listeners. RTSP capture and the recording process stay up."""
     if ipaddress.ip_address(address) not in ipaddress.ip_network('100.64.0.0/10'):
-        raise SystemExit('無效的 Tailscale 位址。')
+        raise SystemExit('Invalid Tailscale address.')
     endpoint = 'http://127.0.0.1:9997/v3/config/global/'
     http = build_opener(ProxyHandler({}))
 
@@ -57,12 +57,12 @@ def activate_ice(address):
         config = read()
         if (config.get('webrtcAddress') != '127.0.0.1:18889' or config.get('webrtcIPsFromInterfaces') is not False
                 or config.get('rtspAddress') != '127.0.0.1:8554'):
-            raise SystemExit('目前使用自訂串流設定，請檢查 MediaMTX。未修改監聽位址。')
+            raise SystemExit('Custom streaming configuration found. Check MediaMTX. The listening address was left unchanged.')
         if matches(config):
             return
         if (config.get('webrtcLocalUDPAddress') != '127.0.0.1:8189'
                 or config.get('webrtcLocalTCPAddress') or config.get('webrtcAdditionalHosts') != ['127.0.0.1']):
-            raise SystemExit('目前使用自訂 WebRTC 監聽位址，未修改設定。')
+            raise SystemExit('Custom WebRTC listening address found. Settings were left unchanged.')
         request = Request(endpoint+'patch', json.dumps(wanted).encode(), method='PATCH',
                           headers={'Content-Type': 'application/json'})
         with http.open(request, timeout=6):
@@ -76,9 +76,9 @@ def activate_ice(address):
                     return
             except OSError:
                 continue
-        raise SystemExit('無法確認私人 WebRTC 設定。請檢查 ./run.sh docker-status。')
+        raise SystemExit('Cannot verify private WebRTC. Check ./run.sh docker-status.')
     except (OSError, ValueError) as exc:
-        raise SystemExit('無法更新串流服務。請檢查 ./run.sh docker-status 後再試。') from exc
+        raise SystemExit('Cannot update the streaming service. Check ./run.sh docker-status and try again.') from exc
 
 
 def configure(enable=False):
@@ -92,26 +92,27 @@ def configure(enable=False):
         status=read_config('status','--json')
     except (OSError,subprocess.SubprocessError,ValueError):
         if enable:
-            raise SystemExit('請先安裝並登入 Tailscale，再執行私人分享。https://tailscale.com/download/linux')
+            raise SystemExit('Install Tailscale and sign in before enabling private sharing. https://tailscale.com/download/linux')
         return {}
-    if forwarded_ports(config) & {port, 18889, 8554, 8888, 9997, 8189}:
-        raise SystemExit('已有 Funnel 指向本服務連接埠。請先由主機管理員檢查 tailscale serve status，或更換服務連接埠。')
+    hls_port = int(os.getenv('MONITOR_HLS_PORT', '8888'))
+    if forwarded_ports(config) & {port, 18889, 8554, hls_port, 9997, 8189}:
+        raise SystemExit('A Funnel already targets this service port. Ask the host administrator to review tailscale serve status or change the service port.')
     share = resolve_private(status,config,bind)
     if enable and not share['ready']:
         if status.get('BackendState')!='Running':
-            raise SystemExit('請先執行 tailscale up 並登入。')
+            raise SystemExit('Run tailscale up and sign in first.')
         if (str(private_port) in config.get('TCP',{}) or any(
                 key.endswith(':'+str(private_port)) for key in (*config.get('Web',{}), *config.get('AllowFunnel',{})))):
-            raise SystemExit('該 HTTPS 埠已有其他服務。請用 VLM_SHARE_PORT 指定未使用的埠。')
+            raise SystemExit('This HTTPS port is in use. Set VLM_SHARE_PORT to a free port.')
         enable_serve(private_port, port)
         share = resolve_private(status,read_config('serve','status','--json'),bind)
         if not share['ready']:
-            raise SystemExit('無法驗證私人 HTTPS 對應。請檢查 tailscale serve status。')
+            raise SystemExit('Cannot verify the private HTTPS target. Check tailscale serve status.')
     if share['ready']:
         for address in status.get('Self',{}).get('TailscaleIPs',[]):
             if ipaddress.ip_address(address) in ipaddress.ip_network('100.64.0.0/10'):
                 return {'url':share['url'],'ip':address}
-        raise SystemExit('找不到 Tailscale IPv4 位址。')
+        raise SystemExit('No Tailscale IPv4 address found.')
     return {}
 
 
@@ -125,7 +126,7 @@ if __name__=='__main__':
     try:
         payload=configure(args.enable)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        raise SystemExit('無法確認私人 HTTPS。請檢查 tailscale serve status 後再試。') from exc
+        raise SystemExit('Cannot verify private HTTPS. Check tailscale serve status and try again.') from exc
     if args.check:
         sys.exit(0 if payload else 1)
     if args.live and payload:
@@ -137,4 +138,4 @@ if __name__=='__main__':
             tmp=args.destination.with_suffix('.tmp')
             tmp.write_text(text)
             tmp.replace(args.destination)
-    print('私人 HTTPS 已確認。請到主機「手機連線」掃描 QR code。' if payload else '已選擇本機模式，私人 HTTPS 尚未啟用。')
+    print('Private HTTPS verified. Scan the QR code on the host phone connection page.' if payload else 'Local mode selected. Private HTTPS is off.')

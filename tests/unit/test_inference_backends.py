@@ -74,8 +74,13 @@ def test_camera_explicit_device_overrides_environment(monkeypatch):
     assert CameraThread(AppState()).device == '/dev/video0'
 
 
-def test_hls_proxy_keeps_session_query_and_byte_range(monkeypatch):
+@pytest.mark.parametrize('port', [8888, 18888])
+def test_hls_proxy_keeps_session_query_and_byte_range(monkeypatch, port):
     import src.server as server
+    from shared.state import AppState
+    monkeypatch.setattr(server, 'app_state', AppState())
+    monkeypatch.setenv('MONITOR_HLS_PORT', str(port))
+    assert server.source_urls('camera')['hls_url'] == f'http://localhost:{port}/camera/index.m3u8'
     class Upstream:
         status = 206
         headers = {'Content-Type':'video/mp4', 'Content-Range':'bytes 0-3/100', 'Accept-Ranges':'bytes'}
@@ -83,7 +88,7 @@ def test_hls_proxy_keeps_session_query_and_byte_range(monkeypatch):
         def __exit__(self, *args): pass
         def read(self): return b'data'
     def open_upstream(request, timeout):
-        assert request.full_url == 'http://127.0.0.1:8888/camera/part.mp4?session=abc&_HLS_msn=3'
+        assert request.full_url == f'http://127.0.0.1:{port}/camera/part.mp4?session=abc&_HLS_msn=3'
         assert request.get_header('Range') == 'bytes=0-3'
         return Upstream()
     from services import stream_gateway

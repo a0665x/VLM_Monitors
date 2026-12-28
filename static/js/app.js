@@ -26,7 +26,7 @@ const state = {
     sources: [],
     decisionMode: null,
     loaded: false,
-    inferenceOverlayEnabled: false,
+    inferenceOverlayEnabled: true,
     inferenceOverlayText: '',
     overlaySourceId: 'agx-local',
 };
@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadMetrics();
     loadSources();
     loadCurrentPrompt();
-    loadPromptHistory();
+    promptCards.load();
     setInterval(() => {
         if (document.hidden) return;
         if (document.body.dataset.page !== 'connect') loadSources();
@@ -121,11 +121,11 @@ function updateStreamUrls() {
     const status = document.getElementById('stream-status');
     const nextStatus = available + ' / ' + state.sources.length + ' ' + i18n.t('影像在線');
     if(status.textContent!==nextStatus)status.textContent=nextStatus;
-    const usable = state.loaded && selected?.ready !== false && selected?.status === 'online';
+    const usable = state.loaded && state.sources.some(s=>s.ready!==false && s.status==='online' && cameraView.mode(s.id)!=='off');
     const auto = document.getElementById('monitor-toggle');
     if (auto) {
         const busy = !!(state.savingAuto || state.switching);
-        const active=scenePreview.selected?scenePreview.running:state.autoAnalysis;
+        const active=!cameraView.routed() && scenePreview.selected?scenePreview.running:state.autoAnalysis;
         auto.disabled = busy || (!usable && !active);
         auto.setAttribute('aria-checked', String(!!active));
         auto.setAttribute('aria-busy', String(busy));
@@ -167,17 +167,18 @@ function renderSourceGrid() {
         tile.activeStream = ready;
         tile.innerHTML = `
           <div class="source-tile-header">
+            <span class="source-recording" role="img" hidden></span>
             <div class="source-tile-title" data-no-i18n></div>
             <span class="source-analysis" data-no-i18n></span>
-            <button class="source-monitor-button"></button>
+            <select class="source-mode" data-no-i18n hidden></select>
+            <button type="button" class="source-monitor-button" data-no-i18n></button>
           </div>
           <div class="source-tile-stream">
             <span class="vision-trace" aria-hidden="true"></span>
             <span class="detection-badge" data-no-i18n></span>
             <div class="source-stream-overlay" data-no-i18n><div class="source-stream-overlay-text"></div></div>
           </div>`;
-        const button = tile.querySelector('button');
-        button.onclick = () => selectSource(source.id);
+        cameraView.bind(tile,source.id);
         const screen = tile.querySelector('.source-tile-stream');
         if (previous) {
             scenePreview.release(previous);
@@ -199,21 +200,6 @@ function renderSourceGrid() {
     updateSourceTileStates();
 }
 
-async function selectSource(sourceId) {
-    if (sourceId === state.selectedSourceId || state.selecting) return;
-    if (state.decisionMode==='jev' && state.autoAnalysis && !await uiActions.ask(
-        'Switch camera', 'Switching cameras pauses Jev. Start monitoring again to confirm the new cameras.', 'Switch camera')) return;
-    state.selecting=true;
-    updateSourceTileStates();
-    try {
-        const data = await cameraService.select(sourceId);
-        if (data.status) updateRiskStatus(data.status);
-        showToast('AI source updated');
-    } catch (error) {
-        uiActions.notice(error.message);
-    } finally {state.selecting=false;updateSourceTileStates();}
-}
-
 // Use confirmed events on this camera, even while the next frame is being scored.
 window.setProfileSwitching = switching => {
     if(state.switching === switching)return;
@@ -232,21 +218,23 @@ function detectionBadge(tile, summary, selected, waiting) {
     if(!tile.activeStream)return ['offline', ''];
     if(!state.loaded)return ['waiting',t('Loading…')];
     if(!navigator.onLine || !state.receivedAt || !state.connected && now-state.receivedAt>10000)return ['waiting',t('Disconnected')];
-    if(scenePreview.selected)return scenePreview.badge(tile);
+    const mode=cameraView.mode(tile.dataset.sourceId);
+    if(mode==='cv')return scenePreview.badge(tile);
+    if(mode==='off')return ['idle',t('Off')];
     if(!state.autoAnalysis)return ['idle',''];
     if(state.switching)return ['waiting',t('Switching…')];
     if(waiting)return ['waiting',t('Waiting for permission')];
     if(summary?.error || selected && state.analysisError)return ['waiting',t('分析失敗')];
-    if(state.decisionMode!=='describe' && selected && state.soundRisk)return ['alert',t('Volume trigger')];
+    if(mode!=='describe' && selected && state.soundRisk)return ['alert',t('Volume trigger')];
     const recent=summary && !stale;
-    if(state.decisionMode!=='describe' && recent && summary.triggers?.length){
+    if(mode!=='describe' && recent && summary.triggers?.length){
         const names=summary.triggers.map(id=>state.eventNames[id] || id);
         return ['alert',summary.verdict==='yes'?t('YES · Match'):t('Triggered')+' · '+names.join('、')];
     }
     if(!summary || stale)return ['waiting',t(focused?'正在分析':'Waiting for a result'),
         !summary && !stale ? 'starting' : ''];
     if(summary.verdict==='unknown')return ['waiting',t('Inconclusive')];
-    return ['detecting',t(state.decisionMode==='describe'?'Describing':summary.verdict==='no'?'NO · Watching':'Detecting')];
+    return ['detecting',t(mode==='describe'?'Describing':summary.verdict==='no'?'NO · Watching':'Detecting')];
 }
 function updateSourceTileStates() {
     for (const [id,tile] of tiles) {
@@ -256,8 +244,9 @@ function updateSourceTileStates() {
         const title=tile.querySelector('.source-tile-title');
         if(title.textContent!==label)title.textContent=label;
         const summary=state.results?.[id], indicator=tile.querySelector('.source-analysis');
-        const waiting=state.decisionMode==='jev' && !state.granted?.includes(id);
-        const analyzing=state.autoAnalysis && tile.activeStream;
+        const mode=cameraView.mode(id);
+        const waiting=mode==='jev' && !state.granted?.includes(id);
+        const analyzing=state.autoAnalysis && tile.activeStream && !['cv','off'].includes(mode);
         const activity=!analyzing?'':waiting?i18n.t('Waiting for permission'):summary?.error?i18n.t('分析失敗'):
             summary?summary.latency_ms+' ms':i18n.t('正在分析');
         if(indicator.textContent!==activity)indicator.textContent=activity;
@@ -274,15 +263,9 @@ function updateSourceTileStates() {
         if(tile.dataset.detection!==phase)tile.dataset.detection=phase;
         if(badge.textContent!==caption)badge.textContent=caption;
         indicator.classList.toggle('triggered',phase==='alert');
-        const button = tile.querySelector('button');
-        button.disabled = !!state.selecting || !tile.activeStream || selected;
-        uiActions.reason(button,!tile.activeStream ? uiActions.offline : selected ? 'This camera is already selected.' : '');
-        button.setAttribute('aria-pressed', String(selected));
-        button.classList.toggle('active', selected);
-        i18n.text(button, state.autoAnalysis && state.sources.length>1
-            ? (selected?'Focused':'Focus camera') : (selected?'AI source':'Use for AI analysis'));
+        cameraView.controls(tile,id,selected);
         const overlay = tile.querySelector('.source-stream-overlay');
-        const describing = !scenePreview.selected && state.decisionMode==='describe';
+        const describing = mode==='describe';
         const streaming = !scenePreview.selected && selected && state.inferenceOverlayEnabled && state.overlaySourceId===id;
         let text = streaming ? state.inferenceOverlayText : '';
         if (describing) {
@@ -294,6 +277,7 @@ function updateSourceTileStates() {
         overlay.classList.toggle('active',!!text);
         if(overlay.firstElementChild.textContent!==text)overlay.firstElementChild.textContent=text;
     }
+    cameraView.metrics();
     if(scenePreview.selected)scenePreview.readout();
     const focus=tiles.get(state.selectedSourceId);
     const indicator=document.getElementById('monitor-state');
@@ -301,7 +285,7 @@ function updateSourceTileStates() {
     indicator.dataset.detection=phase || 'idle';
     i18n.text(indicator,state.switching?'Switching…':phase==='alert'?'Triggered':
         phase==='waiting'?focus.querySelector('.detection-badge').textContent:
-        scenePreview.running?'Local preview':state.autoAnalysis?(phase==='detecting'?'持續監控中':'Waiting for a result'):'已暫停');
+        cameraView.mode(state.selectedSourceId)==='off'?'Off':scenePreview.selected && scenePreview.running?'Local preview':state.autoAnalysis?(phase==='detecting'?'持續監控中':'Waiting for a result'):'已暫停');
     indicator.classList.toggle('active',phase==='detecting');
     updateStreamUrls();
 }
@@ -341,17 +325,17 @@ async function analysisOptions() {
         if (!input.reportValidity() || !input.value.trim()) { await uiActions.notice('Enter a prompt first.'); input.focus(); return null; }
         if (!await flushMonitorPrompt()) return null;
     }
-    if (state.decisionMode !== 'jev') return {};
-    const source = state.selectedSourceId;
+    const source = state.hostStatus?.source_id || state.selectedSourceId;
+    if(!state.sources.some(s=>cameraView.mode(s.id)==='jev' && (s.id===source || s.status==='online')))return {};
     const epoch = state.analysisEpoch;
     const dialog = document.getElementById('cloud-consent');
-    const shared=state.sources.filter(s=>s.id===source || (s.ready && s.status==='online'));
-    document.getElementById('consent-source').textContent=shared.map(s=>i18n.sourceLabel(s)+' ('+s.id+')').join(' · ');
+    const shared=state.sources.filter(s=>cameraView.mode(s.id)==='jev' && (s.id===source || (s.ready && s.status==='online')));
+    i18n.text(document.getElementById('consent-source'),()=>shared.map(s=>i18n.sourceLabel(s)+' ('+s.id+')').join(' · '));
     setText('consent-action', 'Share frames from the listed cameras until paused or switched. New cameras require confirmation.');
     dialog.returnValue = '';
     dialog.showModal();
     await new Promise(resolve => dialog.addEventListener('close',resolve,{once:true}));
-    return dialog.returnValue === 'allow' && source === state.selectedSourceId && epoch === state.analysisEpoch ? {cloud_source_id:source,cloud_epoch:epoch,cloud_sources:shared.map(s=>s.id)} : null;
+    return dialog.returnValue === 'allow' && source === state.hostStatus?.source_id && epoch === state.analysisEpoch ? {cloud_source_id:source,cloud_epoch:epoch,cloud_sources:shared.map(s=>s.id)} : null;
 }
 
 async function notificationSetup(message, id) {
@@ -365,7 +349,7 @@ async function notificationSetup(message, id) {
 function initializeEventListeners() {
     // Auto Analysis Toggle
     document.getElementById('monitor-toggle').addEventListener('click', async () => {
-        if(scenePreview.selected){
+        if(!cameraView.routed() && scenePreview.selected){
             if(scenePreview.running)scenePreview.stop();
             else scenePreview.start();
             return;
@@ -497,7 +481,7 @@ function initializeEventListeners() {
 
     // Analysis Settings Sliders
     document.getElementById('interval-slider').addEventListener('input', (e) => {
-        document.getElementById('interval-value').textContent = Number(e.target.value) === 0 ? '0s (max)' : `${e.target.value}s`;
+        document.getElementById('interval-value').textContent = Number(e.target.value) === 0 ? '0.1s' : `${e.target.value}s`;
     });
 
     document.getElementById('interval-slider').addEventListener('change', async (e) => {
@@ -600,13 +584,6 @@ function initializeEventListeners() {
     deviceControls.forEach(control=>control.addEventListener('change',applyDeviceSettings));
 
 
-    // Prompt History Selection
-    document.getElementById('prompt-history').addEventListener('change', async (e) => {
-        if (e.target.value) {
-            document.getElementById('prompt-textarea').value = e.target.value;
-            await applyPromptText(e.target.value);
-        }
-    });
 }
 
 let promptSaving = Promise.resolve(true), pendingPrompt = null;
@@ -614,18 +591,20 @@ function applyPromptText(value) {
     const text = value.trim();
     if (pendingPrompt === text) return promptSaving;
     pendingPrompt = text;
-    promptSaving = promptSaving.then(() => savePromptText(text)).finally(() => {
-        if (pendingPrompt === text) pendingPrompt = null;
+    const target=cameraView.target();
+    const request = promptSaving.then(() => savePromptText(text,target)).finally(() => {
+        if (promptSaving === request) pendingPrompt = null;
     });
-    return promptSaving;
+    promptSaving = request;
+    return request;
 }
 
-async function savePromptText(text) {
+async function savePromptText(text,target) {
     try {
         const response = await fetch('/api/prompt/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text,epoch:state.analysisEpoch })
+            body: JSON.stringify({ text,...target,epoch:state.analysisEpoch })
         });
         const data = await response.json();
         if (data.success) {
@@ -635,10 +614,10 @@ async function savePromptText(text) {
             if (data.status) {
                 updateRiskStatus(data.status);
             }
-            loadPromptHistory();
+            promptCards.load();
             return true;
         } else {
-            showToast('Failed to update: ' + data.error, 'error');
+            showToast(()=>i18n.t('Failed to update prompt')+' · '+i18n.t(data.error), 'error');
         }
     } catch (error) {
         console.error('Prompt update error:', error);
@@ -671,8 +650,10 @@ async function loadSources() {
         if (data.sources.some(s => !s.is_local && s.status==='online' && s.ready===false)) {
             retrySources = setTimeout(loadSources, 1000);
         }
-        state.selectedSourceId = data.selected_source_id;
+        if(!state.sources.some(s=>s.id===state.selectedSourceId))state.selectedSourceId=data.selected_source_id;
+        if(state.hostStatus?.camera_modes && data.sources.some(s=>!Object.hasOwn(state.hostStatus.camera_modes,s.id)))loadStatus();
         renderSourceGrid();
+        if(state.hostStatus)cameraView.refresh();
         document.dispatchEvent(new Event('camera-list'));
     } catch {
         setText('stream-status','Cannot connect to host.');
@@ -752,31 +733,17 @@ async function loadCurrentPrompt() {
     }
 }
 
-async function loadPromptHistory() {
-    try {
-        const response = await fetch('/api/prompt/history');
-        const data = await response.json();
-        const select = document.getElementById('prompt-history');
-        select.innerHTML = '<option value="">Select from history...</option>';
-        data.history.forEach(text => {
-            const option = document.createElement('option');
-            option.value = text;
-            option.textContent = text.substring(0, 50) + (text.length > 50 ? '...' : '');
-            select.appendChild(option);
-        });
-    } catch (error) {
-        console.error('Load history error:', error);
-    }
-}
-
 // ==================== Update Functions ====================
-function updateRiskStatus(data) {
-    statusRevision++;
+function updateRiskStatus(data,local=false) {
+    if(!local)statusRevision++;
     if (!data.decision_settings) return;
     // HTTP responses may arrive after a newer broadcast from the same server.
     if(data.timestamp && state.lastStatusStamp && data.timestamp < state.lastStatusStamp)return;
     if(data.timestamp)state.lastStatusStamp=data.timestamp;
-    state.receivedAt=Date.now();
+    if(!local)state.receivedAt=Date.now();
+    state.hostStatus=data;
+    if(!state.sources.length && data.source_id)state.selectedSourceId=data.source_id;
+    data=cameraView.project(data);
     state.waitMs=data.continuous_analysis?0:(data.analysis_interval||0)*1000;
     state.eventNames=Object.fromEntries(scenarios.map(([key,,label])=>[key,i18n.t(label)]));
     for(const item of data.decision_settings.custom_scenarios||[])state.eventNames[item.id]=item.name;
@@ -844,7 +811,8 @@ function updateRiskStatus(data) {
 
     state.currentRisk = isRisk;
     state.autoAnalysis = !!data.auto_analyze;
-    if(state.autoAnalysis && scenePreview.selected){
+    if(cameraView.routed())cameraView.sync();
+    else if(state.autoAnalysis && scenePreview.selected){
         scenePreview.select(false);
         showToast('Monitoring started on the host. CV preview stopped.');
         if(document.body.dataset.page==='settings')analysisProfile.open();
@@ -934,8 +902,8 @@ function syncEventControls(describing) {
         header.setAttribute('aria-expanded','false');
         section.classList.remove('active');
     }
-    const controls=document.querySelectorAll('#threshold-slider, #notification-controls input, '+
-        '#notification-settings :is(input,button), #save-prompt-scenario, #describe-add, .scenario-card');
+    const controls=document.querySelectorAll('#notification-controls input, '+
+        '#notification-settings :is(input,button), .scenario-card');
     for (const control of [header,...controls]) {
         control.disabled=describing || control.getAttribute('aria-busy')==='true';
         uiActions.reason(control,describing ? descriptionReason : '');
@@ -980,8 +948,10 @@ function syncAnalysisControls(data) {
     }
     if (intervalSlider && document.activeElement !== intervalSlider && typeof data.analysis_interval === 'number') {
         intervalSlider.value = String(data.analysis_interval);
-        setText('interval-value', data.continuous_analysis ? 'No wait' : Number(data.analysis_interval) === 0 ? '0s (max)' : `${data.analysis_interval}s`);
+        setText('interval-value', data.continuous_analysis ? 'No wait' : Number(data.analysis_interval) === 0 ? '0.1s' : `${data.analysis_interval}s`);
     }
+    document.getElementById('direct-threshold').hidden =
+        data.decision_settings.mode!=='direct' || !(data.enable_sms || data.enable_webhook);
     if (thresholdSlider && document.activeElement !== thresholdSlider && typeof data.risk_threshold === 'number') {
         thresholdSlider.value = String(data.risk_threshold);
         setText('threshold-value', String(data.risk_threshold));

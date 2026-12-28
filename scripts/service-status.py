@@ -23,18 +23,18 @@ def main(prepare=False):
         provider = provider_status(mode)
         if mode == 'siglip2':
             if not provider['ready']:
-                raise SystemExit('缺少本機模型。請執行 ./run.sh docker-setup')
+                raise SystemExit('Local model missing. Run ./run.sh docker-setup')
             if prepare:
-                print('準備本機情境文字向量，首次啟動可能需幾秒鐘。')
+                print('Preparing local scenario embeddings. This may take a few seconds on first startup.')
                 Siglip.prepare_labels(model_dir())
-            print('本機模型 ·', provider['model'], '· CPU threads', inference_threads())
+            print('Local model ·', provider['model'], '· CPU threads', inference_threads())
         elif mode in ('laya', 'smolvlm'):
             label = 'Laya Vision SmolVLM' if mode == 'smolvlm' else 'Laya'
-            print(label, '· 本機服務就緒' if provider['ready'] else f'· 請執行 ./run.sh models --model {mode} 和 ./run.sh decision-up')
+            print(label, '· Local service ready' if provider['ready'] else f'· Run ./run.sh models --model {mode} and ./run.sh decision-up')
         elif not provider['ready']:
-            print('Jev 未開啟影像傳輸。請在設定改用本機模型或檢查主機環境。')
+            print('Jev image transfer is off. Select a local model in Settings or check the host environment.')
         else:
-            print('Jev 預覽 · 主機已設定，尚未發出雲端請求。')
+            print('Jev preview · Host configured. No cloud request sent.')
     else:
         engine = {'backend':os.getenv('VLM_BACKEND'), 'model':os.getenv('VLM_MODEL')}
         try:
@@ -50,11 +50,11 @@ def main(prepare=False):
                 names = set()
             model = engine.get('model')
             if model in names or f'{model}:latest' in names:
-                print('主機 Ollama ·', model, '· 容器連線成功')
+                print('Host Ollama ·', model, '· Connected from the container')
             else:
-                print('容器找不到主機 Ollama 模型，請確認 ollama list 和 ./run.sh models。')
+                print('The container cannot find the host Ollama model. Check ollama list and ./run.sh models.')
         else:
-            print('分析模式 ·', mode, '· 請到設定確認外部推論引擎。')
+            print('Analysis mode ·', mode, '· Check the external inference engine in Settings.')
     try:
         deadline = time.monotonic() + (5 if prepare else 0)
         paths = live_paths()
@@ -62,12 +62,12 @@ def main(prepare=False):
             time.sleep(.8)
             paths = live_paths()
     except OSError:
-        raise SystemExit('MediaMTX 無回應。請檢查 ./run.sh docker-logs 與 9997 埠。')
+        raise SystemExit('MediaMTX did not respond. Check ./run.sh docker-logs and port 9997.')
     print('WebRTC / MediaMTX · ready')
     if paths.get('camera'):
-        print('USB 相機 · 已在串流')
+        print('USB camera · Streaming')
     else:
-        print('USB 相機尚無影像，請檢查 VIDEO_DEVICE、權限及裝置占用。服務會自動重試。')
+        print('No USB camera video yet. Check VIDEO_DEVICE, permissions and other apps using the device. The service will retry automatically.')
 
 
 if __name__ == '__main__':

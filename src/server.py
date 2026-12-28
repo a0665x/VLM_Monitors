@@ -14,10 +14,10 @@ from flask_socketio import SocketIO, emit
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from services import visual_decisions, ollama_decisions, profiles, triggers
+from services import visual_decisions, ollama_decisions, profiles, triggers, camera_modes
 from services.analysis import AnalysisWorker
 from services.mobile import active_provider, register_client_api, source_response
-from services.client_network import invalidate_paths
+from services.client_network import hls_port, invalidate_paths
 from services.media_runtime import start_media
 from services.decisions import decision_health, display_settings, scenario_questions, validate_settings as validate_decision_settings
 from adapters.inference_client import create_inference_client
@@ -25,6 +25,7 @@ from pipelines.camera import MockCamera
 from pipelines.inference import InferenceEngine
 from services.prompts import PromptStore
 from services.ollama_models import ModelInstaller
+from services.decision_install import installation
 from services.sound_detection import SoundDetectionThread
 from services.system_monitor import SystemMonitor
 from utils.logging import configure_logging
@@ -54,6 +55,7 @@ inference_engine = None
 analysis_thread = None
 register_client_api(app, lambda: app_state)
 app.register_blueprint(media)
+app.register_blueprint(installation)
 
 # Setup GStreamer Plugin Path for NVIDIA Acceleration
 if "GST_PLUGIN_PATH" not in os.environ and os.path.isdir("/usr/lib/aarch64-linux-gnu/gstreamer-1.0/"):
@@ -91,6 +93,7 @@ def initialize_backend():
     app_state.decision_settings = validate_decision_settings({'mode': os.getenv('ANALYSIS_MODE','direct')})
     try:
         saved=json.loads(ANALYSIS_SETTINGS_PATH.read_text())
+        app_state.show_inference_overlay = saved.get('show_inference_overlay') is not False
         app_state.continuous_analysis=saved.get('continuous_analysis') is True
         app_state.analysis_interval=max(0.0,float(saved.get('interval',5)))
     except (OSError,ValueError,TypeError):pass
@@ -106,6 +109,9 @@ def initialize_backend():
     except (OSError, ValueError):
         pass
     
+    primary = app_state.decision_settings['mode'] if Path('temp/decision-settings.json').exists() else 'cv'
+    app_state.camera_plan = camera_modes.load(app_state, primary)
+
     # 2. Start Camera Thread (will connect to MediaMTX)
     logger.info("[BACKEND] Starting CameraThread...")
     cam_thread = CameraThread(app_state)
@@ -144,14 +150,17 @@ def resume_local_analysis(state, worker):
             local = os.getenv('OLLAMA_BASE_URL') or os.getenv('OLLAMA_HOST') or 'http://localhost:11434'
             if (isinstance(config, dict) and type(config.get('expires')) is int
                     and 0 < config['expires'] - time.time() <= 300
-                    and state.decision_settings['mode'] == 'direct'
+                    and state.decision_settings['mode'] in camera_modes.VLM
+                    and config.get('mode', 'direct') == state.decision_settings['mode']
+                    and camera_modes.active_modes(state) == {state.decision_settings['mode']}
                     and state.inference_backend == 'ollama'
                     and local.rstrip('/') in ('http://127.0.0.1:11434','http://localhost:11434')
                     and config.get('model') == state.scoring_model
                     and state.selected_source_id == state.local_source_id):
-                state.continuous_analysis = True
+                if config.get('keep_timing') is not True:
+                    state.continuous_analysis = True
                 worker.set_auto_analyze(True)
-                logger.info('Resumed continuous local VLM monitoring')
+                logger.info('Resumed local VLM monitoring, continuous=%s', state.continuous_analysis)
         except (OSError, ValueError):
             logger.warning('Cannot consume local VLM resume request')
         return
@@ -172,7 +181,8 @@ def resume_local_analysis(state, worker):
     if keep_timing:
         expires = expires[:-len(' keep-timing')]
     if (not expires.isdecimal() or len(expires) > 12 or not 0 < int(expires) - time.time() <= 300
-            or state.decision_settings["mode"] != requested_mode or decision_blocker(state.decision_settings)):
+            or state.decision_settings["mode"] != requested_mode or camera_modes.active_modes(state) != {requested_mode}
+            or decision_blocker(state.decision_settings)):
         logger.warning("Skipped expired or unavailable %s restart", requested_mode)
         return
     if not keep_timing:
@@ -195,7 +205,7 @@ def source_urls(source_id: str):
         "rtsp_url": f"rtsp://127.0.0.1:8554/{path}",
         "webrtc_url": f"http://localhost:18889/{path}",
         "publish_url": f"http://localhost:18889/{path}/publish",
-        "hls_url": f"http://localhost:8888/{path}/index.m3u8",
+        "hls_url": f"http://localhost:{hls_port()}/{path}/index.m3u8",
         "hls_proxy_path": f"/proxy/hls/{path}/index.m3u8",
     }
 
@@ -344,9 +354,10 @@ def _change_source(source_id):
         return True, ""
     if source_id != app_state.local_source_id and source.get("status") != "online":
         return False, "Source is offline"
-    if source_id != app_state.selected_source_id and app_state.decision_settings['mode'] == 'jev':
+    if source_id != app_state.selected_source_id and app_state.cloud_consent:
         # Consent applies only to the original camera, including fallback on disconnect.
         app_state.auto_analyze = False
+    previous_mode = _host_mode()
     with app_state.frame_ready:
         app_state.selected_source_id = source_id
         app_state.selected_frame = None
@@ -354,6 +365,7 @@ def _change_source(source_id):
         app_state.frame_ready.notify_all()
     app_state.selected_source_label = source.get("label") or source_id
     app_state.active_source_id = source_id
+    _sync_sound(previous_mode)
     reset_detection_state(f"Selected source switched to {app_state.selected_source_label}.")
     ensure_selected_source_thread()
     emit_sources_update()
@@ -374,13 +386,15 @@ def broadcast_status(payload):
 
 def build_status_payload(state: AppState):
     """Build the REST/WebSocket status payload from shared state."""
-    events = state.decision_settings['mode'] != 'describe'
+    events = camera_modes.mode_for(state, state.selected_source_id) != 'describe'
     return {
         'active_model': active_provider(state)[1],
-        'decision_settings': display_settings(state.decision_settings),
+        'decision_settings': display_settings(camera_modes.settings_for(state, state.selected_source_id)),
         'decision_window': triggers.WINDOWS[state.decision_settings.get('smoothing',triggers.DEFAULT)],
         'decision_result': state.decision_result,
         'source_results': dict(state.source_results),
+        'camera_modes': camera_modes.routes(state) if state.camera_plan else None,
+        'camera_revision': state.camera_plan['revision'] if state.camera_plan else None,
         'cloud_granted_sources': list(state.cloud_sources) if state.cloud_consent else [],
         'risk': events and (state.risk_binary or state.sound_risk),
         'vision_risk':events and state.risk_binary,
@@ -424,12 +438,24 @@ def build_status_payload(state: AppState):
     }
 
 
-def _set_decision_mode(settings):
+def _set_decision_mode(settings, plan=None):
     # Suspend only an already enabled sound detector. Keep its configuration so
     # returning to monitored video restores the previous preference.
-    was_describing = app_state.decision_settings['mode'] == 'describe'
+    previous = _host_mode()
     app_state.decision_settings = settings
-    describing = settings['mode'] == 'describe'
+    if plan is not None:
+        app_state.camera_plan = plan
+    _sync_sound(previous)
+    reset_detection_state('Analysis mode updated.')
+
+
+def _host_mode():
+    return camera_modes.mode_for(app_state, app_state.selected_source_id)
+
+
+def _sync_sound(previous):
+    was_describing = previous == 'describe'
+    describing = _host_mode() == 'describe'
     if describing != was_describing:
         if describing:
             thread = app_state.sound_thread
@@ -443,7 +469,6 @@ def _set_decision_mode(settings):
             app_state.sound_thread = SoundDetectionThread(
                 app_state, device=app_state.audio_device, threshold_db=app_state.sound_threshold_db)
             app_state.sound_thread.start()
-    reset_detection_state('Analysis mode updated.')
 
 
 def _event_settings_unavailable():
@@ -462,7 +487,7 @@ def reset_detection_state(reason: str = ""):
         app_state.cloud_consent = None
         app_state.cloud_sources.clear()
         app_state.source_results.clear()
-        if app_state.decision_settings['mode'] == 'jev':
+        if 'jev' in camera_modes.active_modes(app_state):
             app_state.auto_analyze = False
         app_state.frame_ready.notify_all()
     app_state.analysis_running = False
@@ -761,9 +786,12 @@ def decision_blocker(settings):
 def trigger_analysis():
     """Trigger a single analysis."""
     try:
-        if reason := decision_blocker(app_state.decision_settings):
+        settings = camera_modes.settings_for(app_state, app_state.selected_source_id)
+        if settings['mode'] in camera_modes.BROWSER:
+            return jsonify(error='Choose a model for this camera.'), 409
+        if reason := decision_blocker(settings):
             return jsonify(success=False, error=reason), 503
-        if app_state.decision_settings['mode'] == 'jev' and not cloud_consent():
+        if settings['mode'] == 'jev' and not cloud_consent():
             return jsonify(error='Confirm cloud analysis for this camera.'), 403
         started = analysis_thread.trigger()
         if not started:
@@ -780,9 +808,12 @@ def toggle_auto_analysis():
     enabled = data.get('enabled',data.get('auto_analyze')) if isinstance(data,dict) else None
     if not isinstance(enabled,bool):
         return jsonify(error='enabled must be boolean'), 400
-    if enabled and (reason := decision_blocker(app_state.decision_settings)):
-        return jsonify(success=False,error=reason),503
-    if enabled and app_state.decision_settings['mode'] == 'jev' and not cloud_consent(automatic=True):
+    modes = camera_modes.active_modes(app_state)
+    if enabled:
+        for mode in modes:
+            if reason := decision_blocker(dict(app_state.decision_settings, mode=mode)):
+                return jsonify(success=False, error=reason), 503
+    if enabled and 'jev' in modes and not cloud_consent(automatic=True):
         return jsonify(error='Confirm cloud analysis for this camera.'), 403
     if analysis_thread:
         analysis_thread.set_auto_analyze(enabled)
@@ -797,7 +828,8 @@ def toggle_auto_analysis():
         broadcast_status(build_status_payload(app_state))
     elif analysis_thread:
         analysis_thread.notify_config_changed(immediate=True)
-    
+        broadcast_status(build_status_payload(app_state))
+
     return jsonify({'success': True, 'enabled': enabled})
 
 @app.route('/api/analysis/config', methods=['POST'])
@@ -805,10 +837,12 @@ def update_analysis_config():
     """Update analysis configuration."""
     data = request.json
     
-    if 'threshold' in data and app_state.decision_settings['mode'] == 'describe':
+    if 'threshold' in data and _host_mode() == 'describe':
         return _event_settings_unavailable()
     rerun_immediately = False
-    if 'continuous_analysis' in data or 'interval' in data:
+    if 'show_inference_overlay' in data and not isinstance(data['show_inference_overlay'], bool):
+        return jsonify(success=False,error='Invalid analysis settings'),400
+    if any(key in data for key in ('continuous_analysis', 'interval', 'show_inference_overlay')):
         continuous=data.get('continuous_analysis',app_state.continuous_analysis)
         try:interval=float(data.get('interval',app_state.analysis_interval))
         except (ValueError,TypeError):return jsonify(success=False,error='Invalid interval'),400
@@ -817,7 +851,10 @@ def update_analysis_config():
         try:
             ANALYSIS_SETTINGS_PATH.parent.mkdir(parents=True,exist_ok=True)
             staging=ANALYSIS_SETTINGS_PATH.with_suffix('.tmp')
-            staging.write_text(json.dumps(dict(continuous_analysis=continuous,interval=interval)))
+            staging.write_text(json.dumps(dict(
+                continuous_analysis=continuous, interval=interval,
+                show_inference_overlay=data.get('show_inference_overlay',app_state.show_inference_overlay),
+            )))
             staging.replace(ANALYSIS_SETTINGS_PATH)
         except OSError:return jsonify(success=False,error='Could not save analysis settings'),500
 
@@ -862,7 +899,7 @@ def update_analysis_config():
 @app.route('/api/config/twilio', methods=['POST'])
 def save_twilio_config():
     """Save Twilio configuration."""
-    if app_state.decision_settings['mode'] == 'describe':
+    if _host_mode() == 'describe':
         return _event_settings_unavailable()
     data = request.json
     
@@ -888,7 +925,7 @@ def save_twilio_config():
 @app.route('/api/config/notifications', methods=['POST'])
 def update_notification_settings():
     """Update notification settings (SMS/Webhook)."""
-    if app_state.decision_settings['mode'] == 'describe':
+    if _host_mode() == 'describe':
         return _event_settings_unavailable()
     data = request.json
     
@@ -934,7 +971,7 @@ def switch_device():
     video_device = data.get('video_device')
     if not isinstance(video_device, str) or not re.fullmatch(r'/dev/video[0-9]+', video_device) or video_device not in get_video_devices():
         return jsonify(error='Camera is unavailable'), 400
-    describing = app_state.decision_settings['mode'] == 'describe'
+    describing = _host_mode() == 'describe'
     audio_device = data.get('audio_device') or (app_state.audio_device if describing else 'default')
     if describing and audio_device != app_state.audio_device:
         return _event_settings_unavailable()
@@ -979,7 +1016,7 @@ def switch_device():
             app_state.camera_thread = rollback_thread
             _refresh_local_source_state()
             wait_for_camera_frame()
-            if app_state.enable_sound_detection and app_state.decision_settings['mode'] != 'describe':
+            if app_state.enable_sound_detection and _host_mode() != 'describe':
                 app_state.sound_thread = SoundDetectionThread(
                     app_state,
                     device=previous_audio_device,
@@ -993,7 +1030,7 @@ def switch_device():
             }), 500
         
         # Restart sound detection if it was enabled
-        if app_state.enable_sound_detection and app_state.decision_settings['mode'] != 'describe':
+        if app_state.enable_sound_detection and _host_mode() != 'describe':
             app_state.sound_thread = SoundDetectionThread(
                 app_state,
                 device=audio_device,
@@ -1015,7 +1052,7 @@ def toggle_sound_detection():
     if not isinstance(data,dict) or not isinstance(data.get('enabled'),bool):
         return jsonify(error='enabled must be boolean'),400
     enabled = data['enabled']
-    if enabled and app_state.decision_settings['mode'] == 'describe':
+    if enabled and _host_mode() == 'describe':
         return _event_settings_unavailable()
     if enabled and not get_audio_devices():
         return jsonify(success=False,error='Microphone unavailable'),409
@@ -1054,7 +1091,7 @@ def toggle_sound_detection():
 
 @app.route('/api/sound/config', methods=['POST'])
 def update_sound_config():
-    if app_state.decision_settings['mode'] == 'describe':
+    if _host_mode() == 'describe':
         return _event_settings_unavailable()
     data = request.json
     try:
@@ -1085,7 +1122,8 @@ def update_prompt():
     text = data.get('text') if isinstance(data, dict) else None
     if isinstance(text, str) and 0 < len(text.strip()) <= 1000:
         if 'epoch' in data and (type(data['epoch']) is not int or data['epoch'] != app_state.analysis_epoch
-                                or app_state.decision_settings['mode'] != 'direct'):
+                                or not profile_target(data)
+                                or camera_modes.mode_for(app_state, profile_target(data)) != 'direct'):
             return jsonify(success=False, error='Settings changed. Refresh before applying.'), 409
         prompt = prompt_store.update(text=text.strip())
         reset_detection_state("Risk criteria updated. Waiting for next analysis.")
@@ -1108,15 +1146,91 @@ def update_prompt():
 def get_prompt_history():
     """Get prompt history."""
     history = prompt_store.get_history_texts()
-    return jsonify({'history': history})
+    if getattr(g, 'user', None) and g.user['role'] != 'admin':
+        return jsonify(history=history)
+    try:
+        return jsonify(history=history, cards=prompt_store.cards())
+    except (OSError, json.JSONDecodeError):
+        return jsonify(error='Could not read prompt cards.'), 500
 
-def _preserve_smoothing(body):
+
+@app.post('/api/prompt/cards')
+def change_prompt_card():
+    # Saving a shortcut is independent of selecting it in a particular editor.
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error='Invalid card action.'), 400
+    try:
+        return jsonify(cards=prompt_store.change_card(data))
+    except LookupError as exc:
+        return jsonify(error=str(exc)), 409
+    except (OSError, json.JSONDecodeError):
+        return jsonify(error='Could not save prompt cards.'), 500
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+
+def _preserve_trigger_settings(body):
     # Older saved profiles are read without their retired threshold rules. Do not let
     # an out-of-date editor silently submit controls that are no longer in effect.
     if 'trigger_rules' in body:
         raise ValueError('Settings changed. Refresh before applying.')
-    if 'smoothing' in app_state.decision_settings:
-        body.setdefault('smoothing', app_state.decision_settings['smoothing'])
+    for key in ('smoothing', 'score_threshold'):
+        if key in app_state.decision_settings:
+            body.setdefault(key, app_state.decision_settings[key])
+
+
+def profile_target(body):
+    source = body.get('source_id', app_state.selected_source_id)
+    if not isinstance(source, str) or source not in app_state.sources:
+        return None
+    if 'camera_revision' in body and body['camera_revision'] != (app_state.camera_plan or {}).get('revision'):
+        return None
+    return source
+
+
+@app.post('/api/settings/camera-mode')
+def set_camera_mode():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get('category') not in ('vlm', 'jev', 'cv', 'off') or 'source_id' not in body:
+        return jsonify(error='Invalid analysis mode'), 400
+    if not analysis_thread or not analysis_thread.acquire_profile():
+        return jsonify(error='Analysis is busy. Wait before switching.'), 409
+    try:
+        source = profile_target(body)
+        if not source or 'camera_revision' not in body:
+            return jsonify(error='Settings changed. Refresh before applying.'), 409
+        plan = app_state.camera_plan or camera_modes.initial(app_state, app_state.decision_settings['mode'])
+        category = body['category']
+        mode = {'vlm': plan['vlm'], 'jev': plan['local_jev']}.get(category, category)
+        previous = camera_modes.mode_for(app_state, source)
+        if previous != mode:
+            if mode not in camera_modes.BROWSER:
+                if reason := decision_blocker(dict(app_state.decision_settings, mode=mode)):
+                    return jsonify(error=reason), 503
+                if mode not in visual_decisions.IMAGE_MODES:
+                    try:
+                        if app_state.scoring_model not in inference_engine.ollama_client.get_models(capability='vision'):
+                            return jsonify(error='Choose an installed vision model.'), 503
+                    except Exception:
+                        return jsonify(error='Check the vision engine below.'), 503
+            updated = camera_modes.updated(app_state, source, mode)
+            camera_modes.save(updated)
+            analysis_thread.forget_camera(source)
+            app_state.cloud_sources.pop(source, None)
+            app_state.camera_plan = updated
+            if source == app_state.selected_source_id:
+                _sync_sound(previous)
+            if 'jev' not in camera_modes.active_modes(app_state):
+                app_state.cloud_consent = None
+                app_state.cloud_sources.clear()
+            analysis_thread.notify_config_changed(immediate=True)
+        status = build_status_payload(app_state)
+        broadcast_status(status)
+        return jsonify(success=True, status=status)
+    except OSError:
+        return jsonify(error='Could not save settings; previous mode retained.'), 503
+    finally:
+        analysis_thread.analysis_lock.release()
 
 
 @app.route('/api/settings/decisions', methods=['GET', 'POST'])
@@ -1127,7 +1241,13 @@ def decision_settings():
         service = decision_health()
         providers = {mode:visual_decisions.provider_status(mode) for mode in sorted(visual_decisions.IMAGE_MODES)}
         providers.update(parallel_decision=service, ollama_laya=ollama_decisions.status())
-        return jsonify(settings=app_state.decision_settings, service=service, providers=providers,
+        source = request.args.get('source_id', app_state.selected_source_id)
+        settings = camera_modes.settings_for(app_state, source)
+        if settings['mode'] in camera_modes.BROWSER:
+            settings = app_state.decision_settings
+        settings = {'score_threshold': triggers.DEFAULT_SCORE_THRESHOLD, **settings}
+        return jsonify(settings=settings, service=service, providers=providers,
+                       camera_revision=(app_state.camera_plan or {}).get('revision'),
                        smoothing_presets=triggers.WINDOWS, smoothing_default=triggers.DEFAULT,
                        image_questions={m: scenario_questions(mode=m) for m in visual_decisions.LOCAL_VISION},
                        prompt=prompt_store.load().text if prompt_store else '',
@@ -1138,7 +1258,7 @@ def decision_settings():
         # Only the profile editor owns the registry. Fast card toggles send ids only.
         if isinstance(body,dict):
             body['custom_scenarios'] = app_state.decision_settings.get('custom_scenarios', [])
-            _preserve_smoothing(body)
+            _preserve_trigger_settings(body)
         settings = validate_decision_settings(body)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
@@ -1147,8 +1267,9 @@ def decision_settings():
             timeout=2 if app_state.auto_analyze else 0):
         return jsonify(error='Analysis is busy. Wait before switching.'), 409
     try:
-        if 'epoch' in body and (type(body['epoch']) is not int or body['epoch'] != app_state.analysis_epoch
-                                or settings['mode'] != app_state.decision_settings['mode']):
+        source = profile_target(body)
+        if not source or ('epoch' in body and (type(body['epoch']) is not int or body['epoch'] != app_state.analysis_epoch
+                                or settings['mode'] != camera_modes.mode_for(app_state, source))):
             return jsonify(error='Settings changed. Refresh before applying.'),409
         if reason := decision_blocker(settings):
             return jsonify(error=reason),503
@@ -1156,16 +1277,17 @@ def decision_settings():
             return jsonify(error='Pause monitoring before enabling cloud analysis.'),409
         if 'question' not in settings and 'question' in app_state.decision_settings:
             settings['question'] = app_state.decision_settings['question']
-        target = Path('temp/decision-settings.json')
-        target.parent.mkdir(exist_ok=True)
-        staging = target.with_suffix('.tmp')
-        staging.write_text(json.dumps(settings))
-        staging.replace(target)
+        plan = None
+        if app_state.camera_plan:
+            plan = camera_modes.updated(app_state, source, settings['mode'])
+            profiles.save(settings, None, None, None, camera_plan=plan)
+        else:
+            profiles.save(settings, None, None, None)
         if hasattr(analysis_thread, 'release_for_switch'):
             analysis_thread.release_for_switch(settings['mode'])
         if settings['mode'] != 'siglip2':
             visual_decisions.local_model.cache_clear()
-        _set_decision_mode(settings)
+        _set_decision_mode(settings, plan)
         broadcast_status(build_status_payload(app_state))
         if app_state.auto_analyze and hasattr(analysis_thread, 'notify_config_changed'):
             analysis_thread.notify_config_changed(immediate=True)
@@ -1184,7 +1306,7 @@ def apply_profile():
     try:
         if isinstance(body,dict):
             body.setdefault('custom_scenarios', app_state.decision_settings.get('custom_scenarios', []))
-            _preserve_smoothing(body)
+            _preserve_trigger_settings(body)
         settings, engine, prompt = profiles.parse(body)
     except ValueError as exc:
         return jsonify(error=str(exc)),400
@@ -1201,7 +1323,8 @@ def apply_profile():
                                    else analysis_thread.analysis_lock.acquire(blocking=False)):
         return jsonify(error='Analysis is busy. Wait before switching.'),409
     try:
-        if body['epoch'] != app_state.analysis_epoch:
+        source = profile_target(body)
+        if not source or body['epoch'] != app_state.analysis_epoch:
             return jsonify(error='Settings changed. Refresh before applying.'),409
         if settings['mode']=='jev' and app_state.auto_analyze and body.get('pause') is not True:
             return jsonify(error='Pause monitoring before enabling cloud analysis.'),409
@@ -1209,7 +1332,12 @@ def apply_profile():
             settings['question'] = app_state.decision_settings['question']
         changed = bool(engine and (engine['backend'],engine['model']) !=
                        (app_state.inference_backend,app_state.scoring_model))
-        profiles.save(settings,engine,prompt,prompt_store)
+        plan = None
+        if app_state.camera_plan:
+            plan = camera_modes.updated(app_state, source, settings['mode'])
+            profiles.save(settings,engine,prompt,prompt_store,camera_plan=plan)
+        else:
+            profiles.save(settings,engine,prompt,prompt_store)
         if hasattr(analysis_thread, 'release_for_switch'):
             analysis_thread.release_for_switch(settings['mode'],change_engine=changed)
         if settings['mode']!='siglip2':
@@ -1218,7 +1346,7 @@ def apply_profile():
             app_state.inference_backend = engine['backend']
             app_state.scoring_model = engine['model']
             inference_engine.ollama_client = client
-        _set_decision_mode(settings)
+        _set_decision_mode(settings, plan)
         status = build_status_payload(app_state)
         broadcast_status(status)
         if app_state.auto_analyze and hasattr(analysis_thread, 'notify_config_changed'):

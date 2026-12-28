@@ -15,7 +15,10 @@ const profilePlan = (() => {
     function payload(draft) {
         const {mode,scenarios,epoch,engine,prompt,question}=draft;
         const value={mode,scenarios:[...scenarios],epoch,category:category(mode)};
-        if(value.category==='jev' && draft.smoothing)value.smoothing=draft.smoothing;
+        if(value.category==='jev'){
+            if(draft.smoothing)value.smoothing=draft.smoothing;
+            if(Number.isInteger(draft.score_threshold))value.score_threshold=draft.score_threshold;
+        }
         if(draft.custom_scenarios)value.custom_scenarios=draft.custom_scenarios.map(row=>({...row}));
         if(needsEngine(mode))value.engine={...engine};
         if(mode==='direct')value.prompt=prompt.trim();
@@ -27,12 +30,8 @@ const profilePlan = (() => {
         if(d.mode==='direct' && !d.prompt.trim())return 'Enter a prompt first.';
         if(category(d.mode)==='jev' && !providers[d.mode]?.ready)return {
             jev:'Jev requires TYPESAFE_API_KEY and ALLOW_JEV_IMAGES=1 on the server.',
-            smolvlm:'Install Laya Vision with ./run.sh decision-setup --model smolvlm',
-            laya:'Laya unavailable. Run ./run.sh decision-setup and ./run.sh decision-up.',
-            parallel_decision:'Start the decision service: ./run.sh decision-up',
-            siglip2:'Install SigLIP 2 with ./run.sh docker-setup',
-            ollama_laya:'Ollama Laya requires Ollama 0.40.4+ and ollama pull laya.'
-        }[d.mode];
+            ollama_laya:'Install Laya on the host with Ollama 0.40.4 or later.'
+        }[d.mode] || 'Install the local model to use it here.';
         if(needsEngine(d.mode) && loading)return 'Loading…';
         if(needsEngine(d.mode) && !d.engine.model)return 'Choose an installed vision model.';
         return '';
@@ -47,7 +46,7 @@ window.analysisProfile=(()=>{
     const model=el('engine-model'), retry=el('profile-retry'), reset=el('profile-reset');
     const status=el('decision-service-status'), check=el('decision-check');
     let draft, original, providers={}, preferred={}, models=[], activeAuto=false;
-    let presets, imageQuestions={};
+    let presets, imageQuestions={}, target={}, selectingModel=false;
     let checking=false, saving=false, loading=false, request=0, modelRequest=0;
     let timer, inFlight, discovery, revision=0, failure='', edited=false;
     const copy=value=>JSON.parse(JSON.stringify(value));
@@ -55,14 +54,33 @@ window.analysisProfile=(()=>{
     const backendName=key=>key==='ollama'?'Ollama':'vLLM';
     const summary=(mode,vision)=>needsEngine(mode)?[vision,mode==='parallel_decision'?'Qwen2.5 · 1.5B':name(mode)]
         .filter(Boolean).join(' → '):name(mode);
-    const changed=()=>JSON.stringify(payload(draft))!==JSON.stringify(payload(original));
+    const changed=()=>selectingModel || JSON.stringify(payload(draft))!==JSON.stringify(payload(original));
     const inputKey=mode=>mode==='describe'?'question':'prompt';
     const problem=()=>requirement(draft,providers,loading);
+    const installer=decisionInstaller({
+        name, onChange:()=>renderStatus(),
+        async onReady(mode){
+            const data=await uiActions.read('/api/settings/decisions');
+            if(!data.providers[mode]?.ready)return false;
+            providers[mode]=data.providers[mode];
+            // A completed download is never an edit. Refresh only the option label.
+            const option=[...picker.options].find(o=>o.value===mode);
+            if(option)option.textContent=name(mode);
+            if(draft && !checking)renderStatus();
+            return true;
+        },
+        use(mode){
+            if(scenePreview.selected)scenePreview.select(false);
+            chooseMode(mode);
+            picker.focus();
+        }
+    });
     function renderStatus(message=''){
         if(!draft)return;
         const mode=draft.mode, need=needsEngine(mode);
         const issue=problem();
         const provider=providers[mode];
+        installer.update(provider?.ready?null:mode,saving || checking);
         const vision=need?[backendName(draft.engine.backend),
             loading?t('Loading…'):draft.engine.model || '—'].join(' · '):'';
         const describe=(plan,engine)=>category(plan.mode).toUpperCase()+' / '+summary(plan.mode,engine)
@@ -75,12 +93,13 @@ window.analysisProfile=(()=>{
             provider?.loaded?'Model loaded':need?'Vision engine ready':'Ready on this host';
         const dirty=changed(), blocked=!!failure || !!issue && !loading;
         const syncing=saving || edited && !blocked && (dirty || loading);
-        const note=failure || message || issue || (syncing?'Switching…':ready);
+        const installing=installer.installing(mode);
+        const note=failure || message || (installing?'Installing in the background…':issue) || (syncing?'Switching…':ready);
         status.textContent=source+t(note);
-        status.classList.toggle('warning',blocked);
+        status.classList.toggle('warning',blocked && !installing);
         el('profile-path').hidden=!dirty;
         const hint=el('profile-dirty');
-        hint.textContent=t(blocked?'Previous configuration stays active.':syncing?'Switching…':
+        hint.textContent=t(blocked || (dirty && !edited && !saving)?'Previous configuration stays active.':syncing?'Switching…':
             checking || loading?'Loading…':'Settings saved automatically');
         hint.classList.toggle('warning',blocked);
         reset.hidden=!blocked || saving || !dirty;
@@ -91,7 +110,7 @@ window.analysisProfile=(()=>{
             const small= draft.engine.backend==='ollama' && models.includes('qwen3-vl:2b')
                 && draft.engine.model==='qwen3.5:latest';
             el('engine-status').textContent=loading?t('Loading…'):!models.length?
-                t(draft.engine.backend==='ollama'?'No vision models found. Check Ollama or download a model.':'尚未就緒，請先啟動引擎並載入視覺模型。'):small?
+                t(draft.engine.backend==='ollama'?'No local vision models found. Choose Add model… from the Model menu.':'尚未就緒，請先啟動引擎並載入視覺模型。'):small?
                 t('For lower memory use, try qwen3-vl:2b.'):'';
         }
     }
@@ -102,8 +121,10 @@ window.analysisProfile=(()=>{
             empty.disabled=true;
             model.prepend(empty);
         }
+        const ollama=draft.engine.backend==='ollama';
+        if(ollama && !loading)model.add(new Option(t('Add model…'),ollamaInstall.action));
         model.value=draft.engine.model;
-        uiActions.busy(model,loading,!models.length);
+        uiActions.busy(model,loading,!ollama && !models.length);
         document.dispatchEvent(new Event('vision-models-changed'));
         uiActions.reason(model,model.disabled&&!loading?'Choose an installed vision model.':'');
     }
@@ -117,7 +138,7 @@ window.analysisProfile=(()=>{
         const id=++modelRequest, wanted=draft.engine.backend;
         const preferredModel=draft.engine.model;
         loading=true;models=[];
-        el('install-ollama').hidden=wanted!=='ollama';
+        ollamaInstall.engine(wanted);
         el('vllm-help').hidden=wanted!=='vllm';
         options();renderStatus();
         try {
@@ -143,26 +164,35 @@ window.analysisProfile=(()=>{
             .concat(plan.custom_scenarios);
     }
     function chooseMode(mode){
+        if(cameraView.routed() && ['cv','off'].includes(cameraView.mode(state.selectedSourceId))){
+            selectingModel=true;
+            if(scenePreview.selected)scenePreview.select(false);
+        }
         draft.mode=mode;
         render();
         queue();
     }
+    function renderThreshold(){
+        const slider=el('score-threshold');
+        slider.value=draft.score_threshold;
+        slider.setAttribute('aria-valuetext',slider.value+'%');
+        el('score-threshold-value').value=slider.value+'%';
+    }
     function renderWindow(){
+        renderThreshold();
         const group=el('window-select');
-        const entries=Object.entries(presets).sort((a,b)=>a[1][1]-b[1][1]);
-        if(!group.childElementCount) {
-            for(const [key,[,count]] of entries){
-                const choice=uiActions.node('button',String(count));
-                choice.type='button';
-                choice.dataset.preset=key;
-                choice.dataset.level=String(count);
-                group.append(choice);
-            }
-        }
-        for(const button of group.children){
-            button.setAttribute('aria-pressed',String(button.dataset.preset===draft.smoothing));
-            button.setAttribute('aria-label',t('Alert sensitivity')+' '+button.dataset.level);
-        }
+        const entries=Object.entries(presets).sort((a,b)=>b[1][1]-a[1][1]);
+        uiActions.sensitivity(group,entries.findIndex(([key])=>key===draft.smoothing),index=>{
+            const preset=group.children[index].dataset.preset;
+            if(preset===draft.smoothing)return;
+            draft.smoothing=preset;
+            renderWindow();
+            queue();
+        });
+        entries.forEach(([key,[,count]],i)=>{
+            group.children[i].dataset.preset=key;
+            group.children[i].dataset.level=String(count);
+        });
     }
     function renderClasses(){
         renderWindow();
@@ -194,7 +224,7 @@ window.analysisProfile=(()=>{
             edit.onclick=()=>scenarioEditor.stage(draft,item,showChanges);
             remove.onclick=async()=>{
                 if(selected && draft.scenarios.length===1)return uiActions.notice('Keep at least one scenario selected.');
-                if(!await uiActions.ask('Remove scenario?',name+'\n'+t('Earlier events will remain available.'),'Remove'))return;
+                if(!await uiActions.ask('Remove scenario?',()=>name+'\n'+t('Earlier events will remain available.'),'Remove'))return;
                 draft.custom_scenarios=draft.custom_scenarios.filter(r=>r.id!==id);
                 draft.scenarios=draft.scenarios.filter(k=>k!==id);
                 showChanges();
@@ -220,6 +250,8 @@ window.analysisProfile=(()=>{
         else {
             i18n.text(el('profile-text-label'),mode==='describe'?'Description question':'Custom prompt');
             el('profile-prompt').value=draft[inputKey(mode)];
+            el('profile-library').hidden=mode!=='direct';
+            promptCards.highlight(el('profile-prompt'));
             el('match-help').hidden=mode==='describe';
             el('profile-prompt').placeholder=mode==='describe'?t('Describe what you see.'):t('For example, is a package visible by the door?');
         }
@@ -232,7 +264,8 @@ window.analysisProfile=(()=>{
     }
     function initialize(preset){
         clearTimeout(timer);
-        failure='';edited=false;
+        failure='';edited=false;selectingModel=false;
+        if(cameraView.routed())cameraView.sync();
         draft=copy(original);
         preferred={vlm:'direct',jev:['smolvlm','laya','siglip2','parallel_decision','ollama_laya']
             .find(key=>providers[key]?.ready)||'smolvlm',...preferred,[category(original.mode)]:original.mode};
@@ -251,14 +284,17 @@ window.analysisProfile=(()=>{
         uiActions.busy(check,true);
         el('profile-dirty').textContent=t('Loading…');
         checking=true;
+        installer.update(null,true);
         status.textContent=t('Loading…');
         try{
             if(!await flushMonitorPrompt())throw Error('Failed to update prompt');
             if(state.decisionMode==='describe' && window.flushDescription && !await window.flushDescription())
                 throw Error('Failed to update prompt');
             if(window.flushDecisionEdits && !await window.flushDecisionEdits())throw Error('Refresh settings and try again.');
-            const data=await uiActions.read('/api/settings/decisions');
-            if(id!==request)return;
+            const source=state.selectedSourceId;
+            const data=await uiActions.read(cameraView.settingsURL());
+            if(id!==request || source!==state.selectedSourceId)return;
+            target=data.camera_revision?{source_id:source,camera_revision:data.camera_revision}:{};
             providers=data.providers;
             presets=data.smoothing_presets;
             imageQuestions=data.image_questions||{};
@@ -266,7 +302,7 @@ window.analysisProfile=(()=>{
             activeAuto=data.auto;
             const keep=preserve && draft && data.epoch===original.epoch;
             const outdated=preserve && draft && !keep && changed();
-            original={mode:data.settings.mode,smoothing:data.settings.smoothing||data.smoothing_default,custom_scenarios:data.settings.custom_scenarios||[],scenarios:data.settings.scenarios,epoch:data.epoch,engine:data.engine,
+            original={mode:data.settings.mode,score_threshold:data.settings.score_threshold??50,smoothing:data.settings.smoothing||data.smoothing_default,custom_scenarios:data.settings.custom_scenarios||[],scenarios:data.settings.scenarios,epoch:data.epoch,engine:data.engine,
                 prompt:data.prompt,question:data.settings.question || ''};
             if(original.mode==='direct' && !pendingPrompt){
                 el('prompt-textarea').value=data.prompt;
@@ -275,6 +311,7 @@ window.analysisProfile=(()=>{
             checking=false;
             if(keep){fields.disabled=false;failure='';render();if(edited)queue();}
             else initialize(preset);
+            installer.sync();
             if(outdated)uiActions.notice('Settings changed. The latest configuration was reloaded.');
         }catch(error){
             if(id!==request)return;
@@ -289,7 +326,9 @@ window.analysisProfile=(()=>{
     function queue(delay=140){
         clearTimeout(timer);
         revision++;
-        edited=true;
+        // A missing classifier is a selection for installation only. It must
+        // never block CV, or turn into a queued save when the download finishes.
+        edited=category(draft.mode)!=='jev' || draft.mode==='jev' || !!providers[draft.mode]?.ready;
         failure='';
         renderStatus();
         if(!loading && !problem())timer=setTimeout(()=>{timer=null;commit();},delay);
@@ -322,7 +361,7 @@ window.analysisProfile=(()=>{
         return inFlight;
     }
     async function send(submitted,version){
-        const body=payload(submitted);
+        const body={...payload(submitted),...target};
         if(activeAuto && body.mode==='jev'){
             if(!await uiActions.ask('Pause monitoring?',
                 'Jev needs a new transfer confirmation. Pause monitoring before changing these settings.', 'Pause monitoring')){
@@ -353,14 +392,17 @@ window.analysisProfile=(()=>{
             submitted.question=body.question??original.question;
             if(!body.engine)submitted.engine=original.engine;
             submitted.smoothing=body.smoothing??original.smoothing;
+            submitted.score_threshold=body.score_threshold??original.score_threshold;
             if(body.mode==='direct'){
                 el('prompt-textarea').value=body.prompt;
-                markScenario(body.prompt);loadPromptHistory();
+                markScenario(body.prompt);promptCards.load();
             }
             if(body.mode==='describe'){
                 el('describe-question').dataset.edited='';
                 el('describe-question').value=body.question;
             }
+            selectingModel=false;
+            if(info.camera_revision)target.camera_revision=info.camera_revision;
             Object.assign(original,submitted);
             updateRiskStatus(info);
         }catch(error){
@@ -376,10 +418,17 @@ window.analysisProfile=(()=>{
             await uiActions.notice(failure || problem() || 'Refresh settings and try again.');
             return;
         }
+        if(cameraView.routed()){
+            selectingModel=false;
+            if(await cameraView.assign(state.selectedSourceId,'cv'))target=cameraView.target();
+            cameraView.sync();
+            render(false);
+            return;
+        }
         const wasRunning=state.autoAnalysis;
         if(wasRunning){
             if(!await uiActions.ask('Switch to CV preview?',
-               'Pause AI monitoring on the host? CV runs only while this tab is visible and does not save events. Recording continues.',
+               'Pause host AI? CV runs while this tab is visible. Recording continues and saves change intervals.',
                'Pause and preview') || !await pauseForChange()){
                 render(false);return;
             }
@@ -397,7 +446,16 @@ window.analysisProfile=(()=>{
         draft.engine={backend:backend.value,model:backend.value===original.engine.backend?original.engine.model:''};
         refreshModels();queue();
     };
-    model.onchange=()=>{draft.engine.model=model.value;options();queue();};
+    model.onchange=()=>{
+        if(model.value===ollamaInstall.action){
+            model.value=draft.engine.model;
+            ollamaInstall.open();
+            return;
+        }
+        draft.engine.model=model.value;
+        ollamaInstall.close();
+        options();queue();
+    };
     const text=el('profile-prompt');
     text.oninput=e=>{
         clearTimeout(timer);
@@ -406,28 +464,27 @@ window.analysisProfile=(()=>{
     };
     text.oncompositionend=()=>{draft[inputKey(draft.mode)]=text.value;queue(600);};
     el('profile-add-scenario').onclick=()=>scenarioEditor.stage(draft,null,showChanges);
-    el('window-select').onclick=e=>{
-        const preset=e.target.closest('button')?.dataset.preset;
-        if(!preset || preset===draft.smoothing)return;
-        draft.smoothing=preset;
-        renderWindow();
-        queue();
+    el('score-threshold').oninput=e=>{
+        draft.score_threshold=Number(e.target.value);
+        renderThreshold();
     };
+    el('score-threshold').onchange=()=>queue(180);
     reset.onclick=()=>initialize();
     retry.onclick=()=>queue(0);
     check.onclick=()=>open(null,true);
     document.addEventListener('monitor-status',({detail})=>{
         activeAuto=!!detail.auto_analyze;
         if(!checking && !saving && !edited && original && document.body.dataset.page==='settings'
-            && detail.analysis_epoch!==original.epoch)open();
+            && (detail.analysis_epoch!==original.epoch || (detail.camera_revision && detail.camera_revision!==target.camera_revision)))open();
     });
-    document.addEventListener('language-changed',()=>{if(draft&&!checking)render(false);});
+    document.addEventListener('language-changed',()=>{if(draft&&!checking){render(false);if(needsEngine(draft.mode))options();}});
     async function leave(){
+        selectingModel=false;
         if(checking){request++;checking=false;fields.disabled=true;return;}
         if(!scenePreview.selected && !await flush()){
             initialize();
             showToast('Previous configuration stays active.');
         }
     }
-    return {open,refreshModels,summary,category,flush,leave};
+    return {open,refreshModels,summary,category,flush,leave,get selectingModel(){return selectingModel;}};
 })();

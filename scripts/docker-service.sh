@@ -28,30 +28,38 @@ guided=false
 if [[ "$command_name" == docker-first ]]; then
     guided=true
     command_name=docker-setup
-    echo '首次安裝 · 檢查 Docker → 選擇模型 → 建置與啟動 → 建立管理員'
+    echo 'First setup · Check Docker → Choose a model → Build and start → Create an administrator'
     if $dry_run; then
         bash scripts/docker-install.sh --dry-run
-        echo '預覽可選項目 ./run.sh models --dry-run'
+        echo 'Preview the options with ./run.sh models --dry-run'
         exit 0
     fi
-    [[ -t 0 ]] || { echo '首次安裝需要互動終端。自動化請用 docker-setup。' >&2; exit 2; }
+    [[ -t 0 ]] || { echo 'First setup requires an interactive terminal. Use docker-setup for automation.' >&2; exit 2; }
     bash scripts/docker-install.sh --prepare
 elif [[ "$command_name" == docker-setup ]]; then
     printf '%s\n' "VLM Monitor · Linux $(uname -m) · ${VIDEO_DEVICE:-/dev/video0}" \
-      "1/5 檢查 Docker Compose、相機、連接埠及公開轉送設定" \
-      "2/5 依既有設定準備模型，預設 SigLIP 2 ONNX（約 785 MB，SHA-256 校驗）" \
-      "3/5 建置串流、模型與 Web 服務。影像預設在本機處理" \
-      "4/5 首次設定 $base/setup，管理員選擇 AI 來源" \
-      "5/5 手機由私人 HTTPS /join 觀看或分享，使用 WebRTC" \
-      "選用模型可用 ./run.sh models 逐步安裝。預覽用 ./run.sh models --dry-run"
+      "1/5 Check Docker Compose, camera, ports and public forwarding" \
+      "2/5 Prepare the configured model. Default SigLIP 2 is about 785 MB, verified with SHA-256." \
+      "3/5 Build streaming, inference and web services. Images stay local by default." \
+      "4/5 Open $base/setup to create an administrator and select the AI source" \
+      "5/5 Use /join over private HTTPS to watch or share a camera with WebRTC" \
+      "Run ./run.sh models to install optional models or add --dry-run to preview."
 fi
-if $dry_run; then exit 0; fi
+if $dry_run; then
+    if [[ "$command_name" == up || "$command_name" == docker-up ]]; then
+        echo "Check Docker, ${VIDEO_DEVICE:-/dev/video0} and ports. HLS uses 18888 if 8888 is busy."
+        echo "Start VLM Monitor at $base/ and open $base/setup on first use."
+    fi
+    exit 0
+fi
 for tool in docker python3 curl; do
-    command -v "$tool" >/dev/null || { echo "缺少 $tool，請先執行 ./run.sh docker-install" >&2; exit 1; }
+    command -v "$tool" >/dev/null || { echo "Missing $tool. Run ./run.sh docker-install first." >&2; exit 1; }
 done
-docker compose version >/dev/null || { echo '請先執行 ./run.sh docker-install 安裝 Docker Compose plugin。' >&2; exit 1; }
+docker compose version >/dev/null || { echo 'Run ./run.sh docker-install to install the Docker Compose plugin.' >&2; exit 1; }
 source scripts/docker-access.sh
 require_docker_access
+# Compose exec bypasses the image entrypoint.
+monitor_exec=("${docker_cli[@]}" compose exec -T llm-monitor /usr/bin/setpriv --no-new-privs -- python)
 case "$command_name" in
     docker-down|down|stop) exec "${docker_cli[@]}" compose down;;
     destroy) exec "${docker_cli[@]}" compose down --rmi local;;
@@ -59,9 +67,9 @@ case "$command_name" in
     docker-status|status)
         "${docker_cli[@]}" compose ps
         curl -fsS --max-time 3 "$base/healthz"
-        "${docker_cli[@]}" compose exec -T llm-monitor python scripts/service-status.py
+        "${monitor_exec[@]}" scripts/service-status.py
         exit;;
-    docker-account) exec "${docker_cli[@]}" compose exec -T llm-monitor python scripts/account-setup.py;;
+    docker-account) exec "${monitor_exec[@]}" scripts/account-setup.py;;
     docker-tailnet) share=private; build=0;;
     restart|down_up) force=true;;
     docker-setup|docker-up|up|rebuild) ;;
@@ -76,39 +84,46 @@ print(next(dev["source"] for dev in service["devices"] if dev["target"]=="/dev/v
 for target in ["/app/data","/app/temp"]:
  print(next(vol["source"] for vol in service["volumes"] if vol["target"]==target))
 print(service["environment"]["ANALYSIS_MODE"])
-print(service["environment"]["DECISION_PORT"])')
-[[ "${#config[@]}" == 5 ]] || { echo '無法解析 Compose 設定。請更新 Docker Compose plugin。' >&2; exit 1; }
+print(service["environment"]["DECISION_PORT"])
+print(service["image"])')
+[[ "${#config[@]}" == 6 ]] || { echo 'Cannot read the Compose configuration. Update the Docker Compose plugin.' >&2; exit 1; }
 device="${config[0]}"
 data_dir="${config[1]}"
 runtime="${config[2]}"
 mode="${config[3]}"
-[[ "$device" =~ ^/dev/video[0-9]+$ && -c "$device" ]] || { echo "找不到 $device。用 v4l2-ctl --list-devices 檢查，再以 VIDEO_DEVICE=/dev/videoN ./run.sh docker-setup 啟動。" >&2; exit 1; }
+[[ "$device" =~ ^/dev/video[0-9]+$ && -c "$device" ]] || { echo "Camera $device not found. Docker needs the device when creating the container. Connect a webcam and run ./run.sh up again, or check v4l2-ctl --list-devices and run VIDEO_DEVICE=/dev/videoN ./run.sh up." >&2; exit 1; }
 CAMERA_GID="$(stat -c %g "$device")"
 export CAMERA_GID
 mkdir -p "$runtime" "$data_dir" temp/models/siglip2
-[[ -w "$runtime" && -w "$data_dir" ]] || { echo '請確認目前使用者可寫入資料目錄及執行目錄。' >&2; exit 1; }
+[[ -w "$runtime" && -w "$data_dir" ]] || { echo 'Check write access to the data and runtime directories.' >&2; exit 1; }
 running="$("${docker_cli[@]}" compose ps --status running -q llm-monitor)"
 if [[ -z "$running" ]]; then
-    python3 scripts/check-ports.py
-elif [[ "$command_name" == docker-tailnet ]]; then
+    MONITOR_HLS_PORT="$(python3 scripts/check-ports.py)"
+else
+    # A live relay owns its port. Reuse it on repeated up, restart and live sharing.
+    MONITOR_HLS_PORT="$("${docker_cli[@]}" inspect --format '{{range .Config.Env}}{{if eq (index (split . "=") 0) "MONITOR_HLS_PORT"}}{{index (split . "=") 1}}{{end}}{{end}}' "$running")"
+    MONITOR_HLS_PORT="${MONITOR_HLS_PORT:-8888}" # Containers built before port selection.
+fi
+export MONITOR_HLS_PORT
+if [[ -n "$running" && "$command_name" == docker-tailnet ]]; then
     # The mounted snapshot also publishes the QR code. Do not recreate the
     # container or prepare models when a phone joins an existing monitor.
     mount="$("${docker_cli[@]}" inspect --format '{{range .Mounts}}{{if eq .Destination "/app/temp"}}{{.Source}}{{end}}{{end}}' "$running")"
     if [[ ! "$mount" -ef "$runtime" ]] || ! curl -fsS --max-time 4 "$base/healthz" >/dev/null; then
-        echo '無法確認目前監控服務。請先檢查 ./run.sh docker-status。' >&2
+        echo 'Cannot reach the running monitor. Check ./run.sh docker-status first.' >&2
         exit 1
     fi
     exec python3 scripts/docker-tailnet.py "$runtime/tailnet.json" --enable --live
 fi
 if $guided; then
     if [[ -n "$running" ]]; then
-        echo "監控已在執行。請開啟 $base/，加裝模型請用 ./run.sh models。"
+        echo "Monitor is already running. Open $base/ or run ./run.sh models to add models."
         exit 0
     fi
     if [[ ! -e "$runtime/decision-settings.json" && ! -e "$runtime/engine-settings.json" && "$mode" == siglip2 ]]; then
         DECISION_PORT="${config[4]}" python3 scripts/model_setup.py --onboard "$runtime"
     else
-        echo '保留現有模型設定。加裝模型請用 ./run.sh models。'
+        echo 'Keeping existing model settings. Run ./run.sh models to add models.'
     fi
 fi
 if [[ "$mode" == siglip2 ]]; then
@@ -134,27 +149,32 @@ if [[ "$build" == 1 ]]; then
     if [[ "$command_name" == rebuild ]]; then cache_flags+=(--no-cache); fi
     "${docker_cli[@]}" compose build "${cache_flags[@]}" llm-monitor
 fi
+configure_monitor_privileges "${config[5]}"
 flags=()
 if $force; then flags+=(--force-recreate); fi
 "${docker_cli[@]}" compose up -d --no-build "${flags[@]}" --wait --wait-timeout 100 || {
-    echo '啟動失敗。請用 ./run.sh docker-logs 檢查相機、連接埠與服務記錄。' >&2
+    echo 'Startup failed. Run ./run.sh docker-logs to check the camera, ports and service logs.' >&2
     exit 1
 }
-"${docker_cli[@]}" compose exec -T llm-monitor python scripts/service-status.py --prepare
+"${monitor_exec[@]}" scripts/service-status.py --prepare
+if [[ "${VLM_AUTOTEST:-}" != 1 || "${VLM_ENABLE_INSTALLER:-}" == 1 ]]; then
+    python3 scripts/decision_installer.py --enable "$runtime" --port "${config[4]}" ||
+        echo 'Local model installer unavailable. Check systemctl --user or use ./run.sh models.' >&2
+fi
 if [[ "${VLM_AUTOTEST:-}" == 1 ]]; then exit 0; fi
-"${docker_cli[@]}" compose exec -T llm-monitor python scripts/account-setup.py
-echo "主機 $base/ · 用戶端預覽 $base/join"
-echo '手機掃碼需私人 HTTPS，請在主機執行 ./run.sh docker-tailnet。'
-echo '管理指令 ./run.sh docker-status | docker-logs | docker-down'
+"${monitor_exec[@]}" scripts/account-setup.py
+echo "Host $base/ · Camera client $base/join"
+echo 'Phone QR codes require private HTTPS. Run ./run.sh docker-tailnet on the host.'
+echo 'Manage the service with ./run.sh docker-status, docker-logs or docker-down.'
 if $guided; then
-    echo "開啟 $base/setup，建立管理員後，在監控頁打開「AI 智能監控」。"
+    echo "Open $base/setup to create an administrator, then enable AI monitoring on the monitor page."
 elif [[ "$command_name" == docker-setup && -t 0 && -t 1 ]]; then
-    if read -r -p '開啟選用模型安裝引導？[y/N] ' answer && [[ "$answer" =~ ^[Yy]$ ]]; then
+    if read -r -p 'Open the optional model installer? [y/N] ' answer && [[ "$answer" =~ ^[Yy]$ ]]; then
         ./run.sh models
     fi
 fi
 if [[ "$share" == ngrok ]]; then
-    echo '此選項僅代理有登入保護的 WebUI。結束 ngrok 請按 Ctrl+C。私人 WebRTC 請使用 --tailscale。'
+    echo 'Only the sign-in protected web interface is shared. Press Ctrl+C to stop ngrok. Use --tailscale for private WebRTC.'
     exec ngrok http "$base"
 fi
 if $follow; then exec "${docker_cli[@]}" compose logs -f llm-monitor; fi

@@ -10,6 +10,7 @@ class AppState:
         self.cloud_consent = None
         self.cloud_sources = {}
         self.source_results = {}
+        self.camera_plan = None
         self.source_lock = threading.RLock()
         self.latest_frame = None
         self.latest_frame_at = 0
@@ -40,7 +41,7 @@ class AppState:
         self.inference_backend = backend_name()
         self.scoring_model = default_model()
         self.risk_threshold = 3
-        self.show_inference_overlay = False
+        self.show_inference_overlay = True
         self.alert_cooldown = 60.0
         self.last_alert_time = 0.0
         self.enable_audio = False # New: Audio Toggle

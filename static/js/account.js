@@ -25,6 +25,11 @@
   let auth=await window.accountReady;
   if(!auth)auth=await (window.accountReady=session());
   if(!auth?.user)return;
+  const back=document.getElementById('host-link');
+  if(back && auth.user.role==='admin'){
+    back.hidden=false;
+    document.querySelector('header .brand').href=back.href;
+  }
   const area=document.querySelector('.sidebar-bottom')||document.querySelector('.client-footer');if(!area)return;
   const name=document.createElement('p');name.textContent=auth.user.name;name.dataset.noI18n='';
   if(auth.user.role==='admin' && auth.user.name==='Administrator') i18n.text(name,'Administrator');

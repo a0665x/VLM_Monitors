@@ -1,4 +1,5 @@
 """Admin monitor history. Only positive intervals, never images or prompt text."""
+from bisect import bisect_right
 import math
 import time
 
@@ -101,12 +102,21 @@ class EventTimeline:
         for run, row_id in inserted:
             run.row_id = row_id
 
-    def window(self, source, start, end, bins):
+    def window(self, source, start, end, bins, footage=()):
         """Group starts within a screen column. Long intervals retain their end."""
         step = (end-start)/bins
         since = max(time.time()-RETENTION, start)
+        # Test each actual run before grouping. A recording in the gap between
+        # two triggers must not light the combined bar. Spans are sorted/disjoint.
+        starts = [clip['start'] for clip in footage]
+
+        def recorded(left, right):
+            index = bisect_right(starts, right) - 1
+            return index >= 0 and footage[index]['end'] > left
+
         with self.connect() as db:
-            rows = db.execute("""SELECT category, MIN(start) AS start, MAX(end) AS end,
+            db.create_function('recorded', 2, recorded)
+            rows = db.execute("""SELECT category, MAX(recorded(start,end)) AS video, MIN(start) AS start, MAX(end) AS end,
                 COUNT(*) AS runs, SUM(samples) AS samples, MIN(id) AS id
                 FROM monitor_intervals WHERE source=? AND end>=? AND start<?
                 GROUP BY category, CAST((max(start,?)-?)/? AS INTEGER)
@@ -118,18 +128,35 @@ class EventTimeline:
                 previous = last.get(row['category'])
                 if previous and row['start'] - previous['end'] < step:
                     previous['end'] = max(previous['end'], row['end'])
+                    previous['video'] |= row['video']
                     previous['runs'] += row['runs']
                     previous['samples'] += row['samples']
                 else:
                     last[row['category']] = item = dict(row)
                     groups.append(item)
+            for group in groups:
+                group['video'] = bool(group['video'])
             return groups
 
-    def cameras(self):
+    def motion_window(self, uid, source, start, end):
+        # Browser CV belongs to the viewer's recordings, never the global AI table.
         with self.connect() as db:
-            return [r[0] for r in db.execute(
-                'SELECT DISTINCT source FROM monitor_intervals WHERE end>=? ORDER BY source',
-                (time.time()-RETENTION,))]
+            rows = db.execute('''SELECT e.id,e.ts AS start,m.end,m.level
+                FROM archive_events e JOIN archive_motion m ON e.id=m.event_id
+                WHERE e.user_id=? AND e.source_id=? AND m.end>=? AND e.ts<?
+                ORDER BY e.ts DESC LIMIT 4096''', (uid, source, max(start,time.time()-RETENTION), end))
+            return [dict(row, category='motion', runs=1) for row in rows]
+
+    def cameras(self, uid=None):
+        with self.connect() as db:
+            since = time.time()-RETENTION
+            sources = {r[0] for r in db.execute(
+                'SELECT DISTINCT source FROM monitor_intervals WHERE end>=?', (since,))}
+            if uid:
+                sources.update(r[0] for r in db.execute('''SELECT DISTINCT e.source_id
+                    FROM archive_events e JOIN archive_motion m ON e.id=m.event_id
+                    WHERE e.user_id=? AND m.end>=?''', (uid, since)))
+            return sorted(sources)
 
     def footage(self, uid, source, start, end):
         """Only closed files are playable. Send merged spans without media identifiers."""
@@ -138,7 +165,7 @@ class EventTimeline:
             for left, right in db.execute("""SELECT start,end FROM archive_clips
                 WHERE user_id=? AND source_id=? AND start<? AND end>? ORDER BY start""",
                 (uid, source, end, start)):
-                if spans and left - spans[-1]['end'] <= SEGMENT_GAP:
+                if spans and left <= spans[-1]['end']:
                     spans[-1]['end'] = max(spans[-1]['end'], right)
                 else:
                     spans.append(dict(start=left, end=right))
@@ -178,14 +205,19 @@ def register_timeline(bp, timeline):
                 raise ValueError()
         except (TypeError, ValueError):
             return jsonify(error="Invalid timeline window"), 400
-        return jsonify(intervals=timeline.window(source, start, end, bins),
-                       footage=timeline.footage(g.user['id'], source, start, end))
+        uid = g.user['id']
+        footage = timeline.footage(uid, source, start, end)
+        rows = (timeline.motion_window(uid, source, start, end) if request.args.get('mode') == 'cv'
+                else timeline.window(source, start, end, bins, footage))
+        if request.args.get('mode') == 'all':
+            rows.extend(timeline.motion_window(uid, source, start, end))
+        return jsonify(intervals=rows, footage=footage)
 
     @bp.get('/api/monitor/timeline/cameras')
     def history_cameras():
         if g.user['role'] != 'admin':
             abort(403)
-        return jsonify(cameras=timeline.cameras())
+        return jsonify(cameras=timeline.cameras(g.user['id']))
 
     @bp.get('/api/monitor/timeline/<int:row_id>')
     def detail(row_id):

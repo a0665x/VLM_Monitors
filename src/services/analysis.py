@@ -1,5 +1,6 @@
 """Monitoring loop with explicit callbacks. No HTTP server or UI dependency."""
 import asyncio
+from collections import deque
 from datetime import datetime, timezone
 import logging
 import os
@@ -15,7 +16,7 @@ import numpy as np
 from adapters.ollama_client import OllamaClient
 from pipelines.camera import FrameCapture
 from pipelines.inference import InferenceEngine
-from services import visual_decisions
+from services import camera_modes, visual_decisions
 from services.triggers import CameraTriggers
 from services.decisions import active_custom, analyze_frame
 from shared.frames import await_remote_snapshot, selected_snapshot
@@ -70,11 +71,48 @@ class AnalysisWorker(threading.Thread):
         self.last_frame_token = None
         self.background_stamps = {}
         self.trigger_trackers = {}
+        self.completions = {}
+        self.retry_after = {}
+        self.pair_retry_at = 0
+
+    def forget_camera(self, source):
+        self.trigger_trackers.pop(source, None)
+        self.completions.pop(source, None)
+        self.background_stamps.pop(source, None)
+        self.retry_after.pop((source, self.state.analysis_epoch), None)
+        self.state.source_results.pop(source, None)
+        if source == self.state.selected_source_id:
+            self.last_frame_token = None
+            self.state.decision_result = None
+            self.state.decision_history = []
+            self.state.last_inference_at = self.state.last_inference_model = ''
+            self.state.last_inference_error = self.state.last_inference_text = ''
+            self.state.streaming_inference_text = self.state.risk_explanation = ''
+            self.state.risk_score = self.state.consecutive_risk_count = self.state.last_inference_latency_ms = 0
+            self.state.risk_binary = False
+
+    def completion_rate(self, source, epoch, mode, metadata, max_gap):
+        # Throughput includes round-robin contention and the configured wait.
+        now = time.monotonic()
+        previous = self.completions.get(source)
+        if (not previous or previous[:2] != (epoch, mode) or previous[2] is not metadata
+                or source not in self.state.source_results or now - previous[3][-1] > max_gap):
+            self.completions[source] = (epoch, mode, metadata, deque(maxlen=8))
+        samples = self.completions[source][3]
+        samples.append(now)
+        elapsed = now - samples[0]
+        return round((len(samples)-1)/elapsed, 3) if elapsed > 0 else None
+
+    def eligible(self, source, epoch):
+        mode = camera_modes.mode_for(self.state, source)
+        return (mode not in camera_modes.BROWSER and (mode != 'jev' or self._allowed(source, epoch))
+                and time.monotonic() >= self.retry_after.get((source, epoch), 0))
+
 
     def run(self):
         next_run_at = None
         while self.running and not self.stop_event.is_set():
-            if not self.state.auto_analyze:
+            if not self.state.auto_analyze or not camera_modes.active_modes(self.state):
                 next_run_at = None
                 self.release_idle_models()
                 self.wake_event.wait(timeout=0.25)
@@ -135,7 +173,8 @@ class AnalysisWorker(threading.Thread):
     def release_idle_models(self):
         if self.last_model_use is None or time.monotonic()-self.last_model_use < self.model_idle_seconds:
             return
-        if self.state.auto_analyze or self.state.analysis_running or not self.analysis_lock.acquire(blocking=False):
+        if ((self.state.auto_analyze and camera_modes.active_modes(self.state)) or self.state.analysis_running
+                or not self.analysis_lock.acquire(blocking=False)):
             return
         try:
             self._unload_models()
@@ -147,7 +186,7 @@ class AnalysisWorker(threading.Thread):
             self.analysis_lock.release()
 
     def _keep_models_warm(self):
-        if self.state.decision_settings['mode'] in visual_decisions.IMAGE_MODES:
+        if camera_modes.active_modes(self.state) <= set(visual_decisions.IMAGE_MODES):
             return
         # Renew leases only while the user has continuous monitoring enabled.
         if not self.analysis_lock.acquire(blocking=False):
@@ -220,7 +259,7 @@ class AnalysisWorker(threading.Thread):
         for source, metadata in list(state.sources.items()):
             if source == focus or (source != state.local_source_id and metadata.get('status') != 'online'):
                 continue
-            if state.decision_settings['mode'] == 'jev' and not self._allowed(source, epoch):
+            if not self.eligible(source, epoch):
                 continue
             frame, stamp = capture.snapshot(source)
             if frame is None or (continuous and self.background_stamps.get(source) == (epoch, stamp)):
@@ -240,14 +279,20 @@ class AnalysisWorker(threading.Thread):
 
     async def _round(self, batch, epoch):
         state = self.state
-        mode = state.decision_settings['mode']
+        self.completions = {sid: entry for sid, entry in self.completions.items()
+                            if entry[0] == epoch and state.sources.get(sid) is entry[2]}
+        self.retry_after = {k: ts for k, ts in self.retry_after.items()
+                            if k[1] == epoch and k[0] in state.sources and ts > time.monotonic()}
         self.trigger_trackers = {sid: t for sid, t in self.trigger_trackers.items()
                                  if t.epoch == epoch and t.metadata is not None and state.sources.get(sid) is t.metadata
                                  and (sid == state.local_source_id or t.metadata.get('status') == 'online')}
-        limit = asyncio.Semaphore(4 if mode == 'jev' else 1)
+        local, cloud = asyncio.Semaphore(1), asyncio.Semaphore(4)
 
         async def process(source, frame, stamp, metadata):
-            async with limit:
+            mode = camera_modes.mode_for(state, source)
+            if mode in camera_modes.BROWSER:
+                return
+            async with cloud if mode == 'jev' else local:
                 if state.analysis_epoch != epoch or metadata is not state.sources.get(source):
                     return
                 if source != state.selected_source_id:
@@ -258,18 +303,69 @@ class AnalysisWorker(threading.Thread):
                     cap = prepare_capture(frame, source, mode)
                     cap.timestamp = datetime.fromtimestamp(stamp, timezone.utc).isoformat()
                     await self._run_inference(cap, epoch)
+                    if len(batch) > 1 and epoch == state.analysis_epoch:
+                        self._emit_status_update()
                 except (ValueError, cv2.error):
                     self.trigger_trackers.pop(source, None)
-                    if source == state.selected_source_id:
+                    if source == state.selected_source_id and len(state.sources) == 1:
                         state.last_inference_error = "Failed to encode current frame"
                         state.risk_explanation = "Failed to encode current frame."
                         state.auto_analyze = False
                     else:
                         state.source_results[source] = {'error': 'Failed to encode current frame'}
 
-        # One model is resident. Local providers consume this round in order.
-        # Independent, explicitly granted Jev requests can run concurrently.
-        await asyncio.gather(*(process(source, *entry) for source, entry in batch.items()))
+        async def pair(first, second):
+            async with local:
+                if state.analysis_epoch != epoch or not state.auto_analyze:
+                    return
+                if await self._process_pair((first, second), batch, epoch):
+                    self._emit_status_update()
+                    return
+            # Preserve both source IDs and their original capture timestamps on fallback.
+            for source in (first, second):
+                await process(source, *batch[source])
+
+        pending = dict(batch)
+        jobs = []
+        if state.camera_plan and len(state.decision_settings['scenarios']) <= 5:
+            compatible = [sid for sid in batch if camera_modes.mode_for(state, sid) == 'smolvlm']
+            for first, second in zip(compatible[::2], compatible[1::2]):
+                pending.pop(first)
+                pending.pop(second)
+                jobs.append(pair(first, second))
+        jobs.extend(process(source, *entry) for source, entry in pending.items())
+        await asyncio.gather(*jobs)
+
+    async def _process_pair(self, sources, batch, epoch):
+        state = self.state
+        if time.monotonic() < self.pair_retry_at:
+            return False
+        captures = []
+        try:
+            for sid in sources:
+                frame, stamp, metadata = batch[sid]
+                if state.sources.get(sid) is not metadata:
+                    return False
+                cap = prepare_capture(frame, sid, 'smolvlm')
+                cap.timestamp = datetime.fromtimestamp(stamp, timezone.utc).isoformat()
+                captures.append(cap)
+            settings = state.decision_settings
+            decisions = await visual_decisions.evaluate_pair(
+                [cap.preview_bytes for cap in captures], settings['scenarios'], **active_custom(settings))
+        except (cv2.error, httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError):
+            logger.warning('Camera batch unavailable. Retrying individual local frames.')
+            decisions = None
+        if not decisions:
+            self.pair_retry_at = time.monotonic() + 60
+            return False
+        for cap, decision in zip(captures, decisions):
+            _, stamp, metadata = batch[cap.source]
+            if state.analysis_epoch != epoch or state.sources.get(cap.source) is not metadata:
+                continue
+            if cap.source != state.selected_source_id:
+                self.background_stamps[cap.source] = (epoch, stamp)
+            await self._run_inference(cap, epoch, prepared=decision)
+        return True
 
     def _analyze(self, reserved=False):
         if not reserved and (self.profile_waiting.locked() or not self.analysis_lock.acquire(blocking=False)):
@@ -281,6 +377,10 @@ class AnalysisWorker(threading.Thread):
             source_id, analysis_epoch, stamp = token
             other = (self._background(source_id, analysis_epoch, continuous)
                      if self.state.auto_analyze and not reserved else {})
+            if not self.eligible(source_id, analysis_epoch):
+                frame = None
+                if not other:
+                    return
             if continuous and frame is None and not other and not reserved:
                 return
             started=True
@@ -322,7 +422,7 @@ class AnalysisWorker(threading.Thread):
             self.analysis_lock.release()
             if started:self._emit_status_update()
 
-    async def _run_inference(self, frame_cap, analysis_epoch):
+    async def _run_inference(self, frame_cap, analysis_epoch, *, prepared=None):
         if analysis_epoch != self.state.analysis_epoch:
             return
         source = getattr(frame_cap, 'source', self.state.selected_source_id)
@@ -338,7 +438,7 @@ class AnalysisWorker(threading.Thread):
 
         try:
             decision = None
-            settings = self.state.decision_settings
+            settings = camera_modes.settings_for(self.state, source)
             if settings['mode'] == 'describe':
                 client = self.engine.ollama_client
                 kwargs = dict(
@@ -359,7 +459,9 @@ class AnalysisWorker(threading.Thread):
                                          model=answer.model, latency_ms=answer.latency_ms)
             elif settings['mode'] != 'direct':
                 extra = active_custom(settings)
-                if settings['mode'] in visual_decisions.IMAGE_MODES:
+                if prepared is not None and settings['mode'] == 'smolvlm':
+                    decision = prepared
+                elif settings['mode'] in visual_decisions.IMAGE_MODES:
                     if settings['mode'] == 'jev':
                         # A queued request must never follow a source change or a pause.
                         if not self._allowed(source, analysis_epoch):
@@ -391,7 +493,19 @@ class AnalysisWorker(threading.Thread):
                 logger.info("Discarding stale inference error from epoch %s", analysis_epoch)
                 return
             self.trigger_trackers.pop(source, None)
-            if self.state.sources.get(source) is metadata and (not focused or settings['mode'] == 'describe'):
+            self.completions.pop(source, None)
+            if self.state.sources.get(source) is not metadata:
+                return
+            if len(self.state.sources) > 1:
+                # An unavailable engine must not pause other cameras.
+                self.retry_after[(source, analysis_epoch)] = time.monotonic() + 2
+                self.state.source_results[source] = {'error': 'Analysis failed', 'mode': settings['mode']}
+                if focused:
+                    self.state.decision_result = None
+                    self.state.risk_binary = False
+                    self.state.consecutive_risk_count = 0
+                return
+            if not focused or settings['mode'] == 'describe':
                 self.state.source_results[source] = {'error': 'Analysis failed'}
             if not focused:
                 return
@@ -415,7 +529,8 @@ class AnalysisWorker(threading.Thread):
             logger.info("Discarding stale inference result from epoch %s", analysis_epoch)
             return
 
-        if metadata is not self.state.sources.get(source):
+        if (metadata is not self.state.sources.get(source)
+                or (metadata and source != self.state.local_source_id and metadata.get('status') == 'offline')):
             return
         try:
             stamp = datetime.fromisoformat(frame_cap.timestamp.replace('Z', '+00:00')).timestamp()
@@ -434,15 +549,26 @@ class AnalysisWorker(threading.Thread):
             if not decision['triggers']:
                 # Repeated or out-of-order frames must not clear the last valid alarm.
                 return
-        self.state.source_results[source] = {
+            decision.update(sequence=tracker.sequence, same_scores=tracker.same_scores)
+        fps = self.completion_rate(source, analysis_epoch, settings['mode'], metadata,
+                                   max(30, max_gap * 3))
+        summary = {
+            'fps': fps, 'model': result.model, 'score': result.confidence, 'risk': result.risk,
+            'completed_at': datetime.now(timezone.utc).isoformat(),
             'timestamp': getattr(frame_cap, 'timestamp', None), 'latency_ms': result.latency_ms,
             'mode': settings['mode'], 'triggers': list(active) if decision else events,
         }
         if settings['mode'] == 'describe':
             # A completed caption belongs to its camera even when token streaming is off.
-            self.state.source_results[source]['description'] = result.explanation[:4000]
+            summary['description'] = result.explanation[:4000]
         if settings['mode'] == 'direct':
-            self.state.source_results[source]['verdict'] = getattr(result, 'verdict', 'unknown')
+            summary['verdict'] = getattr(result, 'verdict', 'unknown')
+            summary['explanation'] = result.explanation[:4000]
+        if decision:
+            summary['decision'] = {key: decision[key] for key in (
+                'frame_id', 'source_id', 'timestamp', 'analysis_epoch', 'results', 'triggers', 'sequence', 'same_scores',
+                'device', 'dtype', 'vision_model', 'total_ms', 'vision_ms', 'decision_ms', 'camera_count') if key in decision}
+        self.state.source_results[source] = summary
         if focused and decision is not None:
             self.state.decision_result = decision
             if decision.get('triggers'):
@@ -507,7 +633,7 @@ class AnalysisWorker(threading.Thread):
         self.on_status(self.state)
 
     async def _check_alert(self):
-        if self.state.decision_settings['mode'] == 'describe':
+        if camera_modes.mode_for(self.state, self.state.selected_source_id) == 'describe':
             return
         if self.state.consecutive_risk_count >= self.state.risk_threshold:
             now = time.time()

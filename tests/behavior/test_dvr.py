@@ -254,7 +254,13 @@ def test_capacity_is_per_viewer_and_requires_current_overwrite_consent(site):
     assert change(limit_bytes=16*mb,expected_bytes=0).status_code == 409
     preview = change(**body)
     assert preview.status_code == 409
-    assert preview.json['confirmation'] == dict(count=1,through=old)
+    plan = preview.json['confirmation']
+    assert plan['count'] == 1 and plan['through'] == old
+    assert plan['bytes'] == 9*mb and plan['limit_bytes'] == 16*mb
+    assert plan['start'] == now-100 and plan['end'] == now-90
+    assert preview.json['server_time'] >= now
+    assert change(**body, confirm=dict(plan, end=now)).status_code == 409
+    assert change(**dict(body, limit_bytes=17*mb), confirm=plan).status_code == 409
     assert client.get(route).json['used_bytes']==18*mb
     assert change(**body,confirm=dict(count=1,through='other')).status_code == 409
     assert client.get(route).json['limit_bytes']==initial['limit_bytes']
@@ -283,3 +289,105 @@ def test_grouping_across_columns_keeps_separate_events_and_private_previews(site
     assert client.get(url).status_code==404
     assert client.post('/auth/logout',headers=headers).status_code==200
     assert client.get(url).status_code==401
+
+
+def test_motion_is_private_replayable_and_never_updates_a_different_recording(site):
+    client, archive, uid, headers = site
+    now=time.time()
+    archive.configure(uid,'camera',True,'loop')
+    event=dict(id='cv-'+'a'*32, source_id='camera', start=now-8, end=now-6, level=2,
+               session=client.get('/api/archive/recording').json['motion_session'])
+    post=lambda **changes: client.post('/api/archive/motion',json={**event,**changes},headers=headers)
+    assert client.post('/api/archive/motion',json=event).status_code==403
+    assert post(source_id='side').status_code==409
+    for changes in [dict(start=now),dict(level=5),dict(level=True),dict(end=now+60),
+                    dict(start=now-60),dict(id='existing'),dict(start='nan')]:
+        assert post(**changes).status_code==400
+    assert post().status_code==204
+    assert post(end=now-1).status_code==204
+    assert post().status_code==204
+    assert post(level=1).status_code==409
+    query=dict(source_id='camera',start=now-3,end=now+2)
+    saved=client.get('/api/monitor/timeline',query_string={**query,'mode':'cv'}).json['intervals']
+    assert len(saved)==1 and saved[0]['start']==event['start'] and saved[0]['end']==now-1
+    assert archive.timeline.motion_window('other','camera',now-15,now)==[]
+    assert client.get('/api/monitor/timeline',query_string=query).json['intervals']==[]
+    assert 'camera' in client.get('/api/monitor/timeline/cameras').json['cameras']
+    video=clip(archive,uid,'camera',now-5)
+    results=client.get('/api/archive/playback',query_string=query).json['events']
+    assert len(results)==1 and results[0]['categories']==['motion'] and results[0]['end']==now-1
+    item=client.get('/api/archive/event/'+event['id']).json
+    assert item['level']==2 and item['frame_id'] is None and item['clip_id']==video
+    assert item['review']['end']==now+9 and item['review']['clips'][0]['id']==video
+    archive.configure(uid,'camera',False,'loop')
+    assert post().status_code==409
+    archive.configure(uid,'camera',True,'loop')
+    assert post().status_code==409
+    with archive.db() as db:
+        db.execute('DELETE FROM archive_events WHERE id=?',(event['id'],))
+        assert not db.execute('SELECT 1 FROM archive_motion').fetchone()
+
+
+def test_playback_reports_selected_camera_loop_while_first_clip_is_open(site):
+    client, archive, uid, _ = site
+    now = time.time()
+    def lookup(source):
+        return client.get('/api/archive/playback', query_string={
+            'source_id': source, 'start': now - 10, 'end': now + 10}).json
+    archive.configure(uid, 'camera', True, 'loop')
+    data = lookup('camera')
+    assert data['loop_recording'] and not data['clips']
+    assert now <= data['server_time'] <= time.time()
+    assert not lookup('side')['loop_recording']
+    archive.configure(uid, 'camera', True, 'timelapse')
+    assert not lookup('camera')['loop_recording']
+
+
+def test_recorded_ring_excludes_gaps_foreign_users_and_other_sources(site):
+    client, archive, uid, _ = site
+    start = time.time()-200
+    for stamp in (start+5,start+25):
+        archive.timeline.record('camera',stamp,1,'laya','test',300,{'person':.9},.5)
+    clip(archive,uid,'camera',start+10)
+    clip(archive,uid,'side',start+1)
+    clip(archive,'another','camera',start+1)
+    def rows(bins=1):
+        return client.get('/api/monitor/timeline', query_string=dict(
+            source_id='camera', start=start, end=start+60,bins=bins)).json['intervals']
+    assert rows()[0]['runs'] == 2 and not rows()[0]['video']
+    clip(archive,uid,'camera',start+22)
+    assert rows()[0]['video']
+    assert [r['video'] for r in rows(60)] == [False,True]
+
+
+def test_recording_two_sources_keeps_other_writer_buffer_and_motion_session(site, monkeypatch):
+    from services import loop_recording
+    from types import SimpleNamespace
+    import threading
+    client, archive, uid, headers = site
+    def change(source, enabled=True, expected=None):
+        return client.post('/api/archive/config', headers=headers, json=dict(
+            source_id=source, mode='loop', enabled=enabled, independent=True, expected=expected))
+
+    def writer(archive, uid, source, path):
+        done = threading.Event()
+        return SimpleNamespace(source=source, done=done, proc=None, error='',
+                               start=lambda:None, stop=done.set, is_alive=lambda:True)
+    monkeypatch.setattr(loop_recording, 'Recorder', writer)
+    first = change('camera').json
+    second = change('side').json
+    assert first['motion_session'] == second['recordings']['camera']['motion_session']
+    assert first['motion_session'] != second['motion_session']
+    assert change('side').status_code == 409
+    archive.recorders.sync(archive.configs())
+    assert set(archive.recorders.current) == {(uid, 'side'), (uid, 'camera')}
+    stamp = time.time()
+    for sid in ('side', 'camera'):
+        archive.sample(uid, sid, np.zeros((16,16,3),np.uint8), stamp)
+    assert len(archive.recent) == 2
+    stopped = change('camera', False, first['config']).json
+    assert stopped['recordings']['side']['motion_session'] == second['motion_session']
+    assert set(archive.recent) == {(uid, 'side')}
+    assert not archive.recorders.current[uid, 'side'].done.is_set()
+    assert archive.recorders.current[uid, 'camera'].done.is_set()
+    assert archive.recording_status('other')['recordings'] == {}

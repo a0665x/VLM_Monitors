@@ -9,7 +9,7 @@
   let status, settings, pending=false, renderKey='', panel, structureKey='', view;
   const t = key => window.i18n.t(key);
   const node = (tag, text, cls) => {const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
-  const isMulti = () => !!settings && !['direct','describe'].includes(settings.mode);
+  const isMulti = () => !!settings && !['direct','describe','cv','off'].includes(settings.mode);
   let cardKey='', desired=null, savingCards=false, saveTimer;
   function previewCards() {
     if(!desired)return;
@@ -68,7 +68,7 @@
           return false;
         }
       }
-      const response=await fetch('/api/settings/decisions',next?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...next,epoch:status?.analysis_epoch})}:{});
+      const response=await fetch('/api/settings/decisions',next?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...next,...cameraView.target(),epoch:status?.analysis_epoch})}:{});
       const data=await response.json();if(!response.ok)throw new Error(data.error);
       settings=data.settings;
       syncCards();
@@ -124,10 +124,11 @@
     if(settings?.mode==='direct' && typeof markScenario==='function' &&
        document.getElementById('prompt-textarea')?.value === appliedPrompt)markScenario(appliedPrompt);
     if(panel)panel.hidden=!active;
-    const hint=document.getElementById('scenario-mode-hint');if(hint)i18n.text(hint,active?'Select scenarios to score. Edit names and conditions in Settings.':'One VLM prompt at a time. Add a scenario for multiple scores.');
+    const hint=document.getElementById('scenario-mode-hint');if(hint)i18n.text(hint,'Select scenarios to score. Edit names and conditions in Settings.');
     if(desired)previewCards();
   }
-  function chart(canvas, current, selected) {
+  const percent=score=>(score*100).toFixed(2);
+  function chart(canvas, current, selected, threshold) {
     // Reserve the scale first, then divide the actual plot into equal columns.
     // Five columns fit even in the 320px layout. Extra classes can scroll.
     const available=canvas.parentElement.clientWidth;
@@ -153,18 +154,34 @@
       c.beginPath();c.moveTo(left,y);c.lineTo(width-right,y);c.stroke();
       c.fillText(String(value*100),left-(compact?4:8),y+4);
     }
+    selected.forEach((id,index)=>{
+      const result=current?.results?.[id], score=result?.probabilities?.present;
+      if(!Number.isFinite(score))return;
+      const x=left+slot*(index+.5), h=Math.max(1,score*(bottom-top));
+      const outcome=current.triggers?.[id]?.history?.at(-1) ?? result.state;
+      c.fillStyle=outcome==='below'?colors[1]:colors[outcomes.indexOf(outcome)]||colors[2];
+      c.beginPath();c.roundRect(x-bar/2,bottom-h,bar,h,[4,4,0,0]);c.fill();
+    });
+    // Keep the guide visible across filled bars and the numbers legible on top.
+    const y=bottom-(bottom-top)*threshold/100;
+    c.save();
+    c.setLineDash([6,4]);
+    c.beginPath();c.moveTo(left,y);c.lineTo(width-right,y);
+    c.strokeStyle=color('surface-chart');c.lineWidth=3;c.stroke();
+    c.strokeStyle=color('data-threshold');c.lineWidth=1.5;c.stroke();
+    c.restore();
     c.textAlign='center';
+    c.strokeStyle=color('surface-chart');c.lineWidth=4;c.lineJoin='round';
     selected.forEach((id,index)=>{
       const x=left+slot*(index+.5), result=current?.results?.[id], score=result?.probabilities?.present;
       c.font=slot<54?'600 12px ui-monospace,monospace':'600 13px ui-monospace,monospace';
       if(Number.isFinite(score)){
-        const h=score*(bottom-top);
-        c.fillStyle=colors[outcomes.indexOf(result.state)]||colors[2];
-        c.beginPath();c.roundRect(x-bar/2,bottom-Math.max(1,h),bar,Math.max(1,h),[4,4,0,0]);c.fill();
-        const text=(score*100).toFixed(1), alarm=current?.triggers?.[id]?.active;
-        const labelX=x+(alarm?5:0);
-        if(alarm)triggerPreview.draw(c,labelX-c.measureText(text).width/2-5,bottom-h-11,color('data-alarm'));
-        c.fillStyle=color('ink');c.fillText(text,labelX,bottom-h-7);
+        const labelY=bottom-score*(bottom-top)-7;
+        const text=percent(score), alarm=current?.triggers?.[id]?.active;
+        const labelX=x+(alarm?5:0), max=slot-(alarm?13:4);
+        c.strokeText(text,labelX,labelY,max);
+        c.fillStyle=color('ink');c.fillText(text,labelX,labelY,max);
+        if(alarm)triggerPreview.draw(c,labelX-Math.min(max,c.measureText(text).width)/2-5,labelY-4,color('data-alarm'));
       }else{
         c.fillStyle=color('secondary');c.fillText(result?t('Unknown'):'—',x,bottom-12,slot-5);
       }
@@ -199,7 +216,11 @@
         i18n.text(badge,data.last_inference_error?'分析失敗':data.analysis_running?'正在分析':current?'Scores ready':'尚未分析');
       }
     }
-    const key=JSON.stringify([data.source_id,data.analysis_epoch,current?.frame_id,current?.timestamp,
+    const threshold=settings.score_threshold??50;
+    const wait=data.continuous_analysis?t('Continuous analysis'):
+      Number.isFinite(data.analysis_interval)?t('Wait between rounds')+' '+Math.max(.1,data.analysis_interval)+'s':'';
+    const required=data.decision_window?.[1];
+    const key=JSON.stringify([data.source_id,data.analysis_epoch,threshold,required,wait,current?.sequence,current?.frame_id,current?.timestamp,
       current?.triggers,data.last_inference_error,customKey,selected,current?false:data.analysis_running]);
     if(key===renderKey&&!force)return;
     renderKey=key;
@@ -209,10 +230,14 @@
       panel.replaceChildren();
       const header=node('div',undefined,'profile-header');
       const meta=node('span','','score-meta');
+      meta.dataset.noI18n='';
       header.append(node('h3',t('Latest inference scores')),meta);
+      const timing=node('div','','score-timing');
+      timing.dataset.noI18n='';
       const legend=node('div',undefined,'window-legend');
       legend.dataset.noI18n='';
-      legend.append(node('span',t('Hit'),'hit'),node('span',t('Miss'),'miss'),node('span',t('Unknown'),'unknown'),
+      const guide=node('span','','score-guide');
+      legend.append(guide,node('span',t('Hit'),'hit'),node('span',t('Miss'),'miss'),node('span',t('Unknown'),'unknown'),
                     node('span',t('Alarm'),'alarm'));
       const canvas=node('canvas',undefined,'decision-distribution');
       canvas.setAttribute('role','img');
@@ -229,33 +254,40 @@
       }
       table.dataset.noI18n='';
       details.append(table,node('p',t('Relative scores only. Verify important events. Notifications are off in this mode.'),'decision-note'));
-      panel.append(header,plot,legend,details);
-      view={meta,canvas,cells};
+      panel.append(header,timing,plot,legend,details);
+      guide.id='score-guide';
+      canvas.setAttribute('aria-describedby',guide.id);
+      const clock=new Intl.DateTimeFormat(i18n.language,
+        {hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3});
+      view={meta,canvas,cells,guide,timing,clock};
     }
-    view.meta.textContent=data.last_inference_error?t('Analysis unavailable. Try again.'):
-      current?new Date(current.timestamp).toLocaleTimeString(i18n.language):
-        t(data.analysis_running?'Updating scores…':'Turn on AI monitoring to see scores.');
+    const camera=data.camera_modes && data.source_id && typeof cameraView!=='undefined'?cameraView.label(data.source_id):'';
+    const sampledAt=current && new Date(current.timestamp);
+    const clock=sampledAt && Number.isFinite(sampledAt.getTime())?view.clock.format(sampledAt):'—';
+    view.meta.textContent=[camera,data.last_inference_error?t('Analysis unavailable. Try again.'):
+      current?[current.sequence?'#'+current.sequence:'',clock].filter(Boolean).join(' · '):
+        t(data.analysis_running?'Updating scores…':'Turn on AI monitoring to see scores.')].filter(Boolean).join(' · ');
+    view.timing.textContent=[wait,current?.same_scores>1?t('Same scores')+' ×'+current.same_scores:''].filter(Boolean).join(' · ');
+    view.guide.textContent=t('Score threshold')+' '+threshold+'%'+(required?' · '+t('Required hits')+' '+required+'/5':'');
     for(const id of slots){
       const probs=enabled.has(id) && current?.results?.[id]?.probabilities;
       view.cells[id][0].parentElement.classList.toggle('inactive',!enabled.has(id));
-      outcomes.forEach((outcome,index)=>view.cells[id][index].textContent=probs?(100*probs[outcome]).toFixed(1):'—');
+      outcomes.forEach((outcome,index)=>view.cells[id][index].textContent=Number.isFinite(probs?.[outcome])?percent(probs[outcome]):'—');
     }
     view.canvas.setAttribute('aria-label',selected.map(id=>{
       const score=current?.results?.[id]?.probabilities?.present;
-      const value=Number.isFinite(score)?(score*100).toFixed(1):t(current?.results?.[id]?'Insufficient visual evidence':'尚未分析');
+      const value=Number.isFinite(score)?percent(score)+'%':t(current?.results?.[id]?'Insufficient visual evidence':'尚未分析');
       return labelFor(id)+': '+value+(current?.triggers?.[id]?.active?triggerPreview.label():'');
     }).join(' · '));
-    chart(view.canvas,current,selected);
+    chart(view.canvas,current,selected,threshold);
   }
   document.addEventListener('DOMContentLoaded',()=>{
     const host=document.querySelector('.scenario-workspace');
     panel=node('section',undefined,'decision-panel');panel.id='decision-panel';panel.hidden=true;
     if(host){
       host.append(document.getElementById('describe-template').content.cloneNode(true));
-      const add=document.getElementById('describe-add');
-      add.disabled=true;
-      uiActions.reason(add,'Descriptions do not trigger events.');
       const question = document.getElementById('describe-question');
+      bindDictation(question);
       let questionTimer;
       question.addEventListener('input',e => {
         clearTimeout(questionTimer);

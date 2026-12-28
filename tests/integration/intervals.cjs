@@ -80,7 +80,7 @@ module.exports=async({page,context,errors})=>{
         scenePreview.select(true);
         for(const [offset,count] of [[-1090,40],[-800,84],[0,7],[429,46],[682,122]]){
             for(let i=0;i<count;i++)document.dispatchEvent(new CustomEvent('cv-interval',{detail:{
-                source:d.source_id,alert:true,area:5,limit:.5,stamp:stamp+offset+i
+                source:d.source_id,alert:true,level:2,stamp:stamp+offset+i
             }}));
         }
     },{stamp});

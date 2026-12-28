@@ -272,6 +272,30 @@ async def evaluate(mode,image,selected,*,transport=None,custom_scenarios=()):
         model,method = MODEL,'image_text_ensemble'
     else:
         raise ValueError('Unknown image decision provider')
+    return image_result(model, method, results, selected, custom_scenarios, compute, start)
+
+
+async def evaluate_pair(images, selected, *, transport=None, custom_scenarios=()):
+    # Advertised only by local CUDA workers. Old coordinators keep the single-image route.
+    start = time.perf_counter()
+    async with httpx.AsyncClient(transport=transport, trust_env=False) as client:
+        health = await client.get(LAYA_URL + '/health', timeout=2)
+        if not health.json().get('smolvlm',{}).get('camera_batch'):
+            return None
+        response = await client.post(LAYA_URL + '/smolvlm-pair', timeout=190, json={
+            'image':base64.b64encode(images[0]).decode('ascii'),
+            'second_image':base64.b64encode(images[1]).decode('ascii'),
+            'scenarios':selected, 'custom_scenarios':custom_scenarios})
+        response.raise_for_status()
+        data = response.json()
+    if not isinstance(data.get('cameras'),list) or len(data['cameras']) != 2:
+        raise ValueError('Missing camera result')
+    compute = dict(laya_compute(data), camera_count=2)
+    return [image_result(data['model'], 'smolvlm_image_choice', results, selected, custom_scenarios, compute, start)
+            for results in data['cameras']]
+
+
+def image_result(model, method, results, selected, custom_scenarios, compute, start):
     results = validate_results(results,selected)
     elapsed = round(1000*(time.perf_counter()-start))
     titles = {r['id']:r['name'] for r in custom_scenarios}

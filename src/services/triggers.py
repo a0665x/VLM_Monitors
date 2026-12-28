@@ -6,6 +6,7 @@ from dataclasses import dataclass
 # Each preset is (number of completed inferences, minimum number of present decisions).
 WINDOWS = {'one': (5, 1), 'quick': (5, 2), 'standard': (5, 3), 'steady': (5, 4), 'five': (5, 5)}
 DEFAULT = 'standard'
+DEFAULT_SCORE_THRESHOLD = 50
 
 
 @dataclass
@@ -20,9 +21,10 @@ class Interval:
 class Scenario:
     """Count a camera’s distinct inference results, regardless of its processing cadence."""
 
-    def __init__(self, preset):
+    def __init__(self, preset, threshold):
         size, self.required = WINDOWS[preset]
         self.samples = deque(maxlen=size)
+        self.minimum = threshold / 100
         self.interval = None
         self.active = False
 
@@ -31,6 +33,12 @@ class Scenario:
         if result.get('abstained') or state not in ('present', 'absent'):
             state = 'unknown'
         score = (result.get('probabilities') or {}).get('present')
+        if state == 'present':
+            if type(score) not in (int, float) or not 0 <= score <= 1:
+                state = 'unknown'
+            elif score < self.minimum:
+                # A miss still advances the window, so earlier hits can expire.
+                state = 'below'
         self.samples.append((stamp, state, score))
         hits = [(ts, prob) for ts, outcome, prob in self.samples if outcome == 'present']
         active = len(hits) >= self.required
@@ -60,14 +68,24 @@ class CameraTriggers:
         self.epoch = epoch
         self.metadata = metadata
         self.preset = settings.get('smoothing', DEFAULT)
-        self.scenarios = {key: Scenario(self.preset) for key in settings['scenarios']}
+        threshold = settings.get('score_threshold', DEFAULT_SCORE_THRESHOLD)
+        self.scenarios = {key: Scenario(self.preset, threshold) for key in settings['scenarios']}
         self.last = None
+        self.sequence = self.same_scores = 0
+        self._scores = None
 
     def update(self, results, stamp):
         active, opened, progress = {}, [], {}
         if self.last is not None and stamp <= self.last:
             return active, opened, progress
         self.last = stamp
+        # Count consecutive, identical bar values per camera, never status broadcasts.
+        scores = tuple(((results.get(key) or {}).get('probabilities') or {}).get('present')
+                       for key in self.scenarios)
+        self.sequence += 1
+        self.same_scores = self.same_scores + 1 if scores == self._scores and any(
+            value is not None for value in scores) else 1
+        self._scores = scores
         for key, tracker in self.scenarios.items():
             interval, new, progress[key] = tracker.observe(results.get(key) or {}, stamp)
             if interval:

@@ -4,6 +4,7 @@ let sources = [], watching = '', playerKey = '', stopPlayer;
 let canSelect = false, currentTab = 'watch', choiceKey = '', selectedAI = '';
 const gallery = new Map();
 let descriptions = {};
+let defaultName;
 let focusLight = '';
 // The viewer receives the focused result only. Never infer an alarm from a score.
 function updateFocusLight(status, mediaReady) {
@@ -48,12 +49,14 @@ let deviceId;
 try {
     deviceId = localStorage.getItem('vlm-camera-client-id');
     if (!/^phone-[a-f0-9-]{36}$/.test(deviceId || '')) { deviceId = 'phone-' + crypto.randomUUID(); localStorage.setItem('vlm-camera-client-id', deviceId); }
-    el('client-camera-name').value = localStorage.getItem('vlm-camera-client-name') || i18n.t('手機相機') + ' ' + deviceId.slice(-4);
-} catch { deviceId = 'phone-' + crypto.randomUUID(); el('client-camera-name').value = '手機相機'; }
+    defaultName=i18n.t('手機相機')+' '+deviceId.slice(-4);
+    el('client-camera-name').value = localStorage.getItem('vlm-camera-client-name') || defaultName;
+} catch { deviceId = 'phone-' + crypto.randomUUID(); el('client-camera-name').value = i18n.t('手機相機'); }
 // Independent tabs must not overwrite each other's camera publisher.
 deviceId += '-' + crypto.randomUUID().slice(0,8);
 function changeTab(name) {
     currentTab = name;
+    syncScoreStream();
     for (const tab of ['watch','publish']) {
         el(tab+'-tab').setAttribute('aria-selected', String(tab===name));
         el(tab+'-tab').tabIndex = tab===name ? 0 : -1;
@@ -199,6 +202,37 @@ function renderSources(selected) {
 
 }
 let refreshing=false, cloudMonitoring=false, cameraVersion=0;
+// Keep slow camera discovery separate from the expanded viewer's live scores.
+const aiDetails=document.querySelector('.optional-ai');
+let scoreSocket, liveScores;
+function syncScoreStream(){
+    if(document.hidden || currentTab!=='watch' || !aiDetails.open || !navigator.onLine){
+        scoreSocket?.disconnect();
+        liveScores=null;
+        return;
+    }
+    if(typeof io!=='function')return;
+    if(!scoreSocket){
+        scoreSocket=io({autoConnect:false});
+        scoreSocket.on('connect',()=>scoreSocket.emit('request_status'));
+        scoreSocket.on('disconnect',()=>{liveScores=null;});
+        scoreSocket.on('status_update',data=>{
+            if(!scoreSocket.connected || !data.decision_settings)return;
+            if(liveScores && data.timestamp<liveScores.timestamp)return;
+            liveScores=data;
+            if(data.source_id!==selectedAI){
+                refresh();
+                return;
+            }
+            document.dispatchEvent(new CustomEvent('monitor-status',{detail:data}));
+        });
+    }
+    scoreSocket.connect();
+}
+aiDetails.addEventListener('toggle',syncScoreStream);
+document.addEventListener('visibilitychange',syncScoreStream);
+for(const name of ['online','offline'])window.addEventListener(name,syncScoreStream);
+window.addEventListener('pagehide',()=>scoreSocket?.disconnect());
 function showDisconnected(){
     descriptions={};
     focusLight='';
@@ -206,7 +240,7 @@ function showDisconnected(){
         frame.dataset.aiLight='';
         frame.querySelector('.detection-badge')?.remove();
     }
-    el('ai-status').textContent=t('Disconnected');
+    i18n.text(el('ai-status'),'Disconnected');
     document.querySelectorAll('.description-caption').forEach(node=>node.remove());
     i18n.text(el('connection-status'),'無法連到主機 · 請確認 Tailscale 與主機服務');
     el('connection-status').classList.add('error');
@@ -232,13 +266,15 @@ async function refresh(){
         updateFocusLight(status,data.media_ready);
         descriptions=status.mode==='describe' ? status.descriptions || {} : {};
         cloudMonitoring=status.auto_analyze && status.decision_settings?.mode==='jev';
-        el('ai-status').textContent=t('AI source')+' · '+(selected?i18n.sourceLabel(selected):t('未選擇'))+' · '+t(focusLight==='alert'?'Triggered':status.auto_analyze?'持續監控中':'已暫停');
+        i18n.text(el('ai-status'),()=>t('AI source')+' · '+(selected?i18n.sourceLabel(selected):t('未選擇'))+' · '+t(focusLight==='alert'?'Triggered':status.auto_analyze?'持續監控中':'已暫停'));
         renderSources(selectedAI);
         renderGallery();
         renderPlayer();
-        el('client-result').textContent=status.analysis_running?t('主機正在分析…'):
-            status.last_inference_error || (status.decision_result ? t('Scores ready') : status.last_inference_text) || t('主機尚未產生分析結果。');
-        document.dispatchEvent(new CustomEvent('monitor-status',{detail:status}));
+        i18n.text(el('client-result'),()=>status.analysis_running?t('主機正在分析…'):
+            status.last_inference_error || (status.decision_result ? t('Scores ready') : status.last_inference_text) || t('主機尚未產生分析結果。'));
+        // A request in flight must not roll a newer socket sample back.
+        const pushed=liveScores?.source_id===selectedAI && liveScores.analysis_epoch>=status.analysis_epoch;
+        document.dispatchEvent(new CustomEvent('monitor-status',{detail:pushed?liveScores:status}));
     } catch {
         showDisconnected();
     } finally {
@@ -340,6 +376,14 @@ function closeClient(leaving){
     stopPlayer?.();
     return publisher.stop({leaving});
 }
+document.addEventListener('click',async event=>{
+    const link=event.target.closest('a[href]');
+    if(!publisher.live || !link || link.target==='_blank' || event.ctrlKey || event.metaKey || event.shiftKey)return;
+    event.preventDefault();
+    if(!await uiActions.ask('Stop camera sharing?', 'Leaving this page stops sharing this camera.', 'Stop and leave'))return;
+    await stopPublishing();
+    location.assign(link.href);
+});
 window.addEventListener('pagehide',()=>closeClient(true));
 window.addEventListener('before-sign-out',event=>event.detail.waitFor(closeClient(false)));
 document.addEventListener('visibilitychange',()=>{
@@ -352,7 +396,6 @@ document.addEventListener('visibilitychange',()=>{
 if(new URLSearchParams(location.search).get('mode')==='publish')changeTab('publish');
 cameraService.session().then(session=>{
     canSelect=session.can_select_ai;
-    el('host-link').hidden=!canSelect;
     el('host-select-note').hidden=canSelect;
     el('client-sources').hidden=!canSelect;
     el('ai-select-help').hidden=!canSelect;
@@ -365,6 +408,10 @@ setInterval(()=>{if(!document.hidden)refresh();},4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 document.addEventListener('language-changed',()=>{
+    if(defaultName && el('client-camera-name').value===defaultName && !publisher.live){
+        defaultName=t('手機相機')+' '+deviceId.slice(-4);
+        el('client-camera-name').value=defaultName;
+    }
     if(publisher.live)showSharing('Sharing via WebRTC');
     const selected=sources.find(s=>s.id===watching);
     if(selected)el('view-title').textContent=i18n.sourceLabel(selected);

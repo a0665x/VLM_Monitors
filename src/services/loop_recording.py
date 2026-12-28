@@ -1,6 +1,6 @@
 """Record the existing local RTSP bitstream in seekable, closed segments.
 
-Each enabled account gets its own recording lifetime. No decoded video queue,
+Each account and camera pair has an independent recording lifetime. No decoded video queue,
 microphone or extra camera device is involved in this path.
 """
 import csv
@@ -15,7 +15,9 @@ import threading
 from services.client_network import live_paths
 
 logger = logging.getLogger(__name__)
-SEGMENT_SECONDS = 10
+# Keep the unplayable tail short. The segment muxer still cuts on keyframes
+# and copies the existing RTSP video without decoding or recording audio.
+SEGMENT_SECONDS = 4
 
 
 def output_format(tracks):
@@ -116,15 +118,15 @@ class Recorder(threading.Thread):
 
 
 class Recorders:
-    """Serialize switches and close the last segment before starting a new source."""
+    """Keep one segment writer per account and camera, including during shutdown."""
     def __init__(self, archive):
         self.archive = archive
         self.current = {}
 
     def sync(self, configs):
-        desired = {c['user_id']: c['source_id'] for c in configs if c['mode']=='loop'}
-        for uid, recorder in list(self.current.items()):
-            if desired.get(uid) != recorder.source or recorder.done.is_set():
+        desired = {(c['user_id'], c['source_id']) for c in configs if c['mode']=='loop'}
+        for key, recorder in list(self.current.items()):
+            if key not in desired or recorder.done.is_set():
                 recorder.stop()
                 # The worker may need the archive lock to commit the last clip.
                 continue
@@ -135,18 +137,18 @@ class Recorders:
             if process and process.poll() is None:
                 try:
                     with self.archive.lock:
-                        self.archive.reserve(uid, 0)
+                        self.archive.reserve(key[0], 0)
                 except (OSError, RuntimeError):
                     recorder.error = 'Host disk space is low. Recording paused.'
                     recorder.stop()
-        for uid, recorder in list(self.current.items()):
+        for key, recorder in list(self.current.items()):
             if recorder.done.is_set() and not recorder.is_alive():
-                self.current.pop(uid)
-        for uid, source in desired.items():
-            if uid not in self.current:
+                self.current.pop(key)
+        for uid, source in desired:
+            if (uid, source) not in self.current:
                 path = 'camera' if source == 'agx-local' else source
                 recorder = Recorder(self.archive, uid, source, path)
-                self.current[uid] = recorder
+                self.current[uid, source] = recorder
                 recorder.start()
 
     def close(self):

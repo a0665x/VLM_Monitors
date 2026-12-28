@@ -36,15 +36,15 @@ module.exports=async ({browser,baseURL,context})=>{
     const ready=selector=>pick(selector+':enabled').waitFor();
     const shot=async name=>{
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name);
-      const sizes=await page.locator('#install-ollama :is(button,select,summary):visible').evaluateAll(items=>
+      const sizes=await page.locator('#install-ollama :is(button,input,a):visible').evaluateAll(items=>
         items.map(node=>[node.id,node.offsetWidth,node.offsetHeight]));
-      assert.ok(sizes.length>=4 && sizes.every(([,w,h])=>w>=44 && h>=44),JSON.stringify(sizes));
+      assert.ok(sizes.length>=3 && sizes.every(([,w,h])=>w>=44 && h>=44),JSON.stringify(sizes));
       if(process.env.RULE_SHOTS)await pick('#profile-engine').screenshot({path:path.join(
         process.env.RULE_SHOTS,name+'-'+width+'.png')});
     };
     try{
       let posts=0,writes=0,installed=false;
-      const model='qwen3-vl:2b';
+      const model='molmo3:4b';
       await page.route('**/proxy/**',route=>route.abort());
       await page.route('**/api/settings/engine?*',route=>route.fulfill({json:{
         backend:'ollama',available:installed,models:installed?[model]:[]
@@ -98,14 +98,25 @@ module.exports=async ({browser,baseURL,context})=>{
       assert.ok(await pick('#sound-detection-toggle').isEnabled());
       console.log('PASS',width,'notification guard and microphone rollback');
       await press('label:has(#category-vlm)');
-      await press('#install-ollama summary');
-      await ready('#install-start');
-      await press('#install-refresh');
+      const selector=pick('#engine-model');
+      await ready('#engine-model');
+      assert.equal(await selector.locator('option').last().getAttribute('value'),'@add-ollama');
+      assert.ok(await pick('#install-ollama').isHidden());
+      await selector.selectOption('@add-ollama');
+      await ready('#install-model');
+      assert.equal(await selector.inputValue(),'');
+      const catalog=pick('#install-catalog');
+      assert.equal(await catalog.getAttribute('href'),'https://ollama.com/search?c=vision');
+      assert.equal(await catalog.getAttribute('target'),'_blank');
+      await press('#install-close');
+      assert.ok(await pick('#install-ollama').isHidden());
+      await selector.selectOption('@add-ollama');
+      await ready('#install-model');
+      await pick('#install-model').fill('https://other.invalid/repo');
+      assert.ok(await pick('#install-start').isDisabled());
+      await pick('#install-model').fill('ollama run '+model);
       await ready('#install-start');
       await shot('setup');
-      assert.equal(await pick('#install-command').innerText(),'./run.sh models --model ollama:'+model);
-      await press('#install-copy');
-      await pick('#copy-result:not(:empty)').waitFor();
       await press('#install-start');
       assert.ok(await pick('#install-start').isDisabled());
       await pick('#install-start').evaluate(b=>b.click());
@@ -114,7 +125,12 @@ module.exports=async ({browser,baseURL,context})=>{
       assert.equal(posts,1);
       await press('#install-start');
       await page.waitForFunction(()=>document.querySelector('#install-status').textContent.includes('31%'));
+      assert.equal(await pick('#install-progress').evaluate(p=>p.value),31);
       await ready('#install-use');
+      assert.equal(await selector.inputValue(),'');
+      assert.equal(await selector.locator('option').last().getAttribute('value'),'@add-ollama');
+      assert.equal(await selector.locator('option[value="molmo3:4b"]').count(),1);
+      assert.ok(await pick('#install-progress').isHidden());
       assert.equal(posts,2);
       assert.equal(writes,0);
       await shot('installed');
@@ -122,7 +138,12 @@ module.exports=async ({browser,baseURL,context})=>{
       await page.waitForFunction(()=>!state.switching);
       assert.equal(writes,1);
       assert.equal(await pick('#engine-model').inputValue(),model);
-      console.log('PASS',width,'host command, failed download, retry, polling, one explicit switch');
+      await selector.selectOption('@add-ollama');
+      await ready('#install-model');
+      assert.equal(await selector.inputValue(),model);
+      assert.equal(writes,1);
+      await press('#install-close');
+      console.log('PASS',width,'Ollama catalog, tag parsing, failed download, retry, progress, one explicit switch');
       let connected=true;
       await page.route('**/api/share',async route=>{
         await delay(160);

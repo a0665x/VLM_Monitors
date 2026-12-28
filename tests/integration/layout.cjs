@@ -32,8 +32,12 @@ module.exports = async ({browser, baseURL, context}) => {
         return route.fulfill({json:{success:true}});
       });
       const idle=await (await ctx.request.get('/api/status')).json();
-      await page.route('**/api/status',route=>active ?
-        route.fulfill({json:{...idle,auto_analyze:true}}) : route.continue());
+      // A captured pre-load timestamp is stale once the authenticated socket connects.
+      await page.route('**/api/status',async route=>{
+        if(!active)return route.continue();
+        const response=await route.fetch();
+        return route.fulfill({response,json:{...await response.json(),auto_analyze:active}});
+      });
       // Two different events almost coincide at this scale. Both must remain accessible.
       await page.route('**/api/monitor/timeline?*',async route=>{
         const data=await (await route.fetch()).json();

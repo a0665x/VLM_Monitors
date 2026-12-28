@@ -144,17 +144,20 @@ def test_custom_scenario_persistence_toggles_and_removal(monkeypatch,tmp_path):
 
 def test_preset_persists_across_cards_and_provider_branches(monkeypatch,tmp_path):
     state, _, _, vlm, client = profile_client(monkeypatch,tmp_path)
-    body = dict(mode='smolvlm', category='jev', epoch=state.analysis_epoch, scenarios=['smoke'], smoothing='quick')
+    body = dict(mode='smolvlm', category='jev', epoch=state.analysis_epoch, scenarios=['smoke'], smoothing='quick', score_threshold=76)
     file = tmp_path/'temp/decision-settings.json'
     status=client.post('/api/settings/profile',json=body).json['status']
     assert status['decision_window']==[5,2]
+    assert status['decision_settings']['score_threshold']==76
     assert json.loads(file.read_text())['smoothing']=='quick'
     quick = dict(mode='smolvlm', scenarios=['person'], epoch=state.analysis_epoch)
     assert client.post('/api/settings/decisions',json=quick).status_code==200
     assert state.decision_settings['smoothing']=='quick'
     assert client.post('/api/settings/profile',json=dict(vlm,epoch=state.analysis_epoch)).status_code==200
     assert state.decision_settings['smoothing']=='quick'
-    for bad in [dict(smoothing='x'),dict(trigger_rules={})]:
+    assert client.get('/api/settings/decisions').json['settings']['score_threshold']==76
+    assert json.loads(file.read_text())['score_threshold']==76
+    for bad in [dict(smoothing='x'),dict(trigger_rules={}),dict(score_threshold=101)]:
         update={**body,**bad,'epoch':state.analysis_epoch}
         for path in ['profile','decisions']:
             assert client.post('/api/settings/'+path,json=update).status_code==400
@@ -173,3 +176,29 @@ def test_monitor_prompt_change_does_not_overwrite_a_newer_profile(monkeypatch,tm
     state.decision_settings['mode'] = 'describe'
     assert client.post('/api/prompt/update',json=dict(text='old',epoch=state.analysis_epoch)).status_code == 409
     assert server.prompt_store.load().text == '有沒有包裹？'
+
+
+def test_prompt_cards_persist_without_switching_modes_or_overwriting_active_prompt(monkeypatch,tmp_path):
+    state, _, _, draft, client = profile_client(monkeypatch,tmp_path)
+    assert client.post('/api/settings/profile',json=draft).status_code == 200
+    epoch = state.analysis_epoch
+    name = 'Front porch'
+    item = dict(name=name, text='Is a parcel visible?\nCheck the front door.')
+    def submit(**data):
+        return client.post('/api/prompt/cards',json=data)
+    assert submit(action='add', **item).json['cards'] == [item]
+    assert submit(action='add', name='front  PORCH', text='Other').status_code == 400
+    assert submit(action='add', name='Other', text=item['text']).status_code == 400
+    for invalid in ['',None,9,'a'*1001]:
+        assert submit(action='add', name='Other', text=invalid).status_code == 400
+    assert submit(action='add', name='a'*25, text='Other').status_code == 400
+    assert submit(action='not-a-command').status_code == 400
+    row = dict(name='Window',text='X'*1000)
+    assert submit(action='edit', previous=item, **row).json['cards'] == [row]
+    assert submit(action='remove', previous=item).status_code == 409
+    monkeypatch.setattr(server,'prompt_store',server.PromptStore(server.prompt_store.path))
+    assert client.get('/api/prompt/history').json['cards'] == [row]
+    assert submit(action='remove',previous=row).json['cards'] == []
+    assert state.decision_settings['mode']=='direct' and state.analysis_epoch==epoch
+    assert server.prompt_store.load().text=='Count cats'
+    assert client.get('/api/prompt/history').json['history'][0]=='Count cats'

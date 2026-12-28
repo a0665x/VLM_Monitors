@@ -10,6 +10,11 @@ from pathlib import Path
 import httpx
 
 
+def hls_port():
+    """The launcher selects a loopback port once for the entire relay lifetime."""
+    return int(os.getenv('MONITOR_HLS_PORT', '8888'))
+
+
 def prepare_media_config(config_path):
     """Only extend our loopback profile after private Serve has been enabled."""
     from services.tailnet import get_share_status

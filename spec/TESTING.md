@@ -22,11 +22,38 @@ docker run --rm --network none vlm-monitor:test python tests/integration/camera_
 
 [Dockerfile](../Dockerfile) 的 test 階段包含 [pytest、pytest-bdd、jsonschema](../requirements-dev.txt) 和 [OpenAPI](openapi-v1.json)。針對單一情境可執行 `python -m pytest -q tests/behavior/test_platform.py -k consent`。原生測試在獨立 Python 3.11 環境安裝 `requirements-dev.txt` 與 `requirements-vision.txt` 後執行相同 pytest 命令。JavaScript 只需 Node 20+，細項可各跑 `node tests/ui/publisher.cjs`、`node tests/ui/settings-autosave.cjs` 和 `node tests/ui/acceptance.cjs`。
 
+`node tests/integration/vision-browser.cjs --ollama-only` 透過[隔離的本機服務](../tests/integration/vision_host.py)與[瀏覽器](../tests/integration/ollama.cjs)測試 B59、B60。使用真實監控 API 和背景下載工作，Ollama 端以測試資料回傳分層進度、標籤和模型能力。檢查字幕預設與停用、通知範圍、下載衝突、重整後更新及明確切換。搭配 `--actions-only` 驗證空清單、名稱與指令解析、失敗重試和行動版。這些流程不下載權重。
+
+## CV 與 Docker 啟動回歸
+
+[控制項驗證](../tests/integration/controls.cjs)模擬主機安裝狀態及縮小容量，驗證切換、重試、明確套用、滾輪縮放、錄影標記及未配對時返回。使用合成影片，不下載模型，不刪除正式錄影。
+
+對照 [B40 至 B50](BDD.md)。從專案根目錄執行下列檢查。瀏覽器流程使用 [隔離測試站](../tests/integration/vision_host.py)及合成串流，需 Playwright、支援 H.264 的 Chromium、已安裝主機相依套件的 Python，以及具備 libx264 編碼器的 FFmpeg。若建立測試片時出現 `Unrecognized option 'preset'`，用 `command -v ffmpeg` 和 `ffmpeg -encoders` 檢查目前環境選到的執行檔。若路徑不同，以 `VLM_CHECK_CHROMIUM`、`VLM_CHECK_PYTHON` 指定執行檔。
+
+```bash
+node tests/ui/scene.cjs
+node tests/ui/intervals.cjs
+node tests/integration/vision-browser.cjs --controls-only
+node tests/integration/vision-browser.cjs --locale-only
+node tests/integration/vision-browser.cjs --scene-only
+node tests/integration/vision-browser.cjs --intervals-only
+python -m pytest -q tests/behavior/test_dvr.py tests/behavior/test_model_setup.py
+python -m pytest -q tests/behavior/test_operations.py tests/behavior/test_media_runtime.py tests/unit/test_client_network.py tests/unit/test_inference_backends.py
+```
+
+- **CV**　確認人物進入、靜止、離開能分段，鏡頭平移也觸發。調整敏感度或切換來源後不可沿用舊歷史。重整後驗證個人錄影中的三段異動和影片，另一帳號不可讀取。
+- **HLS**　檢查 8888 可用、已占用、權限錯誤和兩埠均不可用。選用 18888 時，需一併驗證媒體重啟、代理的查詢參數與 Range，以及 Funnel 對實際 HLS 埠的檢查。
+- **Snap Docker**　自動測試以模擬引擎核對資料根目錄與映像入口。實際部署時另用 `./run.sh docker-status` 檢查健康狀態、模型與 USB 串流。若容器反覆退出且健康檢查沒有紀錄，先查容器啟動記錄，再依[排錯手冊](TROUBLESHOOTING.md#安裝與啟動)核對核心記錄。
+
 ## 分層設定與版面穩定
+
+`node tests/integration/vision-browser.cjs --scores-only` 使用兩路合成畫面，驗證 [B54 與 B55](BDD.md)。檢查門檻上下界判斷、畫布虛線、同分序號、鍵盤調整、儲存、四語版面及手機展開和收合時的即時更新。
 
 `node tests/integration/vision-browser.cjs --match-only` 使用測試帳號和合成紅圓，需本機 Ollama 已安裝 qwen3-vl:2b。持續監控中切換中英文條件，驗證 YES → NO → YES、紅綠框、暫停和提示保存。此項使用實際模型，無需相機或實體麥克風。
 
 `node tests/integration/vision-browser.cjs --describe-only` 使用本機 Ollama 的 Qwen3-VL 2B 與合成紅圓，檢查主機與手機網頁字幕、第二台相機隔離、事件設定停用、錄影操作和切回條件監控。
+
+`node tests/integration/vision-browser.cjs --prompts-only` 使用[隔離瀏覽器流程](../tests/integration/prompts.cjs)驗證五張內建卡片、自訂卡片的完整操作、重載、近期問題、YES / NO 兩處同步、解說獨立、行動版與四語切換。語音部分模擬 Web Speech 事件，覆蓋反白替換、取消、下載確認、權限拒絕、沒有逐字稿及過期結果。這組測試不代表實機辨識成功。另以獨立瀏覽器設定檔、本機語言包和隔離測試音源驗證，逐一記錄語言、語音事件、逐字稿和欄位值。只收到開始與結束事件時，必須保留原文。
 
 `node tests/integration/vision-browser.cjs --profile-only` 以隔離帳號和固定的模型清單檢查同一播放器、模擬本機語音輸入、中文組字、延遲回應、每台相機紅綠提示、減少動態效果、失敗重試、分層選擇、切換、儲存、權重缺失、鍵盤和 axe。檢查預設 5 次中 3 次、快速預設與跨模式保存。[判定測試](../tests/unit/test_triggers.py)另核對非連續命中、重複時間、棄答、不同來源和共用命中時的區間樣本數。另測自訂情境取消、名稱重複、切換確認、重載、表格分數、時間軸列、停用、改名和移除。實際點選情境卡，再模擬五項轉三項，量測桌機及窄螢幕下的時間軸位置、畫布和明細。套件檢查可用 `python3 scripts/fetch-decisions.py --model smolvlm --check` 及 `--model ollama-laya --check`，不會下載或推論。
 
@@ -44,7 +71,7 @@ docker run --rm --network none vlm-monitor:test python tests/integration/camera_
 
 ## 連續回放與單筆事件
 
-[循環錄影測試](../tests/behavior/test_dvr.py)驗證上限保留、覆寫確認、帳號隔離及相鄰區間分組。監控時間軸測試會確認使用者同意前不載入事件影片、延遲封存後自動開始、取消不寫設定、切換模式失敗還原，以及單次分析等待上一輪釋放。錄影頁以合成 H.264 跨三段檔案完整播放 20 秒，檢查自動停止、選單回復與離線提示。測試帳號使用獨立的暫存資料庫。
+[循環錄影測試](../tests/behavior/test_dvr.py)驗證上限保留、覆寫確認、帳號隔離及相鄰區間分組。監控時間軸測試會確認使用者同意前只顯示靜音預覽、預約播放後等到封存才啟動、取消不寫設定、切換模式失敗還原，以及單次分析等待上一輪釋放。錄影頁以合成 H.264 跨三段檔案完整播放 20 秒，檢查自動停止、選單回復與離線提示。測試帳號使用獨立的暫存資料庫。
 
 ```bash
 docker run --rm --network none vlm-monitor:test python tests/integration/loop_stream.py
@@ -52,7 +79,7 @@ docker run --rm --network none vlm-monitor:test python tests/integration/loop_st
 node tests/integration/replay-browser.cjs
 ```
 
-[無外網測試](../tests/integration/loop_stream.py) 在私有網路內架 MediaMTX 和 FFmpeg 合成 640×360 來源，縮短目標分段為 3 秒，核對檔案格式、解碼結果、時間連續性與停錄。另用主機的 Python、FFmpeg、Chromium 和 npm 測試依賴執行[介面流程](../tests/integration/replay-browser.cjs)，建立一次性帳號與合成影片，檢查跨段播放、時間軸、延遲載入、事件前回看、下載、縮時與窄螢幕。兩者均不錄實體相機。
+[無外網測試](../tests/integration/loop_stream.py) 在私有網路內架 MediaMTX 和 FFmpeg 合成 640×360 來源，使用與日常錄影相同的 4 秒目標分段，核對檔案格式、解碼結果、時間連續性與停錄。另用主機的 Python、FFmpeg、Chromium 和 npm 測試依賴執行[介面流程](../tests/integration/replay-browser.cjs)，建立一次性帳號與合成影片，檢查跨段播放、時間軸、延遲載入、事件前回看、下載、縮時與窄螢幕。兩者均不錄實體相機。
 
 ## 實機黑箱驗證
 
