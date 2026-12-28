@@ -4974,20 +4974,30 @@
               "image_text_ensemble",
               "jev_image_choice",
               "laya_image_choice",
-              "batched_candidate_logits"
+              "batched_candidate_logits",
+              "smolvlm_image_choice",
+              "ollama_systemone"
             ]
           },
           "results": {
             "type": "object",
             "minProperties": 1,
             "propertyNames": {
-              "type": "string",
-              "enum": [
-                "person",
-                "pet",
-                "fire",
-                "smoke",
-                "baby"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "person",
+                    "pet",
+                    "fire",
+                    "smoke",
+                    "baby"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^user_[0-9a-f]{12}$"
+                }
               ]
             },
             "additionalProperties": {
@@ -5028,10 +5038,14 @@
             "enum": [
               "direct",
               "describe",
+              "smolvlm",
               "laya",
-              "parallel_decision",
               "siglip2",
-              "jev"
+              "parallel_decision",
+              "ollama_laya",
+              "jev",
+              "cv",
+              "off"
             ]
           },
           "analysis_running": {
@@ -5051,10 +5065,14 @@
                 "enum": [
                   "direct",
                   "describe",
+                  "smolvlm",
                   "laya",
-                  "parallel_decision",
                   "siglip2",
-                  "jev"
+                  "parallel_decision",
+                  "ollama_laya",
+                  "jev",
+                  "cv",
+                  "off"
                 ]
               },
               "question": {
@@ -5064,17 +5082,55 @@
               "scenarios": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "enum": [
-                    "person",
-                    "pet",
-                    "fire",
-                    "smoke",
-                    "baby"
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "pet",
+                        "fire",
+                        "smoke",
+                        "baby"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^user_[0-9a-f]{12}$"
+                    }
                   ]
                 },
                 "uniqueItems": true,
                 "minItems": 1
+              },
+              "score_threshold": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "smoothing": {
+                "type": "string",
+                "enum": [
+                  "one",
+                  "quick",
+                  "standard",
+                  "steady",
+                  "five"
+                ],
+                "description": "Require 1, 2, 3, 4 or 5 hits respectively among the last five inferences."
+              },
+              "custom_scenarios": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             },
             "required": [
@@ -5111,6 +5167,17 @@
           },
           "last_inference_latency_ms": {
             "type": "number"
+          },
+          "source_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "analysis_interval": {
+            "type": "number"
+          },
+          "continuous_analysis": {
+            "type": "boolean"
           }
         },
         "required": [

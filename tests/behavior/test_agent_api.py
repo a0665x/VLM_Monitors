@@ -84,6 +84,24 @@ def test_openapi_covers_all_api_routes_and_scoped_mcp_tools(site):
         Draft202012Validator.check_schema(schema)
 
 
+def test_v1_snapshot_includes_all_routed_modes_and_custom_ids(site, monkeypatch):
+    from services import client_network, tailnet
+    monkeypatch.setattr(client_network, 'live_paths', lambda: {})
+    monkeypatch.setattr(tailnet, 'get_share_status', lambda: {})
+    monkeypatch.setattr('services.mobile.provider_status', lambda mode: dict(model=mode))
+    _, auth = site.issue()
+    spec = site.client.get('/api/openapi.json').json
+    schema = spec['components']['schemas']['Cameras']
+    validator = Draft202012Validator({'components': spec['components'], **schema})
+    site.state.decision_settings.update(scenarios=['user_aabbccddeeff'], smoothing='standard')
+    for mode in ('cv', 'off', 'direct', 'describe', 'smolvlm', 'laya', 'siglip2',
+                 'parallel_decision', 'ollama_laya', 'jev'):
+        site.state.camera_plan['modes'][site.state.local_source_id] = mode
+        response = site.client.get('/api/v1/cameras', headers=auth)
+        assert response.status_code == 200 and response.json['analysis']['mode'] == mode
+        validator.validate(response.json)
+
+
 def test_credentials_session_csrf_and_revocation(site):
     client = site.client
     assert client.post('/api/agent/keys', json={'name':'bad'}).status_code == 403
