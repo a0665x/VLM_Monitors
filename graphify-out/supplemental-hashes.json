@@ -1,15 +1,15 @@
 {
- "Dockerfile": "8ec1016cc9bc688dba5d260fea864b6e9c509ee5dc165e63dc83b1154268dfcb",
+ "Dockerfile": "d4a3799512b0e8f7c5cf9a7523cfbbfbbec44ad9f580b837debf1abfaf4d0e62",
  "spec/openapi-v1.json": "3f1e30623214977f53f1dfa5f0ee393279857304eba3c4cab8b6dc41859f0a9f",
  "static/css/actions.css": "92181f4959b46c692c039df141790ebd4871576d0f9cfd22fe39fb99663f620c",
  "static/css/archive.css": "c33fa396fb0826bb253f2f895e17a57ab3d6ed95ad8dc7fcaab67be41b0f8a89",
  "static/css/client.css": "e61331097fa7c87bca9c7dfa9162f3a043d4e09a7c9ad16feafb64695ce80634",
- "static/css/decisions.css": "272e96b1214568b405f32ec0d185fa730eb7bab9dc277590072acd07b3f93cf4",
- "static/css/design.css": "373d5ce2e141d333f3fd98fe75bcf226f081584a02c06a41e2b36e6529e402da",
- "static/css/operations.css": "adaf1d1610f6fb5194913badeb1fafa5feeadb32d94001233f202ba35cf491ca",
+ "static/css/decisions.css": "389c8a2807a635ec5052515388e279bd83c9e3f6fa155f3f6eeb3e004d9eb0eb",
+ "static/css/design.css": "97b646079da37553efb627732dafba9a297da554318cb720ba9fa8e80814f9ed",
+ "static/css/operations.css": "04da5ee4603d268d627e5adfa63c259e48a98b12c34497e44ac63c51fae59475",
  "static/css/shell.css": "da9056efd4525724a98bb2129d320b425d57cb3b4b1cea2b036ed57d7e6cbd97",
  "static/css/style.css": "14911ccbb58d4ddae937883d9bf84361bb8f29679e7dd6e033feb1ed1b98630d",
  "static/css/timeline.css": "b854b028de478f287685aecf7d29e193cb80ce7f77bc2e0342898cb4f8e9f950",
- "static/css/workspace.css": "579f09467aea36c5c14c21921e70993cdbce48a7af95dc3a355f9a22c8f2e9df",
+ "static/css/workspace.css": "67cca3219be05e8c370ddcb3f419fd1cb87c8d96cfa90e590548ed76cf7e08be",
  "tests/behavior/platform.feature": "90bd15b7c880e42941e31e473707cc6eec6c0763f558d41d1c30ae95d086d1f4"
 }

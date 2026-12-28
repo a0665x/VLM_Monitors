@@ -1,99 +1,99 @@
 {
- "node_count": 3009,
+ "node_count": 3472,
  "unverified_node_count": 0,
- "raw_edge_count": 10180,
+ "raw_edge_count": 12523,
  "non_object_edges": 0,
  "missing_endpoint_edges": 0,
  "dangling_endpoint_edges": 0,
  "external_reference_edges": 0,
- "self_loop_edges": 13,
- "valid_candidate_edges": 10180,
+ "self_loop_edges": 16,
+ "valid_candidate_edges": 12523,
  "exact_duplicate_edges": 13,
- "directed_unique_endpoint_pairs": 9906,
- "directed_same_endpoint_collapsed_edges": 274,
- "undirected_unique_endpoint_pairs": 9845,
- "undirected_same_endpoint_collapsed_edges": 335,
- "same_endpoint_group_count": 254,
- "relation_variant_groups": 239,
+ "directed_unique_endpoint_pairs": 12207,
+ "directed_same_endpoint_collapsed_edges": 316,
+ "undirected_unique_endpoint_pairs": 11917,
+ "undirected_same_endpoint_collapsed_edges": 606,
+ "same_endpoint_group_count": 298,
+ "relation_variant_groups": 282,
  "source_file_variant_groups": 0,
  "source_location_variant_groups": 9,
  "context_variant_groups": 0,
  "post_build_graph_type": "Graph",
- "post_build_node_count": 3009,
- "post_build_edge_count": 9845,
+ "post_build_node_count": 3472,
+ "post_build_edge_count": 11917,
  "post_build_error": "",
  "producer_suppression": {
   "path": "graphify/extract.py",
   "total_sites": 12,
   "sites": [
    {
-    "line": 1814,
+    "line": 1901,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids = {n[\"id\"] for n in nodes}"
    },
    {
-    "line": 2378,
+    "line": 2596,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids = {n[\"id\"] for n in nodes}"
    },
    {
-    "line": 2380,
+    "line": 2598,
     "name": "seen_doc_refs",
     "tuple_arity": 0,
     "sample": "seen_doc_refs: set[str] = set()"
    },
    {
-    "line": 3047,
+    "line": 3265,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids: set[str] = {n[\"id\"] for n in nodes}"
    },
    {
-    "line": 3194,
+    "line": 3412,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids = {n.get(\"id\") for n in nodes}"
    },
    {
-    "line": 4223,
+    "line": 5147,
     "name": "seen_keys",
     "tuple_arity": 0,
     "sample": "seen_keys: set[tuple] = set()"
    },
    {
-    "line": 4409,
+    "line": 5333,
     "name": "seen_keys",
     "tuple_arity": 0,
     "sample": "seen_keys: set[tuple] = set()"
    },
    {
-    "line": 7740,
+    "line": 10022,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids: set[str] = set()"
    },
    {
-    "line": 7848,
+    "line": 10130,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids: set[str] = set()"
    },
    {
-    "line": 7927,
+    "line": 10209,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids: set[str] = set()"
    },
    {
-    "line": 8442,
+    "line": 10734,
     "name": "seen_ids",
     "tuple_arity": 0,
     "sample": "seen_ids: set[str] = set()"
    },
    {
-    "line": 8443,
+    "line": 10735,
     "name": "seen_edges",
     "tuple_arity": 4,
     "sample": "seen_edges: set[tuple[str, str, str, str | None]] = set()"
@@ -141,56 +141,72 @@
    ]
   },
   {
-   "source": "mediamtx_authinternalusers_permissions",
-   "target": "mediamtx_permissions_path",
+   "source": "static_js_dictation_binddictation",
+   "target": "static_js_dictation_binddictation_cancel",
    "edge_count": 3,
    "relations": [
-    "contains"
+    "calls",
+    "contains",
+    "indirect_call"
    ],
    "source_files": [
-    "mediamtx.yml"
+    "static/js/dictation.js"
    ],
    "source_locations": [
-    "L1"
+    "L48",
+    "L53",
+    "L88"
    ],
    "contexts": [
-    ""
+    "",
+    "argument",
+    "call"
    ]
   },
   {
-   "source": "mediamtx_authhttpexclude",
-   "target": "mediamtx_authhttpexclude_action",
+   "source": "static_js_event_review_open_play",
+   "target": "static_js_event_review_open_play_boundaries",
    "edge_count": 3,
    "relations": [
-    "contains"
+    "calls",
+    "contains",
+    "indirect_call"
    ],
    "source_files": [
-    "mediamtx.yml"
+    "static/js/event-review.js"
    ],
    "source_locations": [
-    "L1"
+    "L264",
+    "L356",
+    "L357"
    ],
    "contexts": [
-    ""
+    "",
+    "argument",
+    "call"
    ]
   },
   {
-   "source": "scripts_docs_preview_page",
-   "target": "scripts_docs_preview_py_route",
+   "source": "static_js_i18n",
+   "target": "static_js_i18n_annotate",
    "edge_count": 3,
    "relations": [
-    "references"
+    "calls",
+    "contains",
+    "indirect_call"
    ],
    "source_files": [
-    "scripts/docs_preview.py"
+    "static/js/i18n.js"
    ],
    "source_locations": [
-    "L25",
-    "L26",
-    "L27"
+    "L100",
+    "L52",
+    "L85"
    ],
    "contexts": [
-    "decorator"
+    "",
+    "call",
+    "collection"
    ]
   }
  ]
