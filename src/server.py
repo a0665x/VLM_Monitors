@@ -8,7 +8,7 @@ import re
 import json
 from pathlib import Path
 from datetime import datetime, timezone
-from flask import Flask, g, jsonify, request, send_from_directory, Response, session
+from flask import Flask, current_app, g, jsonify, request, send_from_directory, Response, session
 from flask_socketio import SocketIO, emit
 
 # Add parent directory to path
@@ -71,6 +71,8 @@ class AnalysisThread(AnalysisWorker):
             on_status=lambda current: broadcast_status(build_status_payload(current)),
             on_stream=lambda current, text, done: emit_inference_stream_update(current, text, done),
             archive_provider=lambda: app.extensions.get('archive'),
+            on_inference=lambda **fields: app.extensions['journal'].add('inference', **fields)
+            if 'journal' in app.extensions else None,
         )
 
 
@@ -83,6 +85,8 @@ def initialize_backend():
     if 'accounts' not in app.extensions:
         from services.accounts import init_accounts
         init_accounts(app)
+        from services.agent_api import DiagnosticHandler
+        logging.getLogger().addHandler(DiagnosticHandler(app.extensions['journal']))
     # Confirm control API readiness before the camera can publish any frames.
     if 'media_runtime' not in app.extensions:
         app.extensions['media_runtime'] = start_media()
@@ -585,6 +589,10 @@ def get_service_info():
     })
 
 
+app.extensions['monitor_state'] = lambda: app_state
+app.extensions['monitor_status'] = lambda: build_status_payload(app_state)
+
+
 @app.route('/api/status')
 def get_status():
     """Get current risk detection status."""
@@ -810,6 +818,12 @@ def toggle_auto_analysis():
         return jsonify(error='enabled must be boolean'), 400
     modes = camera_modes.active_modes(app_state)
     if enabled:
+        if getattr(g, 'agent', None) and not modes:
+            archive = current_app.extensions['archive']
+            with archive.lock:
+                watches = [w for (uid, _), w in archive.host_motion.items() if uid == g.user['id'] and w.current()]
+            if not watches:
+                return jsonify(error='Choose a neural camera or enable host motion for a recorded CV camera.'), 409
         for mode in modes:
             if reason := decision_blocker(dict(app_state.decision_settings, mode=mode)):
                 return jsonify(success=False, error=reason), 503
@@ -1235,7 +1249,7 @@ def set_camera_mode():
 
 @app.route('/api/settings/decisions', methods=['GET', 'POST'])
 def decision_settings():
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         if getattr(g, 'user', None) and g.user['role'] != 'admin':
             return jsonify(settings=display_settings(app_state.decision_settings))
         service = decision_health()
@@ -1362,7 +1376,7 @@ def apply_profile():
 @app.route('/api/settings/ollama/install', methods=['GET', 'POST'])
 def install_ollama_model():
     # The normal account/CSRF guard protects every write to /api/settings.
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         return jsonify(model_installer.status())
     data = request.get_json(silent=True)
     try:
@@ -1375,7 +1389,7 @@ def install_ollama_model():
 
 @app.route('/api/settings/engine', methods=['GET', 'POST'])
 def engine_settings():
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         backend = request.args.get('backend', app_state.inference_backend)
         if backend not in {'ollama', 'vllm'}:
             return jsonify(error='Unknown engine'), 400

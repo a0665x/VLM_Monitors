@@ -1,6 +1,18 @@
 # HTTP 與事件契約
 
-新用戶端從 [OpenAPI 3.1](openapi-v1.json) 與 [iOS 串接順序](IOS_CLIENT.md) 開始。機器可讀契約涵蓋帳號登入、v1 相機和 WebRTC 訊號。管理設定與錄影仍用既有 API，以下另列。路徑均相對於同一個已驗證的站台。
+新用戶端從 [OpenAPI 3.1](openapi-v1.json) 與 [iOS 串接順序](IOS_CLIENT.md) 開始。機器可讀契約涵蓋登入、相機、WebRTC 訊號和全部 /api/ 路由，包括設定、操作、事件與錄影。路徑均相對於同一個已驗證的站台。
+
+## Agent 與自動化
+
+[Agent 串接指南](AGENT_API.md) 提供限時金鑰、MCP 設定與操作範例。匿名 GET /api/openapi.json 提供本服務的契約，含 x-agent-scope 的操作支援 Bearer，每筆寫入依該操作的 JSON Schema 檢查。瀏覽器保留登入和 CSRF 流程。原有雲端同意及通知目的地等瀏覽器專用欄位不開放給 Agent。
+
+| 路徑 | 用途 |
+| --- | --- |
+| GET、POST /api/agent/keys 及 POST /api/agent/keys/revoke | 僅限管理員 session 管理自己的金鑰。建立回 201，明文只出現一次。 |
+| GET /api/agent/capabilities、/api/agent/metadata | 取得可用工具和彙整狀態。每台相機查 analysis.source_results 和 recordings，不依賴分頁焦點。 |
+| POST /api/agent/motion | 為已錄影的 CV 來源啟停無人值守異動偵測。全站監控暫停時一併暫停。 |
+| GET /api/agent/logs | 以 kind、source_id、limit 篩選，instance 與 after 接續查詢，reset 表示資料不連續。 |
+| GET /api/agent/events、/api/agent/recordings、/api/agent/recordings/{clip_id} | 僅查詢本人。用 source_id、start、end、limit、cursor 分頁。檢查影片的事件、大小與可用狀態。下載用 /api/archive/clip/{clip_id}?download=1。 |
 
 ## 登入及權限
 

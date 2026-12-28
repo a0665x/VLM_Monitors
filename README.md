@@ -6,6 +6,12 @@
 
 ![主機監控頁，顯示兩台相機、AI 來源與情境分數](docs/assets/host-dashboard.jpg)
 
+## 透過 Agent 管理監控
+
+[Agent 串接指南](spec/AGENT_API.md) · [OpenAPI 3.1](spec/openapi-v1.json) · [MCP 工具](scripts/monitor_agent.py)
+
+可以請 Agent 切換相機和模型、啟動推論、確認是否真的在錄影，並依異動時間下載自己的影片。無人值守的主機 CV 可在關閉分頁後持續偵測。管理員自行核發限時金鑰和選擇權限，預設沒有任何 Agent 金鑰。
+
 ## 用 Docker 啟動
 
 在 Ubuntu 或 Debian 主機接好 USB 相機，在專案根目錄執行以下指令。

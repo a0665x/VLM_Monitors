@@ -2,6 +2,16 @@
 
 [BDD 對照](BDD.md) · [當次測量](ACCEPTANCE.md) · [已知限制](KNOWN_ISSUES.md)
 
+## Agent 控制與錄影下載
+
+[權限和契約測試](../tests/behavior/test_agent_api.py) 隨 pytest 執行。另在有 FFmpeg、監控測試依賴與 [MCP SDK](../requirements-agent.txt) 的測試環境執行下列命令。使用隔離環境避免影響正式服務的依賴版本。
+
+```bash
+python3 tests/integration/agent_flow.py
+```
+
+[整合測試](../tests/integration/agent_flow.py) 使用臨時資料夾、迴路連接埠、模擬模型與合成影像。經 MCP stdio 呼叫真正的服務路由，驗證雙路推論、事件、日誌、暫停、主機 CV、取片、解碼、縮時匯出與撤銷。此測試不需真實金鑰或相機。
+
 ## 可重複的自動化測試
 
 以下命令從專案根目錄執行。測試階段容器不需相機、雲端憑證或對外網路。建立映像時需下載依賴。

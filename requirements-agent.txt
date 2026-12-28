@@ -1,0 +1,4 @@
+# Optional external MCP bridge. Keep the monitor runtime independent of the SDK.
+mcp>=1.9.2,<2
+httpx>=0.27,<1
+jsonschema>=4.20,<5

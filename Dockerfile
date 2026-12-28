@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gstreamer1.0-plugins-ugly gstreamer1.0-plugins-bad gstreamer1.0-rtsp \
     && gst-inspect-1.0 x264enc >/dev/null && gst-inspect-1.0 rtspclientsink >/dev/null \
     && rm -rf /var/lib/apt/lists/*
+COPY spec/openapi-v1.json spec/
 COPY src/ src/
 COPY config/mediamtx.local.yml config/
 COPY scripts/ scripts/
@@ -27,7 +28,6 @@ FROM runtime AS test
 COPY requirements-dev.txt .
 RUN python -m pip install --no-cache-dir -r requirements-dev.txt
 COPY tests/ tests/
-COPY spec/openapi-v1.json spec/
 COPY pytest.ini run.sh ./
 CMD ["python","-m","pytest","-q","-rs"]
 

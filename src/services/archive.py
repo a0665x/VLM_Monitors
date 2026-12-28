@@ -46,6 +46,7 @@ class Archive:
         self.clip_quota=self.quota*2//3
         self.recorders=Recorders(self)
         self.motion_sessions = {}
+        self.host_motion = {}
         self.timeline = EventTimeline(self.db)
         self.total_quota=max(16,int(os.getenv('ARCHIVE_TOTAL_MB','10240')))*1024*1024
         self.min_free=max(0,int(os.getenv('ARCHIVE_MIN_FREE_MB','1024')))*1024*1024
@@ -255,6 +256,7 @@ class Archive:
 
     def _retire(self, uid, source, stop=True):
         key = uid, source
+        self.host_motion.pop(key, None)
         worker = self.recorders.current.get(key)
         if stop and worker:
             worker.stop()
@@ -281,7 +283,9 @@ class Archive:
                 error = self.errors.get(key) or (recorder.error if recorder else '')
                 recordings[sid] = dict(
                     config=dict(source_id=sid, enabled=row['enabled'], mode=row['mode']),
-                    motion_session=self.motion_sessions.get(key), label=row['label'] or sid,
+                    host_motion=self.host_motion[key].status if key in self.host_motion else None,
+                    motion_session=None if key in self.host_motion else self.motion_sessions.get(key),
+                    label=row['label'] or sid,
                     error=error if row['enabled'] else '',
                     writing=bool(row['enabled'] and row['mode']=='loop' and proc
                                  and proc.poll() is None and not recorder.done.is_set()))
@@ -579,7 +583,9 @@ def init_archive(app,accounts,frame_provider,sources,directory=None,start=True):
         if not row:abort(404)
         path=archive.root/row['path']
         try:
-            return send_file(path,mimetype='video/webm' if path.suffix=='.webm' else 'video/mp4',conditional=True)
+            return send_file(path,mimetype='video/webm' if path.suffix=='.webm' else 'video/mp4',conditional=True,
+                             as_attachment=request.args.get('download')=='1',
+                             download_name=clip_id+path.suffix)
         except FileNotFoundError:
             abort(404)
 
@@ -618,8 +624,12 @@ def init_archive(app,accounts,frame_provider,sources,directory=None,start=True):
     @bp.route('/api/archive/metadata')
     def download():
         name='manifest.json' if request.path.endswith('metadata') else 'timelapse.mp4';path=archive.root/g.user['id']/name
-        if not path.exists():abort(404)
-        return send_file(path,as_attachment=True,download_name=name)
+        with archive.lock:
+            job = archive.jobs.get(g.user['id'])
+            if job and job['state'] != 'ready':
+                return jsonify(error='Export is not ready'),409
+            if not path.exists():abort(404)
+            return send_file(path,as_attachment=True,download_name=name)
     app.register_blueprint(bp)
     if start:
         atexit.register(archive.recorders.close)

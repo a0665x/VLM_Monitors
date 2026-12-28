@@ -83,6 +83,8 @@ class Accounts:
 
 def init_accounts(app,directory=None):
     store=Accounts(directory or os.getenv('VLM_ACCOUNT_DIR','data/private'))
+    from services.agent_api import init_agent_api, authenticate_agent
+    init_agent_api(app, store)
     app.extensions['accounts']=store;app.secret_key=store.secret
     public=os.getenv('AUTH_PUBLIC_URL','').rstrip('/')
     if public:
@@ -162,8 +164,18 @@ def init_accounts(app,directory=None):
     def guard():
         if request.method in ('GET', 'HEAD') and (request.path.startswith('/static/') or request.path == '/healthz'):
             return
-        g.user=store.current()
-        if request.method not in ('GET','HEAD','OPTIONS'):
+        if request.endpoint == 'agent.schema' and request.method in ('GET', 'HEAD'):
+            return
+        if ('Authorization' in request.headers or request.path.startswith('/api/agent/keys')) and (
+                not request.is_secure and request.remote_addr not in {'127.0.0.1', '::1'}):
+            return jsonify(error='Use HTTPS or loopback for agent credentials'), 403
+        if 'Authorization' in request.headers:
+            denial = authenticate_agent(store)
+            if denial is not None:
+                return denial
+        else:
+            g.user=store.current()
+        if not getattr(g, 'agent', None) and request.method not in ('GET','HEAD','OPTIONS'):
             expected=session.get('csrf','');provided=request.headers.get('X-CSRF-Token','')
             # MediaMTX's embedded client sends same-origin signaling without a custom token.
             signaling=request.path.startswith('/proxy/webrtc/')

@@ -68,6 +68,9 @@
 | B58 | 設定 CV 或 JEV | 點選五段漸層或使用方向鍵 | 左端低敏，右端敏感，選取處不顯示數字。JEV 從五次命中降至一次，CV 越往右能察覺越小的變化 | [JEV](../tests/integration/vision-browser.cjs) · [CV](../tests/integration/scene-preview.cjs) |
 | B59 | 全新設定，VLM 條件監控 | 關閉分析字幕，調整頻率並重整，切換通知與模式 | 字幕預設開啟且保留關閉偏好。連續 YES 只在有開啟通知的條件監控中可見，不影響 JEV 或錄影判定 | [設定](../tests/unit/test_continuous_analysis.py) · [瀏覽器](../tests/integration/ollama.cjs) |
 | B60 | 本機 Ollama | 在模型選單選新增模型，貼上名稱或執行範例，確認下載並重整 | 保留原模型，顯示進度，可重試。清單自動更新，排除純文字與雲端項目，明確選取後切換 | [安裝](../tests/behavior/test_local_inference.py) · [介面](../tests/integration/actions.cjs) · [本機服務](../tests/integration/ollama.cjs) |
+| B61 | 管理員簽發限時 Agent 金鑰 | 用唯讀金鑰嘗試啟動、取片或發行金鑰，再撤銷 | 只列出允許的操作。Cookie 不會升級權限，撤銷後下一次請求回 401 | [權限](../tests/behavior/test_agent_api.py) · [授權](../src/services/agent_api.py) |
+| B62 | 兩台相機在隔離主機上線 | 用 MCP 指定情境、啟動推論和錄影、查日誌、下載影片與縮時清單 | 各路有新推論結果，可按來源查事件，影片可解碼，匯出日期正確 | [MCP](../scripts/monitor_agent.py) · [整合](../tests/integration/agent_flow.py) |
+| B63 | CV 相機已開個人錄影 | 啟用主機異動偵測、確認異動，暫停監控再停錄 | 無可見分頁仍能寫入異動，重複影格不重計，分頁不再重複寫入，停錄後結束 | [主機 CV](../src/services/host_motion.py) · [測試](../tests/behavior/test_agent_api.py) |
 
 ## 驗證政策
 

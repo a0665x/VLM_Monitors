@@ -33,7 +33,9 @@ def identifier(value):
 def route_handlers(nodes):
     """Match declared Flask methods and paths to Graphify function definitions."""
     handlers = {}
-    for file in ("src/server.py","src/services/accounts.py","src/services/mobile.py","src/services/stream_gateway.py"):
+    for file in ("src/server.py","src/services/accounts.py","src/services/mobile.py","src/services/stream_gateway.py",
+                 "src/services/agent_api.py","src/services/archive.py","src/services/timeline.py",
+                 "src/services/decision_install.py"):
         labels = {(n["label"],n.get("source_location")): n["id"] for n in nodes if n.get("source_file")==file}
         for func in ast.walk(ast.parse((ROOT/file).read_text())):
             if not isinstance(func,ast.FunctionDef):
@@ -44,6 +46,8 @@ def route_handlers(nodes):
                         and isinstance(deco.args[0],ast.Constant)):
                     continue
                 endpoint = deco.args[0].value
+                if not endpoint.startswith('/proxy/'):
+                    endpoint = re.sub(r'<(?:[^:>]+:)?([^>]+)>', r'{\1}', endpoint)
                 methods = next((ast.literal_eval(k.value) for k in deco.keywords if k.arg=="methods"),
                                ["GET" if deco.func.attr=="route" else deco.func.attr.upper()])
                 for method in methods:

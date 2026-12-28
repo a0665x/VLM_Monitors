@@ -4,6 +4,7 @@
 
 | 工作 | 先讀 | 實作起點 |
 | --- | --- | --- |
+| 語音 Agent 與 HTTP 工具 | [串接](AGENT_API.md) · [機器可讀契約](openapi-v1.json) | [授權與日誌](../src/services/agent_api.py) → [MCP](../scripts/monitor_agent.py) → [端到端測試](../tests/integration/agent_flow.py) |
 | 安裝與第一次使用 | [README](../README.md) · [部署](SERVICE.md) · [執行環境](RUNTIME.md) | [run.sh](../run.sh) → [Docker 流程](../scripts/docker-service.sh) → [WSGI](../src/wsgi.py) |
 | Docker 啟動失敗、8888 被占用 | [啟動檢查](SERVICE.md#docker-啟動檢查) · [排錯](TROUBLESHOOTING.md#安裝與啟動) | [裝置與重跑](../scripts/docker-service.sh) · [HLS 選埠](../scripts/check-ports.py) · [Snap 權限](../scripts/docker-access.sh) |
 | 了解產品與分工 | [需求](PRD.md) · [架構](ARCHITECTURE.md) · [模組地圖](MODULES.md) | [server.py](../src/server.py) · [AppState](../src/shared/state.py) |

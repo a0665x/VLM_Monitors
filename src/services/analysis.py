@@ -51,11 +51,12 @@ class AnalysisWorker(threading.Thread):
     def __init__(self, state: AppState, engine: InferenceEngine, *,
                  on_status=lambda state: None,
                  on_stream=lambda state, text, done: None,
-                 archive_provider=lambda: None):
+                 archive_provider=lambda: None, on_inference=lambda **fields: None):
         super().__init__(daemon=True)
         self.on_status = on_status
         self.on_stream = on_stream
         self.archive_provider = archive_provider
+        self.on_inference = on_inference
         self.classify = analyze_frame
         self.state = state
         self.engine = engine
@@ -496,6 +497,8 @@ class AnalysisWorker(threading.Thread):
             self.completions.pop(source, None)
             if self.state.sources.get(source) is not metadata:
                 return
+            self.on_inference(source_id=source, mode=settings['mode'], epoch=analysis_epoch,
+                              outcome='failed', error_type=type(e).__name__)
             if len(self.state.sources) > 1:
                 # An unavailable engine must not pause other cameras.
                 self.retry_after[(source, analysis_epoch)] = time.monotonic() + 2
@@ -569,6 +572,8 @@ class AnalysisWorker(threading.Thread):
                 'frame_id', 'source_id', 'timestamp', 'analysis_epoch', 'results', 'triggers', 'sequence', 'same_scores',
                 'device', 'dtype', 'vision_model', 'total_ms', 'vision_ms', 'decision_ms', 'camera_count') if key in decision}
         self.state.source_results[source] = summary
+        self.on_inference(source_id=source, mode=settings['mode'], epoch=analysis_epoch,
+                          outcome='completed', model=result.model, fps=fps, latency_ms=result.latency_ms)
         if focused and decision is not None:
             self.state.decision_result = decision
             if decision.get('triggers'):

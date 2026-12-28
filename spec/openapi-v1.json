@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "VLM Monitor camera client",
-    "version": "1.0.0",
-    "description": "Resolve all paths against the authenticated server origin. Preserve the session cookie and refresh the CSRF token after sign-in. The generated session URL in Location belongs to the same origin."
+    "title": "VLM Monitor API",
+    "version": "1.1.0",
+    "description": "Resolve all paths against the authenticated server origin. Preserve the session cookie and refresh the CSRF token after sign-in. The generated session URL in Location belongs to the same origin. For automation use only operations with x-agent-scope. Times for archive queries are Unix seconds. Agent inputs exclude cloud consent, credential and destination changes."
   },
   "servers": [
     {
@@ -148,7 +148,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
       }
     },
     "/api/v1/cameras": {
@@ -176,7 +185,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
       }
     },
     "/api/v1/sources/register": {
@@ -270,7 +288,7 @@
     "/api/v1/sources/select": {
       "post": {
         "operationId": "selectCamera",
-        "summary": "Choose a live source for shared analysis as an administrator",
+        "summary": "Select a live camera for dashboard focus and one-shot inference. Other monitored cameras keep their own modes.",
         "responses": {
           "200": {
             "description": "OK",
@@ -297,6 +315,9 @@
           {
             "cookie": [],
             "csrf": []
+          },
+          {
+            "agentKey": []
           }
         ],
         "requestBody": {
@@ -304,11 +325,23 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Source"
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "source_id"
+                ]
               }
             }
           }
-        }
+        },
+        "x-agent-scope": "control"
       }
     },
     "/api/v1/sources/disconnect": {
@@ -626,6 +659,3964 @@
           }
         }
       }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "health",
+        "summary": "Check service initialization",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ready": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/setup": {
+      "post": {
+        "operationId": "bootstrapAdmin",
+        "summary": "Create first administrator with private setup code",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "email",
+                  "name",
+                  "code",
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "operationId": "getContract",
+        "summary": "Get this OpenAPI 3.1 contract",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/agent/keys": {
+      "get": {
+        "operationId": "listKeys",
+        "summary": "List my key IDs without secrets. Admin session only.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AgentKey"
+                      }
+                    },
+                    "available_scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "read",
+                          "control",
+                          "record",
+                          "media",
+                          "logs",
+                          "install",
+                          "devices",
+                          "notify"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createKey",
+        "summary": "Create an expiring key. Save the returned token once. Admin session only.",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "token": {
+                      "type": "string"
+                    },
+                    "expires": {
+                      "type": "number"
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "read",
+                          "control",
+                          "record",
+                          "media",
+                          "logs",
+                          "install",
+                          "devices",
+                          "notify"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "ttl_seconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 2592000,
+                    "default": 86400
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "control",
+                        "record",
+                        "media",
+                        "logs",
+                        "install",
+                        "devices",
+                        "notify"
+                      ]
+                    },
+                    "contains": {
+                      "const": "read"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/keys/revoke": {
+      "post": {
+        "operationId": "revokeKey",
+        "summary": "Revoke one of my keys immediately. Admin session only.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/capabilities": {
+      "get": {
+        "operationId": "getCapabilities",
+        "summary": "List authorized operations, scopes and runtime limitations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "read",
+                          "control",
+                          "record",
+                          "media",
+                          "logs",
+                          "install",
+                          "devices",
+                          "notify"
+                        ]
+                      }
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "browser_cv_requires_tab": {
+                      "type": "boolean"
+                    },
+                    "host_motion_supported": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/agent/motion": {
+      "post": {
+        "operationId": "setHostMotion",
+        "summary": "Enable or disable unattended CV for one recorded camera. Requires CV mode, recording and current camera_revision. Then setMonitoring(true). Changing recording or leaving CV clears this setting.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveWriters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "camera_revision": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "sensitivity": {
+                    "type": "string",
+                    "enum": [
+                      "very_low",
+                      "low",
+                      "medium",
+                      "high",
+                      "very_high"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "source_id",
+                  "camera_revision",
+                  "enabled"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/logs": {
+      "get": {
+        "operationId": "readLogs",
+        "summary": "Read recent API and inference diagnostics. Poll with returned after and instance. A reset indicates a gap. No raw log files.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageLogs"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "logs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "api",
+                "inference",
+                "service"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "instance",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/metadata": {
+      "get": {
+        "operationId": "getMetadata",
+        "summary": "Check all camera modes, inference results, FPS, latency, errors and recording writers. A configured writer may still be starting.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "server_time": {
+                      "type": "number"
+                    },
+                    "browser_cv_requires_tab": {
+                      "type": "boolean"
+                    },
+                    "host_motion_supported": {
+                      "type": "boolean"
+                    },
+                    "analysis": {
+                      "$ref": "#/components/schemas/MonitorStatus"
+                    },
+                    "recordings": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "config": {
+                            "type": "object",
+                            "properties": {
+                              "source_id": {
+                                "type": "string"
+                              },
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "loop",
+                                  "timelapse"
+                                ]
+                              },
+                              "enabled": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "writing": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          },
+                          "host_motion": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "state": {
+                                "type": "string"
+                              },
+                              "sensitivity": {
+                                "type": "string"
+                              },
+                              "last_frame": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/agent/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "List my events newest first. Filter by camera and overlapping Unix seconds [start,end). Pass next_cursor as cursor with the same filters.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ArchiveEvent"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/recordings": {
+      "get": {
+        "operationId": "listRecordings",
+        "summary": "List my recordings newest first. Filter by camera and overlapping Unix seconds [start,end). Pass next_cursor as cursor with the same filters.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Recording"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/recordings/{clip_id}": {
+      "get": {
+        "operationId": "getRecording",
+        "summary": "Inspect a finalized clip and up to 200 linked event IDs. Verify available before downloading.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Recording"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "more_events": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clip_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "Read live monitor state, focused camera, results and configuration",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "summary": "Inspect host CPU, GPU, memory and storage utilization",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/service": {
+      "get": {
+        "operationId": "getService",
+        "summary": "Discover service and active inference provider",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "api_version": {
+                      "type": "integer"
+                    },
+                    "inference_backend": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/sources": {
+      "get": {
+        "operationId": "listSources",
+        "summary": "Read camera labels and current focus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "selected_source_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/sources/register": {
+      "post": {
+        "operationId": "legacyRegister",
+        "summary": "Legacy browser source register. Prefer /api/v1/sources.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "media_connected": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/heartbeat": {
+      "post": {
+        "operationId": "legacyHeartbeat",
+        "summary": "Legacy browser source heartbeat. Prefer /api/v1/sources.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "media_connected": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/select": {
+      "post": {
+        "operationId": "legacySelect",
+        "summary": "Legacy browser source select. Prefer /api/v1/sources.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "media_connected": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/disconnect": {
+      "post": {
+        "operationId": "legacyDisconnect",
+        "summary": "Legacy browser source disconnect. Prefer /api/v1/sources.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "media_connected": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/network": {
+      "get": {
+        "operationId": "browserNetwork",
+        "summary": "Read browser connection information for network",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        }
+      }
+    },
+    "/api/public-urls": {
+      "get": {
+        "operationId": "browserPublicUrls",
+        "summary": "Read browser connection information for public-urls",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        }
+      }
+    },
+    "/api/share": {
+      "get": {
+        "operationId": "browserShare",
+        "summary": "Read browser connection information for share",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        }
+      }
+    },
+    "/api/share/qr.svg": {
+      "get": {
+        "operationId": "browserShareQrSvg",
+        "summary": "Read browser connection information for share/qr.svg",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        }
+      }
+    },
+    "/api/mode": {
+      "post": {
+        "operationId": "setDashboardMode",
+        "summary": "Set browser camera or situation room display",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "camera",
+                      "situation"
+                    ]
+                  },
+                  "source_id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "register_source": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analysis/trigger": {
+      "post": {
+        "operationId": "triggerInference",
+        "summary": "Run once on the focused neural camera. Send {}. Poll metadata and inference logs for completion.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analysis/auto": {
+      "post": {
+        "operationId": "setMonitoring",
+        "summary": "Start or pause neural cameras and configured host motion watches. For unattended CV first call setHostMotion. Verify getMetadata.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analysis/config": {
+      "post": {
+        "operationId": "configureAnalysis",
+        "summary": "Set the shared neural interval in seconds, continuous mode and captions. Use applyProfile for scenario thresholds.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "continuous_analysis": {
+                    "type": "boolean"
+                  },
+                  "interval": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400
+                  },
+                  "threshold": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Consecutive YES answers for VLM notifications only."
+                  },
+                  "show_inference_overlay": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "minProperties": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/twilio": {
+      "post": {
+        "operationId": "configureSms",
+        "summary": "Configure SMS credentials and destination in an admin session",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sid": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "from_number": {
+                    "type": "string"
+                  },
+                  "to_number": {
+                    "type": "string"
+                  },
+                  "custom_msg": {
+                    "type": "string"
+                  },
+                  "cooldown": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/notifications": {
+      "post": {
+        "operationId": "toggleNotifications",
+        "summary": "Toggle existing SMS and webhook destinations. Enabling may send real alerts.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "notify",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enable_sms": {
+                    "type": "boolean"
+                  },
+                  "enable_webhook": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "minProperties": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/devices/audio": {
+      "get": {
+        "operationId": "listAudioDevices",
+        "summary": "List local audio inputs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "current": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "devices"
+      }
+    },
+    "/api/devices/video": {
+      "get": {
+        "operationId": "listVideoDevices",
+        "summary": "List local video inputs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "current": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "devices"
+      }
+    },
+    "/api/devices/switch": {
+      "post": {
+        "operationId": "switchDevice",
+        "summary": "Switch the physical host camera or microphone. Can interrupt capture.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "devices",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "video_device": {
+                    "type": "string",
+                    "pattern": "^/dev/video[0-9]+$"
+                  },
+                  "audio_device": {
+                    "type": "string"
+                  },
+                  "enable_audio": {
+                    "const": false
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "video_device"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound/toggle": {
+      "post": {
+        "operationId": "setSoundDetection",
+        "summary": "Start or stop microphone sound detection",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "devices",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "threshold_db": {
+                    "type": "number",
+                    "minimum": -120,
+                    "maximum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound/config": {
+      "post": {
+        "operationId": "setSoundThreshold",
+        "summary": "Set microphone detection threshold in dB",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "devices",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "threshold_db": {
+                    "type": "number",
+                    "minimum": -120,
+                    "maximum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "threshold_db"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prompt/current": {
+      "get": {
+        "operationId": "getPrompt",
+        "summary": "Read the active yes/no condition",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/prompt/history": {
+      "get": {
+        "operationId": "getPromptCards",
+        "summary": "Read saved prompt shortcuts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 24
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "text"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/prompt/update": {
+      "post": {
+        "operationId": "updatePrompt",
+        "summary": "Update shared yes/no condition for a direct-mode camera. Copy epoch and camera_revision from getSettings.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "camera_revision": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "epoch": {
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "source_id",
+                  "camera_revision",
+                  "epoch",
+                  "text"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prompt/cards": {
+      "post": {
+        "operationId": "editPromptCard",
+        "summary": "Add a card with name and text. Edit/remove requires the exact previous card. Does not change detection.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 24
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "text"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "add",
+                      "edit",
+                      "remove"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "previous": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "text"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "action"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/camera-mode": {
+      "post": {
+        "operationId": "setCameraMode",
+        "summary": "Switch one camera to off, CV, last local JEV or last VLM. Copy camera_revision from getSettings.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "camera_revision": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "cv",
+                      "vlm",
+                      "jev"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "source_id",
+                  "camera_revision",
+                  "category"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/decisions": {
+      "get": {
+        "operationId": "getSettings",
+        "summary": "Read model readiness, shared scenario settings, epoch and camera_revision before applying a profile. Use getMetadata for actual camera modes.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "settings": {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string"
+                        },
+                        "scenarios": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "score_threshold": {
+                          "type": "integer"
+                        },
+                        "smoothing": {
+                          "type": "string"
+                        },
+                        "custom_scenarios": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "epoch": {
+                      "type": "integer"
+                    },
+                    "camera_revision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "auto": {
+                      "type": "boolean"
+                    },
+                    "providers": {
+                      "type": "object"
+                    },
+                    "engine": {
+                      "type": "object"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "smoothing_presets": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "updateDecisions",
+        "summary": "Legacy dashboard scenario edit. Agents use applyProfile.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "camera_revision": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "epoch": {
+                    "type": "integer"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "vlm",
+                      "jev"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "describe",
+                      "smolvlm",
+                      "laya",
+                      "siglip2",
+                      "parallel_decision",
+                      "ollama_laya",
+                      "jev"
+                    ]
+                  },
+                  "engine": {
+                    "type": "object",
+                    "properties": {
+                      "backend": {
+                        "type": "string",
+                        "enum": [
+                          "ollama",
+                          "vllm"
+                        ]
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "backend",
+                      "model"
+                    ]
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "question": {
+                    "type": "string"
+                  },
+                  "scenarios": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "description": "Shared scenario IDs: person, baby, fire, smoke, pet or registered custom IDs."
+                  },
+                  "custom_scenarios": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^user_[0-9a-f]{12}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 24
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "name",
+                        "prompt"
+                      ]
+                    },
+                    "maxItems": 12
+                  },
+                  "score_threshold": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "smoothing": {
+                    "type": "string",
+                    "enum": [
+                      "one",
+                      "quick",
+                      "standard",
+                      "steady",
+                      "five"
+                    ],
+                    "description": "Require 1, 2, 3, 4 or 5 hits respectively among the last five inferences."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/profile": {
+      "post": {
+        "operationId": "applyProfile",
+        "summary": "Set one camera mode and shared criteria. Copy epoch and camera_revision. VLM direct needs engine and prompt, describe uses engine and question. JEV smolvlm/laya/siglip2 omit engine, parallel_decision/ollama_laya require it. Recheck settings on conflict.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "camera_revision": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "epoch": {
+                    "type": "integer"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "vlm",
+                      "jev"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "describe",
+                      "smolvlm",
+                      "laya",
+                      "siglip2",
+                      "parallel_decision",
+                      "ollama_laya"
+                    ]
+                  },
+                  "engine": {
+                    "type": "object",
+                    "properties": {
+                      "backend": {
+                        "type": "string",
+                        "enum": [
+                          "ollama",
+                          "vllm"
+                        ]
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "backend",
+                      "model"
+                    ]
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "question": {
+                    "type": "string"
+                  },
+                  "scenarios": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "description": "Shared scenario IDs: person, baby, fire, smoke, pet or registered custom IDs."
+                  },
+                  "custom_scenarios": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^user_[0-9a-f]{12}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 24
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "name",
+                        "prompt"
+                      ]
+                    },
+                    "maxItems": 12
+                  },
+                  "score_threshold": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "smoothing": {
+                    "type": "string",
+                    "enum": [
+                      "one",
+                      "quick",
+                      "standard",
+                      "steady",
+                      "five"
+                    ],
+                    "description": "Require 1, 2, 3, 4 or 5 hits respectively among the last five inferences."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "source_id",
+                  "camera_revision",
+                  "epoch",
+                  "category",
+                  "mode",
+                  "scenarios"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/engine": {
+      "get": {
+        "operationId": "getEngine",
+        "summary": "List installed vision models for Ollama or vLLM",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "backend": {
+                      "type": "string"
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "current_backend": {
+                      "type": "string"
+                    },
+                    "current_model": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "backend",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ollama",
+                "vllm"
+              ]
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "setEngine",
+        "summary": "Change the shared vision engine to an installed model",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "backend": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "backend": {
+                    "type": "string",
+                    "enum": [
+                      "ollama",
+                      "vllm"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "backend",
+                  "model"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models/vision": {
+      "get": {
+        "operationId": "listVisionModels",
+        "summary": "List vision models for the current engine",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "current": {
+                      "type": "string"
+                    },
+                    "backend": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/settings/ollama/install": {
+      "get": {
+        "operationId": "getOllamaInstall",
+        "summary": "Read background Ollama installation progress",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      },
+      "post": {
+        "operationId": "installOllama",
+        "summary": "Start a background Ollama model download. Requires disk and network. Poll installation progress.",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "install",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "model"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/decision-install": {
+      "get": {
+        "operationId": "getDecisionInstall",
+        "summary": "Read background Decision installation progress",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      },
+      "post": {
+        "operationId": "installDecision",
+        "summary": "Start a background Decision model download. Requires disk and network. Poll installation progress.",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "install",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "smolvlm",
+                      "laya",
+                      "siglip2",
+                      "qwen",
+                      "ollama_laya"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "model"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/archive": {
+      "get": {
+        "operationId": "getArchive",
+        "summary": "Review retention, storage, UTC days, events, recordings and latest export job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "usage": {
+                      "type": "object"
+                    },
+                    "storage": {
+                      "type": "object"
+                    },
+                    "job": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "recordings": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "config": {
+                            "type": "object",
+                            "properties": {
+                              "source_id": {
+                                "type": "string"
+                              },
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "loop",
+                                  "timelapse"
+                                ]
+                              },
+                              "enabled": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "writing": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          },
+                          "host_motion": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "state": {
+                                "type": "string"
+                              },
+                              "sensitivity": {
+                                "type": "string"
+                              },
+                              "last_frame": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/archive/recording": {
+      "get": {
+        "operationId": "getWriters",
+        "summary": "Read per-camera config, writing and error. For setRecording use recordings[source_id].config or null when absent.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveWriters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/archive/config": {
+      "post": {
+        "operationId": "setRecording",
+        "summary": "Start, change or stop recording on one camera. Pass independent=true and expected from getWriters. Loop saves video, timelapse saves frames. Confirm writer and finalized clips separately.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveWriters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "record",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "loop",
+                      "timelapse"
+                    ]
+                  },
+                  "independent": {
+                    "const": true
+                  },
+                  "expected": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "source_id": {
+                        "type": "string"
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "loop",
+                          "timelapse"
+                        ]
+                      },
+                      "enabled": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "source_id",
+                  "enabled",
+                  "mode",
+                  "independent",
+                  "expected"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/archive/capacity": {
+      "get": {
+        "operationId": "getCapacity",
+        "summary": "Read recording limits, usage and available range in bytes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveCapacity"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      },
+      "post": {
+        "operationId": "setCapacity",
+        "summary": "Change recording limit. Confirm exact proposed deletions after 409 in an administrator or owner session.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveCapacity"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_bytes": {
+                    "type": "integer"
+                  },
+                  "limit_bytes": {
+                    "type": "integer"
+                  },
+                  "confirm": {
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "expected_bytes",
+                  "limit_bytes"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/archive/motion": {
+      "post": {
+        "operationId": "saveBrowserMotion",
+        "summary": "Submit browser motion during a recording session",
+        "responses": {
+          "204": {
+            "description": "Accepted"
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "session": {
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "integer"
+                  },
+                  "source_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "start": {
+                    "type": "number"
+                  },
+                  "end": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "source_id",
+                  "session",
+                  "start",
+                  "end",
+                  "level"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/archive/playback": {
+      "get": {
+        "operationId": "getPlayback",
+        "summary": "List footage, frames and events in at most 90000 Unix seconds",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "frames": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "clips": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total_frames": {
+                      "type": "integer"
+                    },
+                    "loop_recording": {
+                      "type": "boolean"
+                    },
+                    "server_time": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ]
+      }
+    },
+    "/api/archive/clip/{clip_id}": {
+      "get": {
+        "operationId": "downloadRecording",
+        "summary": "Download my finalized video. HTTP Range supported. Use download=1 for an attachment.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          },
+          "206": {
+            "description": "HTTP Range partial content",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "x-agent-download": [
+          "video/mp4",
+          "video/webm"
+        ],
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "media",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clip_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "0"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/archive/event/{event_id}": {
+      "get": {
+        "operationId": "getEvent",
+        "summary": "Inspect event metadata including detection details and related clip or frame",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ArchiveEvent"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "details": {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "review": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/archive/frame/{frame_id}": {
+      "get": {
+        "operationId": "downloadFrame",
+        "summary": "Download a retained event frame",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "x-agent-download": [
+          "image/jpeg"
+        ],
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "media",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "frame_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/archive/export": {
+      "post": {
+        "operationId": "exportDay",
+        "summary": "Encode my retained frames for one UTC day as a timelapse. Replaces my previous export. Poll getArchive.job until ready.",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": [],
+            "csrf": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "record",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "day"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/archive/metadata": {
+      "get": {
+        "operationId": "downloadManifest",
+        "summary": "Download JSON metadata for the latest successful timelapse. Verify job.day before use.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "x-agent-download": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "media"
+      }
+    },
+    "/api/archive/download": {
+      "get": {
+        "operationId": "downloadExport",
+        "summary": "Download the latest successful timelapse video after checking job.day and state.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "x-agent-download": [
+          "video/mp4"
+        ],
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "media"
+      }
+    },
+    "/api/monitor/timeline": {
+      "get": {
+        "operationId": "getTimeline",
+        "summary": "Read trigger intervals and available footage in Unix seconds. Use all for neural and CV.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "intervals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "footage": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bins",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 360
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "cv",
+                "neural"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/monitor/timeline/cameras": {
+      "get": {
+        "operationId": "listTimelineCameras",
+        "summary": "List cameras with timeline data",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cameras": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read"
+      }
+    },
+    "/api/monitor/timeline/{row_id}": {
+      "get": {
+        "operationId": "getInterval",
+        "summary": "Read a neural interval and review window",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/monitor/timeline/{row_id}/thumbnail": {
+      "get": {
+        "operationId": "downloadThumbnail",
+        "summary": "Download a preview JPEG for an interval",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MonitorError"
+          }
+        },
+        "x-agent-download": [
+          "image/jpeg"
+        ],
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "agentKey": []
+          }
+        ],
+        "x-agent-scope": "media",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -639,6 +4630,11 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-CSRF-Token"
+      },
+      "agentKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Expiring administrator-issued key. Use only over HTTPS or loopback. Required permission is listed in x-agent-scope."
       }
     },
     "schemas": {
@@ -1099,7 +5095,10 @@
           "descriptions": {
             "type": "object",
             "description": "Completed describe-mode captions by camera ID, empty in other modes.",
-            "additionalProperties": {"type": "string", "maxLength": 4000}
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 4000
+            }
           },
           "last_inference_text": {
             "type": "string"
@@ -1281,6 +5280,476 @@
           "selected_source_id",
           "disconnected_source_id"
         ]
+      },
+      "MonitorStatus": {
+        "type": "object",
+        "properties": {
+          "source_id": {
+            "type": "string"
+          },
+          "source_label": {
+            "type": "string"
+          },
+          "camera_modes": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "camera_revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_results": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "risk": {
+                  "type": "boolean"
+                },
+                "completed_at": {
+                  "type": "string"
+                },
+                "latency_ms": {
+                  "type": "number"
+                },
+                "fps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                },
+                "decision": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "auto_analyze": {
+            "type": "boolean"
+          },
+          "analysis_running": {
+            "type": "boolean"
+          },
+          "analysis_epoch": {
+            "type": "integer"
+          },
+          "analysis_interval": {
+            "type": "number"
+          },
+          "continuous_analysis": {
+            "type": "boolean"
+          },
+          "show_inference_overlay": {
+            "type": "boolean"
+          },
+          "decision_settings": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string"
+              },
+              "scenarios": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "score_threshold": {
+                "type": "integer"
+              },
+              "smoothing": {
+                "type": "string"
+              },
+              "custom_scenarios": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "active_model": {
+            "type": "string"
+          },
+          "inference_backend": {
+            "type": "string"
+          },
+          "last_inference_latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "last_inference_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_inference_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enable_sms": {
+            "type": "boolean"
+          },
+          "enable_webhook": {
+            "type": "boolean"
+          },
+          "sound_detection_enabled": {
+            "type": "boolean"
+          },
+          "sound_threshold_db": {
+            "type": "number"
+          }
+        }
+      },
+      "ArchiveWriters": {
+        "type": "object",
+        "properties": {
+          "recordings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "config": {
+                  "type": "object",
+                  "properties": {
+                    "source_id": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "loop",
+                        "timelapse"
+                      ]
+                    },
+                    "enabled": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "label": {
+                  "type": "string"
+                },
+                "writing": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "host_motion": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "sensitivity": {
+                      "type": "string"
+                    },
+                    "last_frame": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "server_time": {
+            "type": "number"
+          },
+          "writing": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "config": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      },
+      "MonitorUpdate": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MonitorStatus"
+          }
+        }
+      },
+      "Recording": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "format": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "download_url": {
+            "type": "string"
+          }
+        }
+      },
+      "ArchiveEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "number"
+          },
+          "end": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "clip_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frame_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PageLogs": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "ts": {
+                  "type": "number"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "source_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer"
+                },
+                "agent_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "fps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "latency_ms": {
+                  "type": "number"
+                },
+                "logger": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer"
+                },
+                "level": {
+                  "type": "string"
+                },
+                "error_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "instance": {
+            "type": "string"
+          },
+          "after": {
+            "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "reset": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "control",
+                "record",
+                "media",
+                "logs",
+                "install",
+                "devices",
+                "notify"
+              ]
+            }
+          },
+          "created": {
+            "type": "number"
+          },
+          "expires": {
+            "type": "number"
+          }
+        }
+      },
+      "ArchiveCapacity": {
+        "type": "object",
+        "properties": {
+          "limit_bytes": {
+            "type": "integer"
+          },
+          "min_bytes": {
+            "type": "integer"
+          },
+          "max_bytes": {
+            "type": "integer"
+          },
+          "used_bytes": {
+            "type": "integer"
+          },
+          "confirmation": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "responses": {
+      "MonitorError": {
+        "description": "400 invalid arguments, 401 expired credentials, 403 permission denied, 404 not found, 409 busy or stale state (read again), 503 dependency unavailable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "busy": {
+                  "type": "boolean"
+                },
+                "confirmation": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
