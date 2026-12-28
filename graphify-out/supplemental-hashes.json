@@ -1,6 +1,6 @@
 {
- "Dockerfile": "d4a3799512b0e8f7c5cf9a7523cfbbfbbec44ad9f580b837debf1abfaf4d0e62",
- "spec/openapi-v1.json": "3f1e30623214977f53f1dfa5f0ee393279857304eba3c4cab8b6dc41859f0a9f",
+ "Dockerfile": "57df59615139d1899dadc8624c2b9b14f56cb5788d0f5d2ef605f49c76fd17fe",
+ "spec/openapi-v1.json": "fc3ee6f32d4a9d8543c754984ce68f7a3a7f2efa5bb8af64962698ffa4076b42",
  "static/css/actions.css": "92181f4959b46c692c039df141790ebd4871576d0f9cfd22fe39fb99663f620c",
  "static/css/archive.css": "c33fa396fb0826bb253f2f895e17a57ab3d6ed95ad8dc7fcaab67be41b0f8a89",
  "static/css/client.css": "e61331097fa7c87bca9c7dfa9162f3a043d4e09a7c9ad16feafb64695ce80634",
