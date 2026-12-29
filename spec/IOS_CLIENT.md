@@ -2,6 +2,35 @@
 
 目標是讓原生用戶端只依賴帳號、相機快照和媒體協定。當前交付為伺服器 v1、瀏覽器參考實作及 [OpenAPI 3.1](openapi-v1.json)。尚未建立 Swift App 或做 iPhone 實機驗收。
 
+## iPhone 掃碼與安裝評估（2026-12-29）
+
+**建議先沿用主機目前的私人 QR，讓使用者用 Safari 加入主畫面。若交付目標是下載原生 App，則以 TestFlight 測試 Swift 用戶端，安裝後在 App 內掃描同一張主機 QR。** 以下為評估，尚未改動線上服務。
+
+### 現在就能試用
+
+1. iPhone 連上主機所在的 Tailscale 私人網路。在主機開啟「手機連線」，掃 QR 後用 Safari 開啟，登入並確認進入 `/join`。
+2. 在 Safari 點「分享」→「加入主畫面」。若有「打開為網頁 App」選項，開啟後點「加入」。從主畫面重開時如需驗證，請重新登入。[Apple 操作說明](https://support.apple.com/zh-tw/guide/iphone/iphea86e5236/ios)
+3. 可使用現有網頁的多路觀看、手機相機分享與個人回放。影像仍需要連線，分享手機相機時保持前景與螢幕開啟。加入主畫面需要使用者確認。
+
+主機端已驗證私人 HTTPS 15443 與 Docker 配置一致。`/healthz` 回 200，未登入的 `/join` 會導回登入頁並保留目的地，登入頁與圖示回 200，訪客讀取 QR API 回 401。這些結果僅代表主機側的連線及權限。手機上的 Tailscale 存取、WebRTC 媒體通道與主畫面重開仍待實機驗收。詳見[網路需求](CLIENT_NETWORK.md)。
+
+### 交付選擇
+
+| 路線 | 掃碼體驗 | 專案需要補的工作 |
+| --- | --- | --- |
+| Safari 主畫面網頁 App | 開啟現有私人網址，手動加入主畫面 | 已有 [Apple 圖示](../static/join.html)。建議加入 Web App Manifest，指定名稱、圖示、獨立視窗與 `start_url=/join`。登入頁與用戶端提供雙語步驟，從主畫面開啟時隱藏引導。 |
+| TestFlight 原生測試版 | 開啟邀請連結，在 TestFlight 確認安裝 | 需開發 Swift 用戶端，使用 Mac 與 Xcode 建置簽署，以 Apple Developer Program 帳號上傳 App Store Connect。外部測試的首版需審查，每個版本最多測試 90 天。正式對外下載再改用 App Store。參閱 [Apple 發布流程](https://developer.apple.com/testflight/) 與[測試者說明](https://testflight.apple.com/)。 |
+| App Clip | 掃碼後體驗部分原生功能 | 適合短暫流程，仍要開發並提交對應 App。持續觀看、分享與回放優先使用完整用戶端。參閱 [Apple App Clip](https://developer.apple.com/help/app-store-connect/offer-app-clip-experiences/overview-of-app-clips/)。 |
+
+[iThome 報導](https://www.ithome.com.tw/news/181760)與 [OpenAI 官方說明](https://help.openai.com/en/articles/20001545-using-codex-cloud)提到的 Codex Cloud 可預覽部分 SwiftUI 介面。預覽連結需要開發環境擁有者帳號，無法作為使用者的安裝連結。可用模擬資料試作介面。簽署、相機授權、真實推流與裝置測試仍需另外完成。
+
+### 保留同一張私人 QR
+
+- [QR 產生器](../src/server.py)繼續只編碼已驗證的私人 HTTPS `/join`，不含密碼、工作階段或 Agent 金鑰。只有設定有效發布連結後，才在手機入口提供下載選項，並保留繼續使用網頁的入口。
+- 首次安裝後，原生 App 提供「掃描主機 QR」和「貼上主機網址」。驗證協定、主機、埠和加入路徑，顯示主機供確認，再登入。重開時可沿用已確認的站台。下載邀請本身不授權相機。
+- 不預設安裝後能自動帶回私人網址。正式版若需要 Universal Links，先規劃可供 Apple 驗證的受控網域與關聯檔。[Apple 關聯網域規格](https://developer.apple.com/documentation/xcode/supporting-associated-domains)說明 CDN 驗證機制。維持影像與帳號服務只在私人網路運作。
+- 第一輪實機驗收涵蓋首次掃碼、關閉 Tailscale、登入失效、從主畫面重開、播放及回放、拒絕相機權限、分享中鎖屏後恢復，以及停止分享後鏡頭確實關閉。確認沒有將驗證回應、影像或錄影加入離線快取。
+
 ## 模組邊界
 
 | 原生端職責 | 必需輸入與輸出 | 可對照實作 |
