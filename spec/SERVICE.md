@@ -4,7 +4,7 @@
 
 ## Docker 主機
 
-準備 Linux ARM64 或 x86_64、USB V4L2 相機、可寫的專案目錄和能執行 Docker 的帳號。Compose 採用 Linux host network。macOS、Windows 的 Docker Desktop 未驗證相機直通。本機 SigLIP 2 走 CPU，不需要 CUDA、Ollama 或 TypeSafe 金鑰。
+準備 Linux ARM64 或 x86_64、可寫的專案目錄和能執行 Docker 的帳號。USB V4L2 相機可在啟動後接入。Compose 採用 Linux host network。macOS、Windows 的 Docker Desktop 未驗證相機直通。本機 SigLIP 2 走 CPU，不需要 CUDA、Ollama 或 TypeSafe 金鑰。
 
 **首次使用**　互動終端執行 `./run.sh`，選 `w`，或直接用 `./run.sh docker-first`。先檢查 Docker，再確認相機和連接埠。新安裝可在建置前選模型。使用標準 Docker socket 且帳號沒有權限時，可確認本次使用 `sudo` 執行 Docker 指令。這項權限等同主機管理員，請先確認專案來源。拒絕會停止，不改帳號的群組。偵測到同一個 Compose 監控已啟動時，引導會列出網址並退出。
 
@@ -14,7 +14,7 @@
 **分步安裝與檢查**
 
 1. 在專案根目錄跑 `./run.sh docker-install --dry-run` 和 `./run.sh docker-install`。[安裝程式](../scripts/docker-install.sh) 會檢查 Docker Engine、Compose plugin、Buildx、Python 3、curl 和 v4l-utils。新主機依 [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) 或 [Debian](https://docs.docker.com/engine/install/debian/) 套件庫安裝，需要系統管理權限。已有容器環境時保留原套件。若缺 plugin 請用原來源補齊，確認 `docker info` 與 `docker compose version` 成功。Docker 存取權由主機管理員授予。
-2. 用 `v4l2-ctl --list-devices` 找相機，再執行 `v4l2-ctl -d /dev/video0 --list-formats-ext` 選影像節點。關閉其他正在擷取同一台相機的應用。預設不需環境檔。需覆寫時只把 [Docker 範例](../config/docker.env.example) 中必要的鍵合併至 Git 忽略的 `.env`，權限設 600。勿覆蓋既有部署的密鑰。
+2. 若要使用 USB 鏡頭，用 `v4l2-ctl --list-devices` 找相機，再執行 `v4l2-ctl -d /dev/video0 --list-formats-ext` 選影像節點。關閉其他正在擷取同一台相機的應用。預設不需環境檔。需覆寫時只把 [Docker 範例](../config/docker.env.example) 中必要的鍵合併至 Git 忽略的 `.env`，權限設 600。勿覆蓋既有部署的密鑰。
 3. 跑 `./run.sh docker-setup --dry-run` 看流程，再跑 `./run.sh docker-setup`。前者只印計畫。後者解析 Compose 實際設定，檢查裝置、連接埠和已知 Funnel 對應，驗證 [模型檔](../scripts/fetch-vision.py)，建置 [映像](../Dockerfile)，以目前 UID/GID 及相機群組啟動 [Compose](../docker-compose.yml)，等候健康檢查並準備固定情境文字向量。首次下載需要 Docker、Debian、PyPI、GitHub Release 和 Hugging Face 連線。後續可重用符合 SHA-256 的檔案。
 4. 依終端機提示到 [本機首次設定](http://127.0.0.1:15050/setup) 建立第一個管理員。若略過，執行 `./run.sh docker-account` 重新查看設定碼。首次設定完成後使用 [登入頁](http://127.0.0.1:15050/login)。
 5. 跑 `./run.sh docker-status`，分別檢查服務、影像發布與模型檔。登入控制台，確認畫面持續更新，選擇情境並開啟「AI 智能監控」。無影像時即使健康檢查通過，也須檢查裝置。再依[私人手機連線](CLIENT_NETWORK.md) 決定是否開放 tailnet。主機本機觀看不需要任何隧道。
@@ -25,7 +25,7 @@
 
 | 情況 | 啟動行為與處理 |
 | --- | --- |
-| 找不到 webcam | 啟動前需要可掛載的 V4L2 字元裝置。預設 `/dev/video0`。用 `v4l2-ctl --list-devices` 找到正確節點，必要時用 `VIDEO_DEVICE=/dev/video2 ./run.sh up`。容器內一律掛載到 `/dev/video0`。只有容器啟動後，[擷取程序](../src/shared/camera.py)才會在管線中斷時重試。 |
+| 找不到 webcam | 顯示英文提醒並繼續啟動，手機仍可分享。接入相機後由[裝置探索](../src/services/usb_cameras.py)自動建立串流，無需重啟。用 `v4l2-ctl --list-devices` 核對節點。 |
 | 其他專案使用 8888 | 新啟動時，只有 8888 回報位址已被占用才改試 18888。兩者皆不可用、權限不足或其他必要埠衝突時停止。重跑 `up` 沿用執行中容器的 HLS 埠。管理頁仍在 `127.0.0.1:15050`。 |
 | Snap Docker 拒絕執行 docker-init | [權限檢查](../scripts/docker-access.sh)依 Docker 引擎的資料根目錄辨識 `/var/snap/docker/`。只在確認映像使用 [setpriv 入口](../Dockerfile)後，才將限制生效時機延後至 AppArmor 切換完成。舊映像若缺少入口，請移除 `--no-build` 再執行。 |
 

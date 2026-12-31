@@ -575,8 +575,7 @@ body.scene-mode #analysis-settings { display:none; }
   background:#99f2d9; color:#0b3431; box-shadow:inset 0 0 0 3px #11272e;
 }
 .sensitivity-track button[aria-pressed=true]::before {
-  width:8px; height:15px; border:solid currentColor; border-width:0 3px 3px 0;
-  background:none; border-radius:1px; transform:translateY(-1px) rotate(45deg);
+  width:13px; height:13px; background:currentColor;
 }
 #analysis-profile .sensitivity-track button:focus-visible { outline:2px solid #fff; outline-offset:2px; z-index:1; }
 .sensitivity-scale { display:flex; justify-content:space-between; font-size:var(--type-footnote); color:var(--secondary); }
@@ -702,6 +701,11 @@ body .app-sidebar nav :is(button,.sidebar-link) { border-radius:var(--radius-pan
 /* Use the frame box for both the colour rim and a narrow moving highlight.
    Both layers ignore input. The player, captions and recorded media are untouched. */
 .host-app .source-tile .source-tile-stream { border-radius:var(--radius-media); }
+/* Every light stays clipped to the media, even while a sheet is open. */
+.source-tile-stream, .gallery-picture, #viewer { contain:paint; isolation:isolate; }
+.client-app .gallery-picture { cursor:pointer; touch-action:manipulation; }
+.client-app .gallery-picture video { pointer-events:none; }
+.client-app :is(button,summary):active { filter:brightness(1.25); }
 .gallery-picture { position:relative; isolation:isolate; overflow:hidden; border-radius:var(--radius-media); }
 :where([data-ai-light]:not([data-ai-light=""])) {
   --rim:var(--aurora); --stroke:4px; --reach:clamp(18px,3.5vw,34px); --speed:3.6s;
@@ -720,8 +724,7 @@ body .app-sidebar nav :is(button,.sidebar-link) { border-radius:var(--radius-pan
 }
 [data-ai-light=alert]:not([data-ai-light=""])::before { box-shadow:inset 0 0 0 4px var(--alert); }
 @supports (mask-image:linear-gradient(black,transparent)) or (-webkit-mask-image:linear-gradient(black,transparent)) {
-  [data-ai-light]:not([data-ai-light=""])::before,
-  body:is(.host-app[data-page=monitor],.client-app)::after {
+  [data-ai-light]:not([data-ai-light=""])::before {
     --falloff:#000 0 var(--stroke),rgb(0 0 0 / 55%) calc(var(--stroke) + 1px),transparent var(--reach);
     --edges:linear-gradient(to right,var(--falloff)),linear-gradient(to left,var(--falloff)),
       linear-gradient(to top,var(--falloff)),linear-gradient(to bottom,var(--falloff));
@@ -744,15 +747,7 @@ body .app-sidebar nav :is(button,.sidebar-link) { border-radius:var(--radius-pan
       animation:vision-chase 4.2s linear infinite;
     }
   }
-  @media(max-width:700px), (pointer:coarse) and (max-height:540px) {
-    body:is(.host-app[data-page=monitor],.client-app):has(:where([data-ai-light]:not([data-ai-light=""]))):not(:has(dialog[open]))::after {
-      content:""; position:fixed; inset:0; border-radius:var(--radius-media); z-index:35;
-      pointer-events:none; --rim:var(--aurora); --stroke:3px; --reach:16px;
-    }
-    body:is(.host-app[data-page=monitor],.client-app):has([data-ai-light=alert]):not(:has(dialog[open]))::after {
-      --rim:linear-gradient(150deg,#ff1433,#ff5c50,#ff032b); --stroke:4px; --reach:20px;
-    }
-  }
+
 }
 @media(prefers-reduced-motion:no-preference) {
   [data-ai-light]:is([data-ai-light=detecting],[data-ai-light=starting])::before {
@@ -768,28 +763,13 @@ body .app-sidebar nav :is(button,.sidebar-link) { border-radius:var(--radius-pan
       animation:vision-orbit var(--speed) linear infinite;
     }
   }
-  @media (max-width:700px), (pointer:coarse) and (max-height:540px) {
-    @supports (offset-path:inset(1px round 10px)) {
-      body:is(.host-app[data-page=monitor],.client-app):has([data-ai-light=detecting]):not(:has(dialog[open],[data-ai-light=alert]))::before {
-        content:""; position:fixed; left:0; top:0; pointer-events:none; z-index:36;
-        width:160px; height:24px; border-radius:50%;
-        background:radial-gradient(ellipse 50% 10%,white,transparent),
-          radial-gradient(ellipse closest-side,rgb(124 239 255 / 75%),transparent);
-        offset-path:inset(1px round var(--radius-media)); offset-anchor:center;
-        animation:vision-orbit 4.8s linear infinite reverse;
-      }
-    }
-  }
-  body:is(.host-app[data-page=monitor],.client-app)::after {
-    animation:vision-breathe 2.6s ease-in-out infinite alternate;
-  }
   [data-ai-light=alert]::after {
     content:""; position:absolute; inset:0; z-index:7; pointer-events:none; border-radius:inherit;
     box-shadow:inset 0 0 0 2px #ffccbd,inset 0 0 12px 6px #ff002b,inset 0 0 36px 12px #ff092277;
     background:radial-gradient(ellipse at center,transparent 40%,#ff001729 74%,#ff0d267d);
     animation:vision-pulse .78s ease-in-out infinite alternate;
   }
-  [data-ai-light=alert]::before,body:is(.host-app[data-page=monitor],.client-app):has([data-ai-light=alert])::after {
+  [data-ai-light=alert]::before {
     animation:vision-alarm .78s ease-in-out infinite alternate;
   }
 }
@@ -810,8 +790,7 @@ body .app-sidebar nav :is(button,.sidebar-link) { border-radius:var(--radius-pan
     box-shadow:none; border:3px solid var(--ok); animation:none;
   }
   [data-ai-light=alert]:not([data-ai-light=""])::before { border-color:var(--alert); }
-  .vision-trace,[data-ai-light]:not([data-ai-light=""])::after,body:is(.host-app[data-page=monitor],.client-app)::before,
-  body:is(.host-app[data-page=monitor],.client-app)::after {
+  .vision-trace,[data-ai-light]:not([data-ai-light=""])::after {
     display:none;
   }
 }

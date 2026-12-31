@@ -86,6 +86,8 @@ class AppState:
         }
         
         # Thread references
+        self.usb_frames = {}
+        self.usb_manager = None
         self.camera_thread = None
         self.analysis_thread = None
         self.sound_thread = None

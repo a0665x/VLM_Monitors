@@ -55,17 +55,20 @@ def main(prepare=False):
                 print('The container cannot find the host Ollama model. Check ollama list and ./run.sh models.')
         else:
             print('Analysis mode ·', mode, '· Check the external inference engine in Settings.')
+    def usb_count(paths):
+        return sum(path == 'camera' or path.startswith('host-usb-') for path in paths)
+
     try:
         deadline = time.monotonic() + (5 if prepare else 0)
         paths = live_paths()
-        while not paths.get('camera') and time.monotonic() < deadline:
+        while not usb_count(paths) and time.monotonic() < deadline:
             time.sleep(.8)
             paths = live_paths()
     except OSError:
         raise SystemExit('MediaMTX did not respond. Check ./run.sh docker-logs and port 9997.')
     print('WebRTC / MediaMTX · ready')
-    if paths.get('camera'):
-        print('USB camera · Streaming')
+    if usb_count(paths):
+        print('USB cameras streaming ·', usb_count(paths))
     else:
         print('No USB camera video yet. Check VIDEO_DEVICE, permissions and other apps using the device. The service will retry automatically.')
 

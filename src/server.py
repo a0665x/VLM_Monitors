@@ -1,4 +1,5 @@
 """Flask Backend Server for VLM_Monitors."""
+import atexit
 import os
 import sys
 import time
@@ -31,7 +32,8 @@ from services.system_monitor import SystemMonitor
 from utils.logging import configure_logging
 from shared.state import AppState
 from shared.frames import SelectedSourceFrameThread, fresh, selected_snapshot
-from shared.camera import CameraThread, get_video_devices, get_audio_devices
+from shared.camera import get_audio_devices
+from services.usb_cameras import PREFIX as USB_PREFIX, UsbCameras
 import cv2
 from services.stream_gateway import media
 
@@ -116,12 +118,6 @@ def initialize_backend():
     primary = app_state.decision_settings['mode'] if Path('temp/decision-settings.json').exists() else 'cv'
     app_state.camera_plan = camera_modes.load(app_state, primary)
 
-    # 2. Start Camera Thread (will connect to MediaMTX)
-    logger.info("[BACKEND] Starting CameraThread...")
-    cam_thread = CameraThread(app_state)
-    cam_thread.start()
-    app_state.camera_thread = cam_thread
-    
     # Initialize Prompt Store and Inference Engine
     prompt_store = PromptStore()
     client = create_inference_client(app_state.inference_backend, app_state.scoring_model)
@@ -137,6 +133,9 @@ def initialize_backend():
     from services.archive import init_archive
     from services.archive_capture import ArchiveCapture
     init_archive(app, app.extensions['accounts'], ArchiveCapture(app_state), lambda: app_state.sources)
+    app_state.usb_manager = UsbCameras(app_state, _usb_changed, primary_file=Path('temp/usb-primary'))
+    app_state.usb_manager.start()
+    atexit.register(app_state.usb_manager.stop)
     resume_local_analysis(app_state, analysis_thread)
     logger.info("[BACKEND] Backend initialized successfully!")
 
@@ -255,7 +254,7 @@ def _mark_stale_sources_offline(timeout_seconds: float = 30.0):
     now = time.time()
     changed = False
     for source_id, source in list(app_state.sources.items()):
-        if source_id == app_state.local_source_id:
+        if source.get("is_local") or source_id == app_state.local_source_id:
             continue
         last_seen = float(source.get("last_seen", 0.0) or 0.0)
         new_status = "online" if now - last_seen <= timeout_seconds else "offline"
@@ -319,14 +318,13 @@ def stop_selected_source_thread():
         thread.join(timeout=1.0)
     app_state.selected_source_thread = None
     with app_state.lock:
-        app_state.selected_frame = None
-        app_state.selected_frame_at = 0
+        app_state.selected_frame, app_state.selected_frame_at = app_state.usb_frames.get(app_state.selected_source_id, (None, 0))
 
 
 def ensure_selected_source_thread():
     stop_selected_source_thread()
     selected_id = app_state.selected_source_id
-    if selected_id == app_state.local_source_id:
+    if app_state.sources.get(selected_id, {}).get("is_local"):
         return
     source = app_state.sources.get(selected_id)
     if not source or source.get("status") != "online":
@@ -364,8 +362,7 @@ def _change_source(source_id):
     previous_mode = _host_mode()
     with app_state.frame_ready:
         app_state.selected_source_id = source_id
-        app_state.selected_frame = None
-        app_state.selected_frame_at = 0
+        app_state.selected_frame, app_state.selected_frame_at = app_state.usb_frames.get(app_state.selected_source_id, (None, 0))
         app_state.frame_ready.notify_all()
     app_state.selected_source_label = source.get("label") or source_id
     app_state.active_source_id = source_id
@@ -517,28 +514,20 @@ def normalize_source_id(value: str):
     return text or "browser-src"
 
 
-def stop_camera_thread():
-    if app_state.camera_thread and app_state.camera_thread.is_alive():
-        try:
-            app_state.camera_thread.stop(timeout=3.0)
-        except AttributeError:
-            app_state.camera_thread.running = False
-            app_state.camera_thread.join(timeout=2.0)
-    app_state.camera_thread = None
-    with app_state.lock:
-        app_state.latest_frame = None
-        app_state.latest_frame_at = 0
+def _usb_changed(removed):
+    invalidate_paths()
+    for source in removed:
+        analysis_thread.forget_camera(source)
+    if app_state.selected_source_id in removed:
+        # A replacement camera must never inherit a pending cloud grant.
+        if app_state.cloud_consent:
+            app_state.auto_analyze = False
+            app_state.cloud_consent = None
+            app_state.cloud_sources.clear()
+        ensure_valid_selected_source()
     _refresh_local_source_state()
-
-
-def wait_for_camera_frame(timeout: float = 8.0):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        with app_state.lock:
-            if app_state.latest_frame is not None:
-                return True
-        time.sleep(0.1)
-    return False
+    emit_sources_update()
+    broadcast_status(build_status_payload(app_state))
 
 
 # ==================== REST API ENDPOINTS ====================
@@ -614,7 +603,7 @@ def get_sources():
 def register_source():
     data = request.json or {}
     source_id = normalize_source_id(data.get("source_id", "browser-src"))
-    if source_id in {app_state.local_source_id, "camera"}:
+    if source_id.startswith(USB_PREFIX) or source_id in {app_state.local_source_id, "camera"}:
         return jsonify(error="Reserved source ID"), 400
     label = (data.get("label") or source_id).strip()[:80] or source_id
     previous = app_state.sources.get(source_id, {})
@@ -631,6 +620,8 @@ def register_source():
 def heartbeat_source():
     data = request.json or {}
     source_id = normalize_source_id(data.get("source_id", "browser-src"))
+    if source_id.startswith(USB_PREFIX) or source_id == app_state.local_source_id:
+        return jsonify(error="Reserved source ID"), 400
     source = app_state.sources.get(source_id)
     if source is None:
         return jsonify({"success": False, "error": "Unknown source"}), 404
@@ -682,7 +673,7 @@ def disconnect_source():
     source_id = normalize_source_id(data["source_id"])
     if not source_id:
         return jsonify({"success": False, "error": "Missing source_id"}), 400
-    if source_id == app_state.local_source_id:
+    if source_id == app_state.local_source_id or source_id.startswith(USB_PREFIX):
         return jsonify({"success": False, "error": "Local source cannot be disconnected"}), 400
 
     source = app_state.sources.get(source_id)
@@ -959,14 +950,10 @@ def update_notification_settings():
 
 @app.route('/api/devices/video')
 def get_video_devices_list():
-    """Get available video devices."""
-    try:
-        devices = get_video_devices()
-        current = app_state.camera_thread.device if app_state.camera_thread else None
-        return jsonify({'devices': devices, 'current': current})
-    except Exception as e:
-        logger.error(f"Video devices error: {e}")
-        return jsonify({'error': str(e)}), 500
+    devices = app_state.usb_manager.devices() if app_state.usb_manager else {}
+    current = next((d for d, sid in devices.items() if sid == app_state.selected_source_id), None)
+    return jsonify(devices=list(devices), current=current, sources=devices)
+
 
 @app.route('/api/devices/audio')
 def get_audio_devices_list():
@@ -980,84 +967,43 @@ def get_audio_devices_list():
 
 @app.route('/api/devices/switch', methods=['POST'])
 def switch_device():
-    """Switch video/audio device."""
-    data = request.json
-    video_device = data.get('video_device')
-    if not isinstance(video_device, str) or not re.fullmatch(r'/dev/video[0-9]+', video_device) or video_device not in get_video_devices():
+    """Select a live source without closing any other capture pipeline."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error='Invalid device'), 400
+    video = data.get('video_device', '')
+    devices = app_state.usb_manager.devices() if app_state.usb_manager else {}
+    if not isinstance(video, str) or (video and video not in devices) or (not video and 'audio_device' not in data):
         return jsonify(error='Camera is unavailable'), 400
-    describing = _host_mode() == 'describe'
-    audio_device = data.get('audio_device') or (app_state.audio_device if describing else 'default')
-    if describing and audio_device != app_state.audio_device:
-        return _event_settings_unavailable()
-    if not describing and audio_device != 'default' and audio_device not in get_audio_devices():
-        return jsonify(error='Microphone unavailable'), 400
     if data.get('enable_audio'):
         return jsonify(error='Host streaming is video only.'), 400
-    enable_audio = False
-    
-    try:
-        previous_device = app_state.camera_thread.device if app_state.camera_thread else "/dev/video0"
-        previous_audio_device = getattr(app_state, 'audio_device', 'default')
-        previous_enable_audio = getattr(app_state, 'enable_audio', False)
-
-        if app_state.selected_source_id == app_state.local_source_id:
-            reset_detection_state('Camera configuration changed.')
-        # Stop old camera thread
-        stop_camera_thread()
-        
-        # Stop sound detection if running
-        if app_state.sound_thread and app_state.sound_thread.is_alive():
+    audio = data.get('audio_device') or app_state.audio_device
+    if audio != app_state.audio_device:
+        if _host_mode() == 'describe':
+            return _event_settings_unavailable()
+        if audio != 'default' and audio not in get_audio_devices():
+            return jsonify(error='Microphone unavailable'), 400
+    if video:
+        source_id = devices[video]
+        with app_state.source_lock:
+            if app_state.sources.get(source_id, {}).get('status') != 'online':
+                return jsonify(error='Camera is unavailable'), 409
+            ok, message = set_selected_source(source_id)
+            if not ok:
+                return jsonify(error=message), 409
+    if audio != app_state.audio_device:
+        if app_state.sound_thread:
             app_state.sound_thread.stop()
-            app_state.sound_thread.join(timeout=1.0)
+            app_state.sound_thread.join(timeout=1)
             app_state.sound_thread = None
-        
-        # Update state
-        app_state.enable_audio = enable_audio
-        app_state.audio_device = audio_device
-        
-        # Start new camera thread
-        new_thread = CameraThread(app_state, device=video_device, audio_device=audio_device)
-        new_thread.start()
-        app_state.camera_thread = new_thread
-        _refresh_local_source_state()
-        if not wait_for_camera_frame():
-            logger.error("No frames received from %s; rolling back to %s", video_device, previous_device)
-            stop_camera_thread()
-            app_state.enable_audio = previous_enable_audio
-            app_state.audio_device = previous_audio_device
-            rollback_thread = CameraThread(app_state, device=previous_device, audio_device=previous_audio_device)
-            rollback_thread.start()
-            app_state.camera_thread = rollback_thread
-            _refresh_local_source_state()
-            wait_for_camera_frame()
-            if app_state.enable_sound_detection and _host_mode() != 'describe':
-                app_state.sound_thread = SoundDetectionThread(
-                    app_state,
-                    device=previous_audio_device,
-                    threshold_db=app_state.sound_threshold_db,
-                )
-                app_state.sound_thread.start()
-            return jsonify({
-                'success': False,
-                'error': f'No frames received from {video_device}; rolled back to {previous_device}',
-                'current': previous_device,
-            }), 500
-        
-        # Restart sound detection if it was enabled
+        app_state.audio_device = audio
         if app_state.enable_sound_detection and _host_mode() != 'describe':
             app_state.sound_thread = SoundDetectionThread(
-                app_state,
-                device=audio_device,
-                threshold_db=app_state.sound_threshold_db,
-            )
+                app_state, device=audio, threshold_db=app_state.sound_threshold_db)
             app_state.sound_thread.start()
+    return jsonify(success=True, selected_source_id=app_state.selected_source_id,
+                   message='Settings saved')
 
-        emit_sources_update()
-        broadcast_status(build_status_payload(app_state))
-        return jsonify({'success': True, 'message': f'Switched to {video_device}'})
-    except Exception as e:
-        logger.error(f"Device switch error: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/api/sound/toggle', methods=['POST'])
 def toggle_sound_detection():

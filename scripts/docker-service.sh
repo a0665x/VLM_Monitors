@@ -47,7 +47,7 @@ elif [[ "$command_name" == docker-setup ]]; then
 fi
 if $dry_run; then
     if [[ "$command_name" == up || "$command_name" == docker-up ]]; then
-        echo "Check Docker, ${VIDEO_DEVICE:-/dev/video0} and ports. HLS uses 18888 if 8888 is busy."
+        echo "Check Docker, optional camera ${VIDEO_DEVICE:-/dev/video0} and ports. HLS uses 18888 if 8888 is busy."
         echo "Start VLM Monitor at $base/ and open $base/setup on first use."
     fi
     exit 0
@@ -80,7 +80,7 @@ esac
 mapfile -t config < <("${docker_cli[@]}" compose config --format json | python3 -c '
 import json,sys
 service=json.load(sys.stdin)["services"]["llm-monitor"]
-print(next(dev["source"] for dev in service["devices"] if dev["target"]=="/dev/video0"))
+print(service["environment"]["VIDEO_DEVICE"])
 for target in ["/app/data","/app/temp"]:
  print(next(vol["source"] for vol in service["volumes"] if vol["target"]==target))
 print(service["environment"]["ANALYSIS_MODE"])
@@ -91,8 +91,14 @@ device="${config[0]}"
 data_dir="${config[1]}"
 runtime="${config[2]}"
 mode="${config[3]}"
-[[ "$device" =~ ^/dev/video[0-9]+$ && -c "$device" ]] || { echo "Camera $device not found. Docker needs the device when creating the container. Connect a webcam and run ./run.sh up again, or check v4l2-ctl --list-devices and run VIDEO_DEVICE=/dev/videoN ./run.sh up." >&2; exit 1; }
-CAMERA_GID="$(stat -c %g "$device")"
+[[ "$device" =~ ^/dev/video[0-9]+$ ]] || { echo "Invalid VIDEO_DEVICE. Expected /dev/videoN." >&2; exit 1; }
+if [[ -c "$device" ]]; then
+    CAMERA_GID="$(stat -c %g "$device")"
+else
+    echo "Camera $device is absent. Starting with any available cameras. USB discovery and phone sharing stay active." >&2
+    CAMERA_GID="$(getent group video | cut -d: -f3 || true)"
+    CAMERA_GID="${CAMERA_GID:-44}"
+fi
 export CAMERA_GID
 mkdir -p "$runtime" "$data_dir" temp/models/siglip2
 [[ -w "$runtime" && -w "$data_dir" ]] || { echo 'Check write access to the data and runtime directories.' >&2; exit 1; }

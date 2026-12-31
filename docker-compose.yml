@@ -8,12 +8,14 @@ services:
     init: true
     user: "${MONITOR_UID:-1000}:${MONITOR_GID:-1000}"
     group_add: ["${CAMERA_GID:-44}"]
-    devices:
-      - "${VIDEO_DEVICE:-/dev/video0}:/dev/video0"
+    # Hot-plugged V4L2 nodes appear without recreating the container.
+    device_cgroup_rules: ["c 81:* rw"]
+    tmpfs: ["/host-dev/shm", "/host-dev/pts", "/host-dev/mqueue"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:${MONITOR_DOCKER_NNP:-true}"]
     environment:
-      VIDEO_DEVICE: /dev/video0
+      VIDEO_DEVICE: ${VIDEO_DEVICE:-/dev/video0}
+      CAMERA_DEV_ROOT: /host-dev
       MONITOR_HLS_PORT: "${MONITOR_HLS_PORT:-8888}"
       MTX_MOQ: "no"
       CAMERA_FPS: ${CAMERA_FPS:-30}
@@ -49,6 +51,7 @@ services:
       TAILNET_STATUS_FILE: /app/temp/tailnet.json
       HOME: /tmp
     volumes:
+      - /dev:/host-dev:ro
       - ${MONITOR_DATA_DIR:-./data}:/app/data
       - ${MONITOR_RUNTIME_DIR:-./temp/docker}:/app/temp
       - ./temp/models/siglip2:/models:ro

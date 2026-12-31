@@ -20,6 +20,9 @@ class ArchiveCapture:
         with self.state.lock:
             if source == self.state.local_source_id:
                 return (self.state.latest_frame, self.state.latest_frame_at) if fresh(self.state.latest_frame_at) else (None, 0)
+            if self.state.sources.get(source, {}).get('is_local'):
+                sample = self.state.usb_frames.get(source)
+                return sample if sample and fresh(sample[1]) else (None, 0)
             if source == self.state.selected_source_id:
                 return (self.state.selected_frame, self.state.selected_frame_at) if fresh(self.state.selected_frame_at) else (None, 0)
         identity = self.state.sources.get(source)

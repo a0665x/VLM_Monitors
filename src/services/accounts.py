@@ -200,7 +200,7 @@ def init_accounts(app,directory=None):
                 source=data.get('source_id')
                 if not isinstance(source,str) or not isinstance(data.get('media_connected',False),bool) or len(data.get('label',''))>80:
                     return jsonify(error='Invalid source'),400
-                if not re.fullmatch(r'[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?',source) or source in {'camera','agx-local'}:return jsonify(error='Invalid source'),400
+                if not re.fullmatch(r'[a-z0-9_](?:[a-z0-9_-]{0,98}[a-z0-9_])?',source) or source in {'camera','agx-local'} or source.startswith('host-usb-'):return jsonify(error='Invalid source'),400
                 with store.connect() as db:
                     db.execute('BEGIN IMMEDIATE')
                     owner=db.execute('SELECT user_id FROM source_owners WHERE source_id=?',(source,)).fetchone()
@@ -209,6 +209,8 @@ def init_accounts(app,directory=None):
                     elif not owner and g.user['role']!='admin':return jsonify(error='Register this camera first'),403
         if request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith('/proxy/webrtc/') and '/whip' in request.path:
             source=request.path.split('/')[3]
+            if source.startswith('host-usb-') or source in {'camera', 'agx-local'}:
+                return jsonify(error='Reserved source ID'),403
             with store.connect() as db:owner=db.execute('SELECT user_id FROM source_owners WHERE source_id=?',(source,)).fetchone()
             if not owner or (owner['user_id']!=g.user['id'] and g.user['role']!='admin'):return jsonify(error='Camera publishing is not authorized'),403
         if request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith('/api/'):

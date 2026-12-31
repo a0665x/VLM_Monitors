@@ -175,8 +175,31 @@ module.exports=async ({browser,baseURL,context})=>{
         selected=route.request().postDataJSON().source_id;
         await route.fulfill({json:{success:true}});
       });
+      await page.route('**/api/v1/session',route=>route.fulfill({status:503,json:{}}),{times:1});
       await page.goto('/join?mode=watch');
       await press('.optional-ai summary');
+      await page.waitForFunction(()=>!checkingSession && !refreshing);
+      await page.evaluate(()=>refresh());
+      await ready('#client-sources button:last-child');
+      // Hold the next poll across a retry and a label change during a touch.
+      assert.deepEqual(await page.evaluate(async()=>{
+        while(refreshing)await new Promise(resolve=>setTimeout(resolve,20));
+        const original=cameraService.cameras;
+        const button=document.querySelector('#client-sources button:last-child');
+        const retry=document.getElementById('check-connection');
+        let release;
+        cameraService.cameras=()=>new Promise(resolve=>{release=resolve;});
+        const pending=refresh();
+        cameraService.cameras=original;
+        const enabled=!retry.disabled;
+        retry.click();
+        const busy=retry.getAttribute('aria-busy');
+        const data=await original();
+        data.sources[1].label+=' updated';
+        release(data);
+        await pending;
+        return [enabled,busy,button.isConnected,button.textContent.includes('updated'),retry.disabled];
+      }),[true,'true',true,true,false]);
       await press('#client-sources button:last-child');
       await ready('#select-ai');
       await press('#select-ai');

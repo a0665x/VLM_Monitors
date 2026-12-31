@@ -14,7 +14,7 @@
 
 ## 用 Docker 啟動
 
-在 Ubuntu 或 Debian 主機接好 USB 相機，在專案根目錄執行以下指令。
+在 Ubuntu 或 Debian 主機的專案根目錄執行以下指令。可以先啟動服務再接 USB 相機，也可以只用手機分享影像。
 
 ```bash
 ./run.sh
@@ -22,7 +22,7 @@
 
 首次安裝選 `w`（新目錄按 Enter）。[引導流程](spec/SERVICE.md#docker-主機) 會檢查 Docker、詢問需要的系統權限、讓你選模型，再建置與啟動監控。只想先看流程可用 `./run.sh docker-first --dry-run`。
 
-1. 預設使用 `/dev/video0`。指定相機可用 `VIDEO_DEVICE=/dev/video2 ./run.sh`。不確定選哪個模型時按 Enter，安裝 SigLIP 2（約 785 MB，CPU）。選擇其他模型會安裝所選依賴，無須預裝 uv、pip 或 Ollama。
+1. 多台 USB 相機與手機可同時顯示。首次接入優先使用 `/dev/video0` 作為主鏡頭。指定偏好可用 `VIDEO_DEVICE=/dev/video2 ./run.sh`。不確定選哪個模型時按 Enter，安裝 SigLIP 2（約 785 MB，CPU）。選擇其他模型會安裝所選依賴，無須預裝 uv、pip 或 Ollama。
 2. 在主機開啟 [建立管理員](http://127.0.0.1:15050/setup)，使用終端機顯示的一次性設定碼。需要重新查看時執行 `./run.sh docker-account`。請勿把設定碼放進 QR 或聊天紀錄。
 3. 登入 [主機控制台](http://127.0.0.1:15050/)，確認預覽會動，選擇鏡頭與情境，打開「AI 智能監控」。影像邊緣以流光表示監控中，警報時轉為紅框。
 4. 在「錄影回放」另選來源和日期，需要保存時才開啟錄影。回放為場景變化和事件取樣，匯出包含 MP4 和時間戳記 JSON。

@@ -229,17 +229,19 @@ module.exports = async ({browser, baseURL, context}) => {
         const live=pick('.gallery-picture[data-ai-light=detecting]');
         await live.waitFor();
         assert.equal(await page.locator('.gallery-picture[data-ai-light=""]').count(),1);
-        const edge=()=>page.evaluate(()=>getComputedStyle(document.body,'::after').backgroundImage);
-        assert.match(await edge(),/^conic-gradient/);
+        const edge=()=>page.evaluate(()=>['::before','::after'].every(
+          pseudo=>getComputedStyle(document.body,pseudo).content==='none')?'none':'viewport');
+        assert.equal(await edge(),'none');
         assert.equal(await live.evaluate(e=>getComputedStyle(e,'::after').animationName),'none');
         await page.emulateMedia({reducedMotion:'no-preference'});
-        await page.waitForFunction(()=>getComputedStyle(document.body,'::before').animationName==='vision-orbit');
-        await press('.gallery-card button');
+        await page.waitForFunction(()=>getComputedStyle(document.querySelector('.gallery-picture[data-ai-light=detecting]'),'::after').animationName==='vision-orbit');
+        assert.equal(await edge(),'none');
+        await press('.gallery-picture[data-ai-light=detecting]');
         await pick('#viewer[data-ai-light=detecting]').waitFor();
         warning=true;
         await page.evaluate(()=>refresh());
         await pick('#viewer[data-ai-light=alert]').waitFor();
-        assert.match(await edge(),/^linear-gradient/);
+        assert.equal(await edge(),'none');
         assert.equal(await pick('#viewer .detection-badge').textContent(),'已觸發');
         await press('#publish-tab');
         assert.equal(await edge(),'none');

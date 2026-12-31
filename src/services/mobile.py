@@ -37,7 +37,7 @@ def camera_snapshot(state):
         path = 'camera' if local else source_id
         live = paths.get(path) if paths is not None else None
         sources.append({
-            'id': source_id, 'label': item.get('label') or source_id, 'is_local': local,
+            'id': source_id, 'label': item.get('label') or source_id, 'is_local': local or bool(item.get('is_local')),
             'path': path, 'status': item.get('status', 'offline'),
             'ready': bool(live) if paths is not None else None,
             'viewers': len(live.get('readers') or []) if live else (0 if paths is not None else None),

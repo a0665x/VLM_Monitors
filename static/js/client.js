@@ -1,7 +1,7 @@
 'use strict';
 const el = id => document.getElementById(id);
 let sources = [], watching = '', playerKey = '', stopPlayer;
-let canSelect = false, currentTab = 'watch', choiceKey = '', selectedAI = '';
+let canSelect = false, currentTab = 'watch', selectedAI = '';
 const gallery = new Map();
 let descriptions = {};
 let defaultName;
@@ -23,6 +23,7 @@ function showCaption(container,id) {
         trace.setAttribute('aria-hidden','true');
         frame.append(trace);
     }
+    if(!light)frame.querySelector('.vision-trace')?.remove();
     const text=descriptions[id];
     let badge=frame.querySelector('.detection-badge');
     if (light && !text) {
@@ -75,7 +76,12 @@ document.querySelector('[role=tablist]').addEventListener('keydown', event=>{
 });
 for (const name of ['watch','publish']) el(name+'-tab').addEventListener('click',()=>changeTab(name));
 el('help-toggle').addEventListener('click',()=>{el('connection-guide').hidden=!el('connection-guide').hidden;el('help-toggle').setAttribute('aria-expanded',String(!el('connection-guide').hidden));});
-el('check-connection').addEventListener('click',refresh);
+el('check-connection').addEventListener('click',()=>{
+    if(!navigator.onLine)return showDisconnected();
+    // A tap joins any pending poll. Only an explicit retry locks the button.
+    uiActions.busy(el('check-connection'),true);
+    refresh();
+});
 function renderPlayer() {
     const expanded = el('focused-view').open && currentTab === 'watch';
     const source = sources.find(s=>s.id===watching);
@@ -152,7 +158,8 @@ function renderGallery() {
                 frame.className='gallery-picture';
                 frame.append(video);
                 card.append(frame);
-                card.stop=livePlayer.mount(video,source);
+                frame.onclick=()=>focusSource(source.id);
+                card.stop=livePlayer.mount(video,source,{controls:false});
             } else {
                 const p=document.createElement('p');
                 i18n.text(p,'尚未分享影像');
@@ -167,7 +174,8 @@ function renderGallery() {
         const button=card.querySelector('button');
         button.disabled=source.ready===false;
         uiActions.reason(button,button.disabled?uiActions.offline:'');
-        button.textContent=title+' · '+t(source.ready===false?'等待分享':'放大觀看');
+        const label=title+' · '+t(source.ready===false?'等待分享':'放大觀看');
+        if(button.textContent!==label)button.textContent=label;
         const video=card.querySelector('video');
         if(video) video.title=title;
         showCaption(card,source.id);
@@ -179,24 +187,34 @@ function renderSources(selected) {
     const blocked=selected===watching || !sources.find(s=>s.id===watching)?.ready;
     uiActions.busy(el('select-ai'),selectingAI,blocked);
     uiActions.reason(el('select-ai'),!blocked?'':selected===watching?'This camera is already selected.':uiActions.offline);
-    const signature=JSON.stringify([sources.map(s=>[s.id,s.label,s.ready]),selected,watching,canSelect,i18n.language]);
-    if(signature===choiceKey)return;
-    choiceKey=signature;
+    // A contact can span a poll. Replacing the pressed button loses the click.
     const list=el('client-sources');
-    list.replaceChildren();
+    const choices=new Map(Array.from(list.children,b=>[b.dataset.sourceId,b]));
     for(const source of sources){
-        const button=document.createElement('button');
-        button.className='source-choice';
+        let button=choices.get(source.id);
+        if(!button){
+            button=document.createElement('button');
+            button.className='source-choice';
+            button.dataset.sourceId=source.id;
+            const title=document.createElement('strong');
+            title.dataset.noI18n='';
+            button.append(title, document.createElement('small'));
+            button.onclick=()=>{
+                watching=source.id;
+                renderSources(selectedAI);
+                renderPlayer();
+            };
+            list.append(button);
+        }
+        choices.delete(source.id);
         button.setAttribute('aria-pressed',String(source.id===watching));
-        const title=document.createElement('strong');
-        title.textContent=i18n.sourceLabel(source);
-        title.dataset.noI18n='';
-        const detail=document.createElement('small');
-        detail.textContent=t(source.ready===true?'影像在線':source.ready===false?'等待影像':'狀態待確認')+(source.id===selected?' · '+t('AI 來源'):'');
-        button.append(title,detail);
-        button.onclick=()=>{watching=source.id;renderSources(selectedAI);renderPlayer();};
-        list.append(button);
+        const title=i18n.sourceLabel(source);
+        const detail=t(source.ready===true?'影像在線':source.ready===false?'等待影像':'狀態待確認')+
+            (source.id===selected?' · '+t('AI 來源'):'');
+        if(button.firstChild.textContent!==title)button.firstChild.textContent=title;
+        if(button.lastChild.textContent!==detail)button.lastChild.textContent=detail;
     }
+    for(const button of choices.values())button.remove();
     el('source-count').textContent=sources.filter(s=>s.ready).length+' · '+t('影像在線');
     el('select-ai').hidden=!canSelect;
 
@@ -250,7 +268,7 @@ async function refresh(){
     if(refreshing)return;
     refreshing=true;
     const version=cameraVersion;
-    uiActions.busy(el('check-connection'),true);
+    if(!checkedSession)checkSession();
     try {
         const data=await cameraService.cameras();
         if(version!==cameraVersion)return;
@@ -343,6 +361,7 @@ function publicationChanged(phase) {
 }
 async function stopPublishing(){
     const closing=publisher.stop();
+    uiActions.busy(el('start-publishing'),true);
     el('sharing-banner').hidden=true;
     el('analyze-phone').hidden=true;
     el('client-preview').srcObject=null;
@@ -352,11 +371,12 @@ async function stopPublishing(){
     for(const id of ['client-camera-name','client-facing','client-microphone'])el(id).disabled=false;
     i18n.text(el('publish-message'),'已停止分享，鏡頭與麥克風已關閉。');
     await closing;
-    el('start-publishing').disabled=false;
+    uiActions.busy(el('start-publishing'),false);
     refresh();
 }
 el('start-publishing').addEventListener('click',async()=>{
-    for(const id of ['start-publishing','client-camera-name','client-facing','client-microphone'])el(id).disabled=true;
+    uiActions.busy(el('start-publishing'),true);
+    for(const id of ['client-camera-name','client-facing','client-microphone'])el(id).disabled=true;
     try {
         await publisher.start({
             label:el('client-camera-name').value.trim() || t('手機相機'),
@@ -394,13 +414,23 @@ document.addEventListener('visibilitychange',()=>{
         :'正在分享 · 其他手機已可在相機清單選擇這台裝置');
 });
 if(new URLSearchParams(location.search).get('mode')==='publish')changeTab('publish');
-cameraService.session().then(session=>{
-    canSelect=session.can_select_ai;
-    el('host-select-note').hidden=canSelect;
-    el('client-sources').hidden=!canSelect;
-    el('ai-select-help').hidden=!canSelect;
-    renderSources(selectedAI);
-}).catch(()=>{});
+let checkingSession=false, checkedSession=false;
+async function checkSession(){
+    if(checkingSession)return;
+    checkingSession=true;
+    try{
+        const session=await cameraService.session();
+        canSelect=session.can_select_ai;
+        checkedSession=true;
+        el('host-select-note').hidden=canSelect;
+        el('client-sources').hidden=!canSelect;
+        el('ai-select-help').hidden=!canSelect;
+        if(publisher.live)el('analyze-phone').hidden=!canSelect;
+        renderSources(selectedAI);
+    } catch {
+        checkedSession=false; // Retry capability discovery with the next camera poll.
+    } finally { checkingSession=false; }
+}
 refresh();
 window.addEventListener('offline',showDisconnected);
 window.addEventListener('online',refresh);

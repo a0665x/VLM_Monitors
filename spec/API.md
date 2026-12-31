@@ -101,7 +101,7 @@
 | `/api/analysis/config` | POST `continuous_analysis`、`interval`、`threshold` 或 `show_inference_overlay`。`interval` 是一輪完成後的等待秒數，關閉連續分析時最短 0.1 秒。`show_inference_overlay` 接受布林值，預設開啟且保存。只有 VLM 連續 YES 的簡訊或 Webhook 通知使用 `threshold`。JEV 分數門檻請用 `/api/settings/profile` 的 `score_threshold`。 |
 | `/api/prompt/current`、`/api/prompt/history`、`/api/prompt/update` | GET 目前提示及歷史。歷史回傳 `history` 字串清單，管理員另取得具名卡片 `cards`。更新端點 POST `text`，去除首尾空白後 1–1000 字。監控頁另帶 `epoch`，若模式已離開 direct 或世代不符回 409。 |
 | `/api/prompt/cards` | 管理員帶 CSRF 以 POST 傳入 `action`（`add`、`edit` 或 `remove`）。新增和修改需提供 `name`（1–24 字）與 `text`（1–1000 字），修改和移除另需舊卡片 `previous`（原 name 與 text）。成功回傳更新後的 `cards`，欄位錯誤、重名或重複問題回 400，舊卡已變動回 409。只更新卡片，套用條件另走原有編輯流程。 |
-| `/api/devices/video`、`/api/devices/audio`、`/api/devices/switch` | 查詢主機可見裝置，切換時 POST。Docker 預設僅掛載一個影像裝置。 |
+| `/api/devices/video`、`/api/devices/audio`、`/api/devices/switch` | 影像清單回傳 `devices`、選中的 `current`（可為 null）和節點對來源 ID 的 `sources`。POST `video_device` 選擇現有擷取管線，離線回 409，不會中斷其他串流。可單獨送 `audio_device`。手機註冊和發布不可使用保留的 `host-usb-` 前綴。 |
 | `/api/sound/toggle`、`/api/sound/config` | POST 主機聲音偵測與設定。沒有錄音裝置時不可啟用。 |
 | `/api/config/notifications`、`/api/config/twilio` | POST 通知開關和目的地。實際傳送需另行設定。 |
 
