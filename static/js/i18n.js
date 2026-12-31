@@ -82,7 +82,7 @@
         try{localStorage.setItem(preference,value);}catch{}
         change(value);
     }
-    window.i18n={sourceLabel:source=>(source?.is_local||source?.id==='agx-local')?t('Host camera'):(source?.label||t('Camera')),t,text,annotate,apply,setLanguage,get language(){return language;}};
+    window.i18n={sourceLabel:source=>(source?.id==='agx-local'||(source?.is_local&&!source.label))?t('Host camera'):(source?.label||t('Camera')),t,text,annotate,apply,setLanguage,get language(){return language;}};
     document.documentElement.lang=language;
     document.addEventListener('DOMContentLoaded',()=>{
         document.querySelectorAll('[data-language-select]').forEach(s=>s.addEventListener('change',e=>setLanguage(e.target.value)));

@@ -65,7 +65,7 @@
 | B55 | 多路相機採固定間隔 | 在分析模式改為連續分析，展開手機觀看頁的 AI 分析 | 每個新結果更新序號。同分會標明連續筆數。重送狀態不重計，手機收合時停止推送連線 | [相機](../tests/unit/test_monitor_round.py) · [即時結果](../tests/integration/scores.cjs) |
 | B56 | 已選 VLM 的 YES / NO | 點內建卡、儲存具名卡、重載後選近期卡並修改或移除具名卡 | 上方條件同步到監控與設定，移除後保留現用提示，解說問題與 JEV 情境不變 | [卡片](../tests/integration/prompts.cjs) · [儲存](../tests/unit/test_workspace_settings.py) |
 | B57 | VLM 提示欄內已有文字 | 反白一段後按麥克風，再試取消、拒絕或結束卻沒有逐字稿 | 只在本機辨識成功時替換反白處，未選取則替換全文。失敗保留原文，稍後的結果不得覆蓋新輸入 | [口述](../static/js/dictation.js) · [瀏覽器](../tests/integration/prompts.cjs) |
-| B58 | 設定 CV 或 JEV | 點選五段漸層或使用方向鍵 | 左端低敏，右端敏感，選取處不顯示數字。JEV 從五次命中降至一次，CV 越往右能察覺越小的變化 | [JEV](../tests/integration/vision-browser.cjs) · [CV](../tests/integration/scene-preview.cjs) |
+| B58 | 設定 CV 或 JEV | 點選五段漸層或使用方向鍵 | 左端低敏，右端敏感，以圓點與底色標示選取處，無勾號及數字。JEV 從五次命中降至一次，CV 越往右能察覺越小的變化 | [JEV](../tests/integration/vision-browser.cjs) · [CV](../tests/integration/scene-preview.cjs) |
 | B59 | 全新設定，VLM 條件監控 | 關閉分析字幕，調整頻率並重整，切換通知與模式 | 字幕預設開啟且保留關閉偏好。連續 YES 只在有開啟通知的條件監控中可見，不影響 JEV 或錄影判定 | [設定](../tests/unit/test_continuous_analysis.py) · [瀏覽器](../tests/integration/ollama.cjs) |
 | B60 | 本機 Ollama | 在模型選單選新增模型，貼上名稱或執行範例，確認下載並重整 | 保留原模型，顯示進度，可重試。清單自動更新，排除純文字與雲端項目，明確選取後切換 | [安裝](../tests/behavior/test_local_inference.py) · [介面](../tests/integration/actions.cjs) · [本機服務](../tests/integration/ollama.cjs) |
 | B61 | 管理員簽發限時 Agent 金鑰 | 用唯讀金鑰嘗試啟動、取片或發行金鑰，再撤銷 | 只列出允許的操作。Cookie 不會升級權限，撤銷後下一次請求回 401 | [權限](../tests/behavior/test_agent_api.py) · [授權](../src/services/agent_api.py) |

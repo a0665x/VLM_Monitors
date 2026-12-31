@@ -17,12 +17,13 @@ from shared.frames import put_latest
 logger = logging.getLogger(__name__)
 
 class CameraThread(threading.Thread):
-    def __init__(self, state: AppState, device=None, audio_device="default", rtsp_url="rtsp://127.0.0.1:8554/camera"):
+    def __init__(self, state: AppState, device=None, audio_device="default", rtsp_url=None, source_id=None):
         super().__init__(daemon=True)
         self.state = state
         self.device = device if device is not None else os.getenv("VIDEO_DEVICE", "/dev/video0")
         self.audio_device = audio_device
-        self.rtsp_url = os.getenv("RTSP_URL", rtsp_url)
+        self.source_id = source_id or state.local_source_id
+        self.rtsp_url = rtsp_url or os.getenv("RTSP_URL", "rtsp://127.0.0.1:8554/camera")
         self.running = True
         self.width = int(os.getenv("CAMERA_WIDTH") or 640)
         self.height = int(os.getenv("CAMERA_HEIGHT") or 480)
@@ -216,10 +217,7 @@ class CameraThread(threading.Thread):
                         break  # Never splice a partial sample onto the next frame.
                     rows = np.frombuffer(data, dtype=np.uint8).reshape(self.height, stride)
                     frame = rows[:, :self.width * 3].reshape(self.height, self.width, 3)
-                    with self.state.frame_ready:
-                        self.state.latest_frame = frame
-                        self.state.latest_frame_at = time.time()
-                        self.state.frame_ready.notify_all()
+                    self._publish_sample(frame, time.time())
             finally:
                 if process.poll() is None:
                     process.terminate()
@@ -227,6 +225,21 @@ class CameraThread(threading.Thread):
                         process.wait(timeout=1)
                     except subprocess.TimeoutExpired:
                         process.kill()
+
+    def _publish_sample(self, frame, stamp):
+        # Both pipelines hand off a single immutable RGB sample per camera.
+        with self.state.frame_ready:
+            if not self.running:
+                return
+            if self.source_id == self.state.local_source_id:
+                self.state.latest_frame = frame
+                self.state.latest_frame_at = stamp
+            else:
+                self.state.usb_frames[self.source_id] = (frame, stamp)
+                if self.state.selected_source_id == self.source_id:
+                    self.state.selected_frame = frame
+                    self.state.selected_frame_at = stamp
+            self.state.frame_ready.notify_all()
 
     def _configure_camera(self):
         # Configure Camera Exposure - COMPREHENSIVE METHOD
@@ -404,9 +417,7 @@ class CameraThread(threading.Thread):
                 # Keep AI and event images free of UI labels and alarm overlays.
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 rgb.flags.writeable = False
-                with self.state.lock:
-                    self.state.latest_frame = rgb
-                    self.state.latest_frame_at = ts
+                self._publish_sample(rgb, ts)
 
                 if self.state.risk_binary or self.state.sound_risk:
                     frame = frame.copy()
@@ -507,7 +518,7 @@ class CameraThread(threading.Thread):
 
     def _apply_overlays(self, img):
         sound_risk = getattr(self.state, "sound_risk", False)
-        local_selected = getattr(self.state, "selected_source_id", "agx-local") == getattr(self.state, "local_source_id", "agx-local")
+        local_selected = self.state.selected_source_id == self.source_id
         if local_selected and (self.state.risk_binary or sound_risk):
             now = time.time()
             opacity = (math.sin(now * 5) + 1) / 2 * 0.5 + 0.2
@@ -516,59 +527,10 @@ class CameraThread(threading.Thread):
             cv2.rectangle(img, (0, 0), (img.shape[1], img.shape[0]), (0, 0, 255), 20)
             cv2.putText(img, "RISK DETECTED", (50, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 0, 255), 3)
             
-# Helper to scan devices
-import functools
-
-@functools.lru_cache(maxsize=1)
 def get_video_devices():
-    import glob
-    grouped_devices = []
-    try:
-        output = subprocess.check_output(
-            ["v4l2-ctl", "--list-devices"],
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=2,
-        )
-        current_group = []
-        for line in output.splitlines():
-            stripped = line.strip()
-            if not stripped:
-                if current_group:
-                    grouped_devices.append(current_group)
-                    current_group = []
-                continue
-            if stripped.startswith("/dev/video"):
-                current_group.append(stripped)
-        if current_group:
-            grouped_devices.append(current_group)
-    except Exception:
-        grouped_devices = []
+    from services.usb_cameras import discover
+    return [device.path for device in discover()]
 
-    candidates = []
-    if grouped_devices:
-        candidates = [dev for group in grouped_devices for dev in group]
-    else:
-        candidates = sorted(glob.glob("/dev/video*"))
-
-    usable = []
-    seen_groups = set()
-    for dev in candidates:
-        try:
-            output = subprocess.check_output(
-                ["v4l2-ctl", "-d", dev, "--list-formats-ext"],
-                stderr=subprocess.STDOUT,
-                text=True,
-                timeout=2,
-            )
-            if "Video Capture" in output and "Size: Discrete" in output:
-                group_key = next((idx for idx, group in enumerate(grouped_devices) if dev in group), dev)
-                if group_key not in seen_groups:
-                    usable.append(dev)
-                    seen_groups.add(group_key)
-        except Exception:
-            continue
-    return usable if usable else ["/dev/video0"]
 
 def get_audio_devices():
     """Only present inputs that the volume detector can actually open."""

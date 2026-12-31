@@ -28,9 +28,17 @@
 
 [實際 MediaMTX 設定](../config/mediamtx.local.yml) 關閉 RTMP、SRT，啟動子程序時另外設定 `MTX_MOQ=no`。根目錄舊 `mediamtx.yml` 不在這條啟動路徑。Docker 使用主機網路，無需特權模式、Docker socket 或 Tailscale socket。loopback 上的原始 MediaMTX 介面依賴主機信任邊界，其他本機程序仍能連線，請勿共用不可信主機。
 
+## USB 相機加入和移除
+
+[探索執行緒](../src/services/usb_cameras.py)每輪掃描後等待兩秒，只處理 V4L2 字元裝置中支援 MJPG 或 YUYV 的擷取節點。同一 USB 插孔的多個介面只開一路。每路各有[擷取管線](../src/shared/camera.py)，AI 和[錄影取樣](../src/services/archive_capture.py)共用該路最新影格。拔除後清除影格、結果和雲端授權，其他來源繼續發布。預設新增來源使用 CV。USB 頻寬和主機編碼能力會限制同時運行的路數。
+
+主鏡頭保留 `agx-local` 和媒體路徑 `camera`。首次選定後，在執行目錄的 `usb-primary` 保存偏好節點和實體插孔的雜湊值。其他來源用 `host-usb-<插孔雜湊>`。同插孔重插或重新啟動時沿用原設定，即使節點改號。換插孔會視為另一個來源，同一插孔換成另一台鏡頭仍沿用該位置設定。要重選主插孔，調整 `VIDEO_DEVICE` 並重建容器。
+
+Docker 以唯讀方式將主機 `/dev` 目錄掛到 `/host-dev`，容器能看到更多裝置名稱。另以 tmpfs 隔離 shm、pts、mqueue，額外裝置讀寫規則限定字元裝置 major 81，保留相機群組權限和 `cap_drop: ALL`。未插入偏好節點時用主機 video 群組。需要升級舊容器時執行一次 `./run.sh restart`。
+
 ## 設定優先順序
 
-- [Compose](../docker-compose.yml) 的預設值可由 `.env` 及 shell 覆寫，shell 優先。腳本固定管理站位址，依主機帳號和裝置重新計算 UID、GID。`VIDEO_DEVICE` 指定主機裝置，容器中一律是 `/dev/video0`。寬高成對設定，預設自動協商，幀率預設 30。
+- [Compose](../docker-compose.yml) 的預設值可由 `.env` 及 shell 覆寫，shell 優先。腳本固定管理站位址，依主機帳號和裝置重新計算 UID、GID。`VIDEO_DEVICE` 是首次選定主鏡頭的偏好，預設 `/dev/video0`。寬高成對設定，預設自動協商，幀率預設 30。
 - Docker 預設 `CAMERA_PIPELINE=tee`，直播維持相機幀率，AI 與取樣錄影共用 `CAMERA_SAMPLE_FPS=6` 的唯讀 RGB。警示由主機網頁顯示，RTSP 畫面不燒入紅框。需要原有覆圖或原生硬體編碼時用 `CAMERA_PIPELINE=legacy`。
 - Docker 的 Ollama 預設 `VLM_CONTEXT_LENGTH=2048`、`VLM_MAX_TOKENS=192`、`VLM_TIMEOUT=120` 秒。使用隔離分類環境時，`DECISION_IDLE_SECONDS=60` 控制分類子程序。調低待機時間可更早釋放 RAM，下一輪需重新載入。
 - `ANALYSIS_MODE` 是未儲存設定時的起始值。`SIGLIP_THREADS` 預設取可用核心的一半，預設上限 6，手動指定上限 8。`MODEL_IDLE_SECONDS` 預設 300，最短 5 秒。`VLM_FRAME_MAX_EDGE` 在 Docker 預設 768，只限制傳出 JPEG。已存的決策、引擎和排程設定優先，見 [ANALYSIS](ANALYSIS.md)。

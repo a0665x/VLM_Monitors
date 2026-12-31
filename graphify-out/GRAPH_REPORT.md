@@ -1,17 +1,19 @@
-# Graph Report - VLM_Monitors  (2026-12-28)
+# Graph Report - VLM_Monitors  (2026-12-31)
 
-> 本次索引對應 `ac322d2`，包括 [Agent 操作](../spec/AGENT_API.md)、OpenAPI 契約、限時金鑰、主機 CV、推論日誌和錄影下載。請用 [coverage.json](coverage.json) 核對實際來源。未取得語意擷取的 token 用量，報表的 0 表示未計量。
+> 本次索引對應 `a4f634f`，包含 [USB 熱插拔](../spec/RUNTIME.md#usb-相機加入和移除)、手機點擊與五段控制。[來源雜湊](coverage.json)可核對內容。報表 token 數為 0 時表示未計量。
 
 ## 本次索引範圍
 
 [專案導覽](../spec/PROJECT_MAP.md) · [BDD](../spec/BDD.md) · [服務埠](../spec/RUNTIME.md#連線) · [CV 判斷](../spec/ANALYSIS.md#cv-多時間間隔絕對差分) · [異動保存](../spec/ACCOUNTS_ARCHIVE.md#cv-異動區間) · [Docker 啟動](../spec/SERVICE.md#docker-啟動檢查) · [驗收紀錄](../spec/ACCEPTANCE.md) · [規格關聯](spec-graph.html) · [全圖](graph.html) · [更新方法](../spec/GRAPHIFY.md)
 
-245 份來源含 194 個程式與設定檔、34 份 Markdown、4 份 HTML、1 個 SVG 和 12 份額外來源。本次更新 11 個程式與設定檔、8 份 Markdown，並重新驗證 13 份補充來源（其中 1 份與主索引重疊）。翻譯資料檔只建立檔案節點。圖譜不包含私有錄影、帳號或模型。
+248 份來源含 197 個程式與設定檔、34 份 Markdown、4 份 HTML、1 個 SVG 和 12 份額外來源。本次更新 20 個程式與設定檔、14 份文件與頁面。補充檢查涵蓋 13 份來源，其中 1 份與主索引重疊。翻譯資料檔只建立檔案節點。圖譜不包含私有錄影、帳號或模型。
 
 ### 從需求追到實作
 
 | 要核對的行為 | 查詢與證據 |
 | --- | --- |
+| 如何處理兩台 USB 相機和手機同時加入 | [裝置探索](../src/services/usb_cameras.py) · [拔插測試](../tests/behavior/test_usb_cameras.py) · [三路合成](../tests/integration/usb_hotplug.py) |
+| 如何驗證手機光效與慢速重試 | [手機互動](../static/js/client.js) · [光效](../tests/integration/layout.cjs) · [連線重試](../tests/integration/actions.cjs) |
 | B61 金鑰可以操作哪些 API | [授權](../src/services/agent_api.py) · [OpenAPI](../spec/openapi-v1.json) · [權限測試](../tests/behavior/test_agent_api.py) |
 | B62 如何從啟動推論追到下載影片 | [MCP](../scripts/monitor_agent.py) · [整合測試](../tests/integration/agent_flow.py) |
 | B63 沒有分頁時如何保存 CV 異動 | [主機 CV](../src/services/host_motion.py) · [錄影](../src/services/archive.py) |
@@ -41,160 +43,159 @@
 
 ### 圖譜診斷
 
-3672 個節點、13260 筆原始關聯，所有端點均可解析。社群分析合併同端點的 662 筆額外關聯。[完整診斷](diagnostics.json)列出重複與自我連結。
+3737 個節點、13514 筆原始關聯，所有端點均可解析。社群分析合併同端點的 667 筆關聯，JSON 保留明細。
 
 ## Corpus Check
-- 233 files · ~134,951 words
+- 236 files · ~136,621 words
 - Verdict: corpus is large enough that graph structure adds value.
 - 補充處理器另涵蓋 12 份來源，其餘為 3 份排除清單及展示用 preview.css。
 
 ## Summary
-- 3672 nodes · 12598 edges · 152 communities (124 shown, 28 thin omitted)
-- Extraction: 60% EXTRACTED · 40% INFERRED · 0% AMBIGUOUS · INFERRED: 4988 edges (avg confidence: 0.94)
+- 3737 nodes · 12847 edges · 144 communities (128 shown, 16 thin omitted)
+- Extraction: 60% EXTRACTED · 40% INFERRED · 0% AMBIGUOUS · INFERRED: 5104 edges (avg confidence: 0.94)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- 請依 [Graphify 維護](../spec/GRAPHIFY.md) 核對來源雜湊與補充證據，並檢查待更新的語意文件。本次提交對應的程式版本見文首。
+- Built from commit: `a4f634f4`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- JEV 分數門檻與五次推論靈敏度
-- Ollama 本機視覺能力與安裝
-- 模型準備與視覺服務驗證
-- 行動裝置與服務整合測試
 - Web 設計原則、間距與互動驗收
-- 共享狀態與主機回歸
+- 遠端影格取樣、串流與行動裝置整合測試
+- JEV 分數門檻與五次推論靈敏度
 - 舊版 MediaMTX 路徑預設
 - 舊版 MediaMTX 全域設定
+- 多路推論、畫面解說與事件錄影
+- 事件預覽與封存等待
 - 平台操作驗收步驟
 - Web 設計原則、間距與互動驗收
-- 模型情境問題與自訂條件
-- 事件時間軸、縮放與回放
 - 分析類別、模型與即時設定
-- HTTP 操作與事件契約
-- 事件預覽與封存等待
-- 模型準備與視覺服務驗證
-- VLM 單題條件與回覆判斷
-- 桌機 GPU 監測與主機分類器設定
-- Web 設計原則、間距與互動驗收
-- Laya 與 Qwen 分類服務
-- Agent 存取範圍與憑證撤銷
-- 來源註冊與解除分享
-- HLS 備用埠與同源代理
-- 回放權限與儲存測試
+- 共享狀態與主機回歸
+- GStreamer 串流與影格取樣
+- 事件時間軸、縮放與回放
 - 影片回放與事件時間軸
-- HTTP 操作與事件契約
-- Docker 相機裝置掛載
-- 私人 HTTPS 與 Tailscale 路由檢查
-- Web 設計原則、間距與互動驗收
-- SigLIP 2 本機情境評分
 - 行動裝置與服務整合測試
+- HTTP 操作與事件契約
+- 帳號及媒體契約測試
+- 個人錄影與容量管理
 - JEV 背景安裝與狀態回報
-- SigLIP 2 本機情境評分
-- MCP 工具與限時金鑰管理
-- 模型情境問題與自訂條件
-- 用戶端即時監控與多語介面
-- 服務安裝與模型檢查
-- 帳號及媒體契約測試
-- 來源註冊與解除分享
-- VLM 單題提示詞與具名卡片
-- 登入、相機與服務端點
-- 影片回放與事件時間軸
-- 介面語言、儲存與提示
-- Laya Vision 權重和影像批次
-- Laya 與 Qwen 分類服務
-- 個人錄影與容量管理
-- Laya 運算裝置與效率測試
+- 桌機 GPU 監測與主機分類器設定
 - SmolVLM CUDA 裝置與原生精度
-- 影片回放與事件時間軸
-- 影片回放與事件時間軸
-- 行動裝置與服務整合測試
-- VLM 單題條件與回覆判斷
-- 登入、相機與服務端點
-- 串流分段與循環錄影
-- GStreamer 串流與影格取樣
+- Web 設計原則、間距與互動驗收
+- 來源註冊與解除分享
+- Laya 與 Qwen 分類服務
 - 模型準備與視覺服務驗證
-- 相機取樣與推論封裝
-- CV 異動與回放驗收
-- 來源註冊與解除分享
-- 平台操作與瀏覽器驗收
-- Laya Vision 權重和影像批次
-- JEV 分數門檻與五次推論靈敏度
-- Docker 啟動權限與 Snap 相容性
-- 雙路 Agent 控制及錄影下載
-- CV 異動與回放驗收
 - 服務安裝與模型檢查
-- 來源註冊與解除分享
-- GStreamer 串流與影格取樣
-- 本機 MediaMTX 設定
-- Laya 與 Qwen 分類服務
-- 來源註冊與解除分享
-- HLS 備用埠與同源代理
-- Web 設計原則、間距與互動驗收
-- 帳號及媒體契約測試
-- 相機取樣與推論封裝
-- Docker 啟動權限與 Snap 相容性
-- 登入、相機與服務端點
-- 分頁 CV 取樣與熱圖
-- 提示詞本機口述與語音測試
-- Laya 與 Qwen 分類服務
-- Web 設計原則、間距與互動驗收
-- 聚焦相機的連續變化熱圖
-- 個人 CV 異動寫入及時間軸
-- 無人值守的主機 CV
-- Web 設計原則、間距與互動驗收
-- 串流分段與循環錄影
-- GStreamer 串流與影格取樣
-- GStreamer 串流與影格取樣
-- 用戶端即時監控與多語介面
-- 個人錄影與容量管理
-- JEV 分數門檻與五次推論靈敏度
-- 相機取樣與推論封裝
-- 服務安裝與模型檢查
-- 服務、推論與控制日誌
 - 分頁焦點與最新推論結果
-- Laya Vision 權重和影像批次
-- 回放權限與儲存測試
-- VLM 單題提示詞與具名卡片
+- 私人 HTTPS 與 Tailscale 路由檢查
+- 來源註冊與解除分享
+- SigLIP 2 本機情境評分
+- Laya 與 Qwen 分類服務
+- HLS 備用埠與同源代理
+- 模型情境問題與自訂條件
+- 串流分段與循環錄影
+- HTTP 操作與事件契約
+- 模型準備與視覺服務驗證
+- Docker 相機裝置掛載
+- USB 熱插拔、插孔識別與多路影像擷取
+- Ollama 本機視覺能力與安裝
 - 用戶端即時監控與多語介面
+- VLM 單題條件與回覆判斷
+- Web 設計原則、間距與互動驗收
+- 共享狀態與主機回歸
+- Ollama 本機視覺能力與安裝
+- 介面語言、儲存與提示
+- VLM 單題條件與回覆判斷
+- JEV 分數門檻與五次推論靈敏度
+- 模型準備與視覺服務驗證
+- HLS 備用埠與同源代理
+- 相機取樣與推論封裝
+- MCP 工具與限時金鑰管理
+- 登入、相機與服務端點
+- 手機發布與前端互動驗證
+- 行動裝置與服務整合測試
+- SigLIP 2 本機情境評分
+- 影片回放與事件時間軸
+- Web 設計原則、間距與互動驗收
+- 相機快照、工作階段與用戶端契約
+- OpenCV 與相機測試替身
+- VLM 單題提示詞與具名卡片
+- Docker 啟動權限與 Snap 相容性
+- 聚焦相機的連續變化熱圖
+- 相機取樣與推論封裝
+- 本機視覺情境與模型回歸測試
+- Laya Vision 權重和影像批次
+- 登入、相機與服務端點
+- 本機 MediaMTX 設定
+- 模型準備與視覺服務驗證
+- 個人 CV 異動寫入及時間軸
+- 服務安裝與模型檢查
+- VLM 單題條件與回覆判斷
+- Agent 存取範圍與憑證撤銷
+- 行動裝置與服務整合測試
+- Laya Vision 權重和影像批次
+- 雙路 Agent 控制及錄影下載
+- 模型情境問題與自訂條件
 - Laya 運算裝置與效率測試
-- 隔離驗收站設定
-- 同步多來源回歸測試
-- CV 多時間差分與異動區間
-- SmolVLM 雙路推論及特徵傳遞
+- GStreamer 串流與影格取樣
+- Laya 與 Qwen 分類服務
+- CV 異動與回放驗收
+- 分頁 CV 取樣與熱圖
+- 來源註冊與解除分享
 - 黑箱測試站建立與清理
-- 每路分析模式、主機路由與相機設定
+- 提示詞本機口述與語音測試
+- Web 設計原則、間距與互動驗收
+- Web 設計原則、間距與互動驗收
+- CV 異動與回放驗收
+- 無人值守的主機 CV
+- 行動裝置與瀏覽器驗收
+- 用戶端即時監控與多語介面
+- Laya Vision 權重和影像批次
+- Laya 與 Qwen 分類服務
+- 影片回放與事件時間軸
+- 影片回放與事件時間軸
+- GStreamer 串流與影格取樣
+- 個人錄影與容量管理
+- 監控 Agent 權限、來源與錄影下載
+- Web 設計原則、間距與互動驗收
+- 隔離驗收站設定
+- Web 設計原則、間距與互動驗收
+- 模型準備與視覺服務驗證
+- Agent 存取範圍與憑證撤銷
+- CV 多時間差分與異動區間
+- 回放權限與儲存測試
+- HLS 備用埠與同源代理
+- 服務、推論與控制日誌
+- 私人 HTTPS 與 Tailscale 路由檢查
+- 行動裝置與服務整合測試
+- 登入、相機與服務端點
 - Web 設計原則、間距與互動驗收
 - 工具註冊
-- 私人 HTTPS 與 Tailscale 路由檢查
 - 模型準備與視覺服務驗證
-- CV 畫面變化與敏感度
-- 串流分段與循環錄影
-- OpenCV 與相機測試替身
-- OpenCV 與相機測試替身
-- Laya 與 Qwen 分類服務
-- 用戶端即時監控與多語介面
-- HTTP 操作與事件契約
-- 存取控制與回應遮蔽
-- Jetson、NVML 與系統資源取樣
+- 帳號及媒體契約測試
 - Laya 運算裝置與效率測試
-- Laya 與 Qwen 分類服務
-- Laya 與 Qwen 分類服務
-- 相機取樣與推論封裝
+- JEV 分數門檻與五次推論靈敏度
 - 來源註冊與解除分享
-- Jev 雲端同意與多相機授權
+- Laya 與 Qwen 分類服務
+- 多路架構與部署驗收
+- 用戶端即時監控與多語介面
+- 相機取樣與推論封裝
+- Laya 運算裝置與效率測試
+- 行動裝置與服務整合測試
+- 事件預覽與封存等待
 - Web 設計原則、間距與互動驗收
-- 情境分數圖與即時推論序號
 - 舊版 MediaMTX 使用者
 - Laya 與 Qwen 分類服務
-- HLS 備用埠與同源代理
+- HTTP 操作與事件契約
 - vLLM 啟動腳本
+- Jetson、NVML 與系統資源取樣
 - 操作確認與前置條件
-- HLS 備用埠與同源代理
-- 用戶端即時監控與多語介面
 - 舊版 MediaMTX 發布路徑
-- 模型準備與視覺服務驗證
+- HTTP 操作與事件契約
+- Docker 啟動權限與 Snap 相容性
 - SigLIP、Laya 與 Jev 影像判斷
-- 同步多來源回歸測試
+- 服務安裝與模型檢查
 - 舊版驗證排除動作
 - Web 設計原則、間距與互動驗收
 
@@ -202,25 +203,25 @@
 1. `平台驗收紀錄｜2026-12-28 Agent API、無人值守 CV 與平台回歸` - 199 edges
 2. `index.html · Server 主機監控控制台` - 135 edges
 3. `ANALYSIS.md · 影像分析與事件` - 132 edges
-4. `design · VLM Monitor 介面設計與驗收規範` - 119 edges
+4. `design · VLM Monitor 介面設計與驗收規範` - 120 edges
 5. `BDD 行為驗收矩陣｜B01 至 B63` - 107 edges
-6. `API.md · HTTP 與事件契約` - 98 edges
+6. `API.md · HTTP 與事件契約` - 101 edges
 7. `MODULES.md · 模組與修改入口` - 93 edges
-8. `AppState` - 77 edges
-9. `pathDefaults` - 71 edges
-10. `TESTING.md · 測試與循環驗證` - 70 edges
+8. `AppState` - 81 edges
+9. `TESTING.md · 測試與循環驗證` - 74 edges
+10. `pathDefaults` - 71 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `B16｜無麥克風、隱藏焦點與多語系版面` --conceptually_related_to--> `test_mobile_controls_have_keyboard_and_touch_feedback()`  [INFERRED]
-  spec/BDD.md → tests/unit/test_mobile_webui.py
-- `B38｜兩台相機獨立顯示確認事件、過期與暫停` --conceptually_related_to--> `test_reduced_motion_disables_nonessential_animation()`  [INFERRED]
-  spec/BDD.md → tests/unit/test_mobile_webui.py
 - `私人 HTTPS /join｜已核對網址才顯示 QR` --conceptually_related_to--> `test_qr_requires_active_share()`  [INFERRED]
   spec/CLIENT_NETWORK.md → tests/unit/test_workspace_settings.py
-- `B17｜媒體啟動、退避重啟與埠衝突` --conceptually_related_to--> `test_exited_relay_restarts_with_backoff_and_stops_only_its_own_process()`  [INFERRED]
-  spec/BDD.md → tests/behavior/test_media_runtime.py
-- `啟動前檢查 V4L2 字元裝置` --conceptually_related_to--> `devices`  [INFERRED]
-  spec/SERVICE.md → docker-compose.yml
+- `離線模型基準｜冷啟動 6971 ms，後 10 次中位數 421.5 ms` --conceptually_related_to--> `test_model_thread_budget_leaves_room_for_video()`  [INFERRED]
+  spec/ACCEPTANCE.md → tests/behavior/test_camera_pipeline.py
+- `容器透過 127.0.0.1:11434 呼叫主機 Ollama` --conceptually_related_to--> `OLLAMA_HOST`  [INFERRED]
+  spec/SERVICE.md → scripts/bootstrap-local.sh
+- `B38｜兩台相機獨立顯示確認事件、過期與暫停` --conceptually_related_to--> `test_reduced_motion_disables_nonessential_animation()`  [INFERRED]
+  spec/BDD.md → tests/unit/test_mobile_webui.py
+- `B30｜模型與文字快速切換，共用原直播並自動保存最後有效選擇` --conceptually_related_to--> `plan`  [INFERRED]
+  spec/BDD.md → tests/ui/settings-autosave.cjs
 
 ## Import Cycles
 - None detected.
@@ -230,6 +231,9 @@
 - **視覺、間距、互動三層優先級** — spec_design_priority, spec_design_apple_hig, spec_design_carbon, spec_design_ant_design [EXTRACTED 1.00]
 - **手機同源登入、發現相機、收送影像及釋放連線** — spec_ios_client_join, spec_ios_client_camera_directory, spec_ios_client_whep, spec_ios_client_whip, spec_ios_client_disconnect [EXTRACTED 1.00]
 - **兩種本機模型使用一次性恢復檔選擇保留推論間隔或立即續跑** — spec_runtime_resume_laya_once, spec_runtime_resume_smolvlm_once, spec_runtime_keep_timing, spec_runtime_resume_no_delay [EXTRACTED 1.00]
+- **監控與設定共用單題卡片、儲存具名卡片及套用條件** — spec_analysis_prompt_cards, static_index_prompt_library, static_index_profile_library, static_js_prompt_cards_promptcards, spec_api_prompt_cards, spec_analysis_prompt_store, spec_api_prompt_history, spec_bdd_b56 [INFERRED 0.95]
+- **雙路同輪配對、影像特徵分派、逐路結果與順序驗證** — spec_analysis_smolvlm_pair, src_services_analysis_analysisworker_round_pair, src_services_visual_decisions_evaluate_pair, scripts_smolvlm_model_classify_pair, spec_analysis_smolvlm_features, spec_api_source_results, spec_bdd_b53 [INFERRED 0.95]
+- **個人循環錄影額度調整、覆寫確認、重查與片段輪替** — static_index_recording_limit, spec_user_manual_recording_limit, spec_api_archive_capacity, spec_api_capacity_confirmation, spec_accounts_archive_recording_limit, spec_accounts_archive_limit_confirmation, spec_testing_recording_limit [INFERRED 0.95]
 - **可見分頁取樣、差分、分段、登入驗證及個人跨日回放** — spec_analysis_cv_sampling, spec_analysis_cv_absolute_difference, spec_analysis_cv_confirmation, spec_accounts_archive_cv_clock, spec_accounts_archive_cv_writes, spec_api_archive_motion, spec_accounts_archive_cv_validation, spec_accounts_archive_cv_storage, spec_accounts_archive_cv_replay [INFERRED 0.95]
 - **HLS 選埠、Compose 環境、媒體發布、來源網址、登入代理和公開轉送檢查** — scripts_check_ports_check_ports, docker_compose_environment_monitor_hls_port, src_services_media_runtime_start_media, src_server_source_urls, src_services_stream_gateway_proxy_hls, scripts_docker_tailnet, spec_bdd_b41 [INFERRED 0.95]
 - **同一批六情境 JPEG 的兩種模型與三種模擬來源負載** — spec_acceptance_multi_source_load, spec_acceptance_multi_source_scope, spec_acceptance_smolvlm_sources_1, spec_acceptance_smolvlm_sources_2, spec_acceptance_smolvlm_sources_3, spec_acceptance_vega_sources_1, spec_acceptance_vega_sources_2, spec_acceptance_vega_sources_3 [EXTRACTED 1.00]
@@ -242,527 +246,540 @@
 - **從同來源事件保存到兩頁確認、等待封存及連續回放** — spec_accounts_archive_loop_recording, spec_accounts_archive_event_evidence, spec_accounts_archive_event_review, spec_api_event_review, spec_api_review_pending, spec_api_review_continuity, static_index_event_review, static_archive_event_review [INFERRED 0.95]
 - **每路解說、主機與手機字幕及指定來源的通知狀態** — spec_analysis_source_descriptions, spec_api_source_description, spec_api_analysis_descriptions, spec_webui_experience_description_captions, spec_webui_experience_describe_controls, spec_user_manual_describe_recording, spec_bdd_b39 [INFERRED 0.95]
 - **分頁聚焦、各路分析模式、個人多路錄影與事件查詢** — spec_situation_room_source_identity, spec_situation_room_local_view, spec_situation_room_global_ai, spec_situation_room_account_recording, spec_situation_room_offline_fallback, spec_situation_room_event_timeline [INFERRED 0.95]
-- **監控與設定共用單題卡片、儲存具名卡片及套用條件** — spec_analysis_prompt_cards, static_index_prompt_library, static_index_profile_library, static_js_prompt_cards_promptcards, spec_api_prompt_cards, spec_analysis_prompt_store, spec_api_prompt_history, spec_bdd_b56 [INFERRED 0.95]
-- **雙路同輪配對、影像特徵分派、逐路結果與順序驗證** — spec_analysis_smolvlm_pair, src_services_analysis_analysisworker_round_pair, src_services_visual_decisions_evaluate_pair, scripts_smolvlm_model_classify_pair, spec_analysis_smolvlm_features, spec_api_source_results, spec_bdd_b53 [INFERRED 0.95]
-- **個人循環錄影額度調整、覆寫確認、重查與片段輪替** — static_index_recording_limit, spec_user_manual_recording_limit, spec_api_archive_capacity, spec_api_capacity_confirmation, spec_accounts_archive_recording_limit, spec_accounts_archive_limit_confirmation, spec_testing_recording_limit [INFERRED 0.95]
 
-## Communities (152 total, 28 thin omitted)
+## Communities (144 total, 16 thin omitted)
 
-### Community 0 - "JEV 分數門檻與五次推論靈敏度"
-Cohesion: 0.07
-Nodes (53): ANALYSIS.md · 影像分析與事件, 焦點相機在記憶體保留最近七次推論, 警報只依後端 active，分數圖不顯示歷史方格, 固定最近五次推論，每台相機、設定世代與情境獨立判斷, same_scores｜逐路比較全部啟用情境的連續同分筆數, score_threshold｜所有 JEV 相機及情境共用分數門檻, sequence｜逐路取得新推論才遞增, source_results｜逐路完成時間、模式、分數、耗時及觸發視窗 (+45 more)
-
-### Community 1 - "Ollama 本機視覺能力與安裝"
-Cohesion: 0.05
-Nodes (61): 新增 Ollama 本機視覺模型｜目錄、模型名稱與明確切換, health(), --actions-only｜安裝、切換、麥克風、通知、QR、相機與匯出恢復, 安裝界線｜Ollama 0.21.0 試用 Qwen3.5 0.8B 回覆 412, 瀏覽器下載 Qwen3.5 0.8B 後手動切換, 操作恢復回歸｜258 項離線 Python 測試及 4 組前端測試, install｜本機 JEV 或 Ollama 安裝, GET／POST /api/settings/ollama/install｜Ollama 預設倉庫的本機模型 (+53 more)
-
-### Community 2 - "模型準備與視覺服務驗證"
+### Community 0 - "Web 設計原則、間距與互動驗收"
 Cohesion: 0.06
-Nodes (26): enable(), serve(), digest(), fetch(), install(), test_camera_thread(), verify_gst_latency(), verify_latency() (+18 more)
+Nodes (59): 分析字幕預設開啟並保存於 temp/analysis-settings.json, VLM direct｜首次 YES 建立事件，連續 YES 決定通知, POST /api/analysis/config｜連續分析、每輪等待、字幕及 VLM 通知次數, B59｜預設分析字幕、關閉偏好保存及連續 YES 通知範圍, 通知前的連續 YES 次數與分析字幕偏好, 設定 → 分析模式｜VLM 與 JEV 共用連續分析和每輪等待, 啟用簡訊或 Webhook 的 VLM 條件監控才顯示連續 YES 次數, on_stream_chunk() (+51 more)
 
-### Community 3 - "行動裝置與服務整合測試"
-Cohesion: 0.05
-Nodes (29): SERVICE_BIND, docker-service.sh script, install-media.sh script, MTX_MOQ, start-local.sh script, ArchiveCapture 共享同源取幀, ACCOUNTS_ARCHIVE.md · 帳號、循環錄影與事件回放, ArchiveCapture 共用遠端取樣與個人錄影 (+21 more)
+### Community 1 - "遠端影格取樣、串流與行動裝置整合測試"
+Cohesion: 0.07
+Nodes (12): test_camera_thread(), verify_gst_latency(), verify_latency(), prepare_capture(), scene_change(), scene_signature(), get_audio_devices(), fresh() (+4 more)
 
-### Community 4 - "Web 設計原則、間距與互動驗收"
-Cohesion: 0.05
-Nodes (62): CV 時序比對｜ui-temporal-20261227/comparison.png, 歷史紀錄｜按區選取背景特徵與水平垂直平移補償, 歷史紀錄｜約 2 秒、至少 7 次不同時間的穩定取樣, 歷史紀錄｜校正取樣的連續性與中斷處理, 歷史紀錄｜淨空畫面、靜止物件與近距離遮擋限制, 歷史紀錄｜校正期間的狀態、空白讀值與暫停警報, 歷史紀錄｜6 × 4 分區的鏡頭轉向判定, 歷史紀錄｜CV 浮動基準與轉向校正驗收 (+54 more)
+### Community 2 - "JEV 分數門檻與五次推論靈敏度"
+Cohesion: 0.08
+Nodes (46): applyProfile 範例｜SmolVLM 人物與煙霧 65%、五次命中三次, ANALYSIS.md · 影像分析與事件, 固定最近五次推論，每台相機、設定世代與情境獨立判斷, same_scores｜逐路比較全部啟用情境的連續同分筆數, score_threshold｜所有 JEV 相機及情境共用分數門檻, sequence｜逐路取得新推論才遞增, 確認事件時回溯視窗內最早命中, 後端負責計數，前端只呈現結果 (+38 more)
 
-### Community 5 - "共享狀態與主機回歸"
-Cohesion: 0.05
-Nodes (47): 最新影格與共享解碼｜避免排隊及重複解碼, B07｜模型發現一致且手機快照排除敏感資料, 查詢入口｜AnalysisWorker、SigLIP、WHEP 與 AppState, USB 擷取、遠端影格與編碼, AnalysisThread, emit_inference_stream_update(), get_frame_for_selected_source(), public_status() (+39 more)
-
-### Community 6 - "舊版 MediaMTX 路徑預設"
+### Community 3 - "舊版 MediaMTX 路徑預設"
 Cohesion: 0.03
 Nodes (71): pathDefaults, fallback, maxReaders, overridePublisher, playback, record, recordDeleteAfter, recordFormat (+63 more)
 
-### Community 7 - "舊版 MediaMTX 全域設定"
+### Community 4 - "舊版 MediaMTX 全域設定"
 Cohesion: 0.03
 Nodes (69): api, apiAddress, authHTTPAddress, authJWTJWKS, authMethod, encryption, hls, hlsAddress (+61 more)
 
-### Community 8 - "平台操作驗收步驟"
-Cohesion: 0.05
-Nodes (67): playbackSample(), accessible(), args, assert, attempts, base, button(), capture() (+59 more)
+### Community 5 - "多路推論、畫面解說與事件錄影"
+Cohesion: 0.07
+Nodes (29): describe｜VLM 畫面解說、獨立問題與逐路字幕, 單次分析只取主機指定來源, 各相機最新一次完整解說與字幕, GET／POST /api/settings/decisions｜模式、情境、問題與快速編輯, 解說問題 question｜省略沿用、空字串重設, source_results[source_id].description｜每台相機最多 4000 字, B39｜逐路解說不因 YES 或音量觸發，切回監控復原, VLM 解說模式僅顯示錄影 (+21 more)
 
-### Community 9 - "Web 設計原則、間距與互動驗收"
-Cohesion: 0.05
-Nodes (57): 明暗影片與狀態可及性驗收, P3 Ant Design 僅補充元件行為與回饋, Ant Design · Data display, Ant Design · Feedback, Ant Design · Layout, P1 Apple HIG 視覺與無障礙, Apple Hig · Accessibility, Apple Hig · Color (+49 more)
+### Community 6 - "事件預覽與封存等待"
+Cohesion: 0.10
+Nodes (48): B43｜封存前點選、取消等待、預約播放或僅看預覽, 兩次實機觸發各跨三段｜前後各 10 秒，解碼 600 幀, 重啟後 16.033 秒錄影缺口｜區間分開，查詢空檔無錯配, 本機自訂事件離線回放｜4 個樣本、1.30 秒，前後各 10 秒，跨三段解碼 639 幀, 16:04:44 自訂事件 31.66 秒、22 個達標樣本｜跨 6 段解碼 1,550 幀, 存好後自動播放｜預約、靜音預覽與尾段等待, 封存等待｜每秒重查，目標終點後留 15 秒，最多約 27 秒, 監控與個人事件共用 review｜trigger、start、end、clips 與 frame (+40 more)
 
-### Community 10 - "模型情境問題與自訂條件"
+### Community 7 - "平台操作驗收步驟"
+Cohesion: 0.05
+Nodes (60): auditProblems(), playbackSample(), accessible(), args, assert, attempts, base, button() (+52 more)
+
+### Community 8 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.05
+Nodes (53): 2026-12-27 合成畫面｜監控動效與 CV 疊圖示範, 離線規格搜尋、完整圖譜和合成示範, 明暗影片與狀態可及性驗收, P3 Ant Design 僅補充元件行為與回饋, Ant Design · Data display, Ant Design · Feedback, Ant Design · Layout, P1 Apple HIG 視覺與無障礙 (+45 more)
+
+### Community 9 - "分析類別、模型與即時設定"
+Cohesion: 0.10
+Nodes (51): 本機條件切換確認｜711 ms，複測 707 ms, 直播中切換模型｜同一播放器與目前生效設定, 管理員 POST /api/settings/profile｜整組套用, B10｜分析忙碌或引擎不可用時保留原設定, B30｜模型與文字快速切換，共用原直播並自動保存最後有效選擇, 點模型名稱進入分析模式，保留直播與自動套用, 保留原直播與啟停控制，切換中標出目前生效組合, 管理員依 CV、VLM 或 JEV 分層設定並自動更新 (+43 more)
+
+### Community 10 - "共享狀態與主機回歸"
+Cohesion: 0.05
+Nodes (40): 最新影格與共享解碼｜避免排隊及重複解碼, 查詢入口｜AnalysisWorker、SigLIP、WHEP 與 AppState, USB 擷取、遠端影格與編碼, AnalysisThread, build_status_payload(), emit_inference_stream_update(), get_frame_for_selected_source(), put_latest() (+32 more)
+
+### Community 11 - "GStreamer 串流與影格取樣"
+Cohesion: 0.05
+Nodes (12): get_shared_state(), run(), __init__(), run(), get_cached_metrics(), show_stats(), sync_sound_thread(), SoundDetectionThread (+4 more)
+
+### Community 12 - "事件時間軸、縮放與回放"
+Cohesion: 0.11
+Nodes (47): 區間亮邊｜先逐事件判斷已封存影片交集再聚合, API.md · HTTP 與事件契約, GET /api/monitor/timeline｜管理員按來源查詢至多七天的觸發區間, 所有相機｜逐路查詢 mode=all 並合併 AI 與個人 CV, GET /api/monitor/timeline/cameras｜歷史來源 ID, 監控時間軸 footage｜帳號與相機可回放的連續區間, GET /api/monitor/timeline｜主機區間 video 與分頁 footage, B48｜時間軸縮放錨點與區間錄影亮邊 (+39 more)
+
+### Community 13 - "影片回放與事件時間軸"
 Cohesion: 0.08
-Nodes (49): AI 智能監控開關、監控流光與警報紅框, getSettings、setCameraMode 與 applyProfile｜核對來源及版本, control｜監控、模型、提示詞與主機 CV, applyProfile 範例｜SmolVLM 人物與煙霧 65%、五次命中三次, setMonitoring 與 triggerInference｜以新完成時間或日誌驗證, describe｜VLM 畫面解說、獨立問題與逐路字幕, TypeSafe Jev 影像預覽與 jev_image_choice, 排程、決策、引擎與提示詞持久化 (+41 more)
+Nodes (45): 錄影與權限回歸｜隔離 ARM64 161 項及 Node.js 15 項通過, 兩頁隔離 Chromium 回放驗收｜Docker 179 項、Node 15 項通過, 先前 22 時 Chromium 回放驗收｜跨段、調速與按需開啟事件, 時間軸驗收｜Docker 176 項、Node 15 項及隔離 Chromium 操作, 同來源 AI 事件｜每批 50 筆摘要，選取才載入單筆明細與截圖, GET /api/archive/event/{event_id}｜選取後取得單筆證據與 review, B22｜跨段循環播放、停錄尾段解碼和帳號隔離, B23｜事件列、鍵盤或標記選取後才取單筆明細與截圖 (+37 more)
 
-### Community 11 - "事件時間軸、縮放與回放"
-Cohesion: 0.11
-Nodes (55): 區間亮邊｜先逐事件判斷已封存影片交集再聚合, API.md · HTTP 與事件契約, GET /api/monitor/timeline｜管理員按來源查詢至多七天的觸發區間, 所有相機｜逐路查詢 mode=all 並合併 AI 與個人 CV, GET /api/monitor/timeline/cameras｜歷史來源 ID, GET /api/monitor/timeline/<id>｜單筆明細、下一筆 ID 與 review, 監控時間軸 footage｜帳號與相機可回放的連續區間, /archive?source_id=...&at=...｜依本地日期定位帳號自己的錄影 (+47 more)
+### Community 14 - "行動裝置與服務整合測試"
+Cohesion: 0.09
+Nodes (10): ACCOUNTS_ARCHIVE.md · 帳號、循環錄影與事件回放, ARCHITECTURE.md · 系統架構, 帳號、錄影容量、循環分段與回放模組, MODULES.md · 模組與修改入口, PROJECT_MAP.md · VLM Monitor 專案導覽, 系統 GPU 與 Laya 效率入口, 自訂提示、畫面解說、模型安裝與串流分流入口, 帳號、錄影、回放和匯出入口 (+2 more)
 
-### Community 12 - "分析類別、模型與即時設定"
+### Community 15 - "HTTP 操作與事件契約"
+Cohesion: 0.09
+Nodes (47): 先前 22 時錄影更新｜SQLite 與串流正常，當輪正式錄影關閉, 先前 22 時回放驗收｜實體 iPhone、長期滿碟及突發斷電復原待測, 同帳號逐路開啟錄影，可同時錄製多台相機, GET /api/archive 與 POST /api/archive/config｜帳號、來源和錄影模式, GET /api/archive/frame/{frame_id} 與 UTC 日非同步縮時匯出, GET /api/archive/recording｜依來源列出 recordings, 主機首屏監控與多路影像, 多路共用帳號容量，無聲循環影片須封存後才能播放 (+39 more)
+
+### Community 16 - "帳號及媒體契約測試"
+Cohesion: 0.10
+Nodes (35): B05｜心跳不等於媒體就緒｜409 與 503, B06｜不合法的發布註冊應拒絕, B07｜模型發現一致且手機快照排除敏感資料, scrape_web_page(), active_image_provider(), admin(), anonymous(), check_contract() (+27 more)
+
+### Community 17 - "個人錄影與容量管理"
+Cohesion: 0.10
+Nodes (12): 儲存用量單次掃描｜中位數 106.73 ms 降至 26.02 ms, 帳號與來源複合主鍵、獨立錄影寫入器與共用容量, 依 UTC 日期匯出取樣影格的 12 fps 縮時 MP4 與 JSON, MediaMTX → FFmpeg 串流複製 → 個人 Archive 封閉片段, B15｜容量限制、硬連結去重及來源隔離, Archive, StorageFull, Recorders (+4 more)
+
+### Community 18 - "JEV 背景安裝與狀態回報"
+Cohesion: 0.10
+Nodes (30): Installer, WeightProgress, GET／POST /api/settings/decision-install｜管理員本機判斷模型安裝, 安裝狀態｜idle、running、failed、ready, B46｜本機 JEV 安裝進度、重試與明確選用, 分析分類上方的安裝工作區, 設定頁安裝本機判斷模型｜使用者級 systemd 服務, 安裝並啟動｜全主機同時一件背景工作 (+22 more)
+
+### Community 19 - "桌機 GPU 監測與主機分類器設定"
+Cohesion: 0.09
+Nodes (27): NVIDIA_DRIVER_CAPABILITIES, NVIDIA_VISIBLE_DEVICES, environment, runtime, services, llm-monitor, 原監控容器 GPU 為 null｜Orin 的 nvidia-smi 使用率為 N/A, Jetson GPU 整機取樣｜24 對讀值的絕對差中位數 0.75 個百分點 (+19 more)
+
+### Community 20 - "SmolVLM CUDA 裝置與原生精度"
 Cohesion: 0.12
-Nodes (44): 本機情境模型、VLM 問題與安裝就緒確認, 直播中切換模型｜同一播放器與目前生效設定, /api/settings/engine 與 /api/models/vision, 管理員 POST /api/settings/profile｜整組套用, B30｜模型與文字快速切換，共用原直播並自動保存最後有效選擇, 停用計分、編輯或移除自訂情境, 點模型名稱進入分析模式，保留直播與自動套用, 保留原直播與啟停控制，切換中標出目前生效組合 (+36 more)
+Nodes (31): classify(), classify_pair(), connect_image_features(), _image(), load(), _questions(), Laya Vision / SmolVLM 第六題｜暖機中位 0.396 秒，出現分數 70.16, 多來源推論負載｜1、2、3 路離線 JPEG 各 24 輪 (+23 more)
 
-### Community 13 - "HTTP 操作與事件契約"
-Cohesion: 0.05
-Nodes (50): keys(), capacity(), download(), motion(), recording(), status(), thumbnail(), rewrite_location() (+42 more)
-
-### Community 14 - "事件預覽與封存等待"
-Cohesion: 0.11
-Nodes (33): B43｜封存前點選、取消等待、預約播放或僅看預覽, 存好後自動播放｜預約、靜音預覽與尾段等待, 封存等待｜每秒重查，目標終點後留 15 秒，最多約 27 秒, GET /api/archive/playback｜loop_recording 與 server_time, B43｜短事件封存中可關閉或選擇存好後播放, intervals.js｜分頁內按相機保留最多 4096 段, node tests/ui/intervals.cjs｜短事件封存與等待, 存好後自動播放｜Play when ready (+25 more)
-
-### Community 15 - "模型準備與視覺服務驗證"
-Cohesion: 0.09
-Nodes (15): main(), digest(), install(), 排程、影像模式與外部模型介面, backend_name(), create_inference_client(), default_model(), VLLMClient (+7 more)
-
-### Community 16 - "VLM 單題條件與回覆判斷"
-Cohesion: 0.13
-Nodes (43): 快速切換五項至三項｜時間軸垂直位移 0 px, 自訂情境第六欄｜隔離瀏覽器流程與 320 px 時間軸位移 0, 舊版手動套用驗收｜分層設定、還原、重試與重新載入, 1440 與 390 寬度驗證｜VLM 單題提示詞、解說和模型入口, 視窗版圖表驗收｜1440、390、320 px 時間軸位移均為 0 px, 分數柱只顯示當次 present 分數乘以 100, B31｜情境重算時分布圖、明細與時間軸位置固定, B33｜具名情境確認、重載、停用、改名與移除 (+35 more)
-
-### Community 17 - "桌機 GPU 監測與主機分類器設定"
-Cohesion: 0.09
-Nodes (29): NVIDIA_DRIVER_CAPABILITIES, NVIDIA_VISIBLE_DEVICES, environment, runtime, services, llm-monitor, 2026-12-25 GPU 與 Laya 更新驗證｜Docker 171 項、Node 三組及隔離 Chromium 監控介面通過, 原監控容器 GPU 為 null｜Orin 的 nvidia-smi 使用率為 N/A (+21 more)
-
-### Community 18 - "Web 設計原則、間距與互動驗收"
+### Community 21 - "Web 設計原則、間距與互動驗收"
 Cohesion: 0.06
 Nodes (33): 卡片邊界差最多 1 CSS px, Carbon 13 級間距 2–160 px, 命中與未命中共用色票及文字形狀, 操作區中心、邊緣與四個導覽入口檢查, 提示收起與對話框焦點復原, 每輪修改與驗收方法, Apple 文字角色與繁中字體, 介面修改前核對設計規範與驗收紀錄 (+25 more)
 
-### Community 19 - "Laya 與 Qwen 分類服務"
-Cohesion: 0.12
-Nodes (37): 平台驗收紀錄｜2026-12-28 Agent API、無人值守 CV 與平台回歸, 先前 57 段｜寶寶 60 × 2，無已確認哭鬧正例，誤報 1/55, 既有室內雜物情境｜45 × 3，保留 30 秒合併, 探索性人工檢視｜人 70 × 2，命中 12/14, 探索性人工檢視｜寵物 50 × 2，命中 2/6 升至 3/6, FIRESENSE 原始資料說明與 Kaggle 資料鏡像, FIRESENSE 與一般畫面｜57 段、837 張影格的 SmolVLM 六題評估, 火焰 70 × 2 改為 67 × 2｜調參組 6/7 升至 7/7，保留組維持 4/4 (+29 more)
-
-### Community 20 - "Agent 存取範圍與憑證撤銷"
-Cohesion: 0.13
-Nodes (39): download(), execute(), post(), serve(), call_tool(), list_tools(), tools_for(), verify() (+31 more)
-
-### Community 21 - "來源註冊與解除分享"
-Cohesion: 0.08
-Nodes (27): 失聯約 30 秒後離線與 AI 退回主機, agx-local、camera 與遠端 ID 對應, client_network(), ensure_selected_source_thread(), ensure_valid_selected_source(), get_sources(), handle_connect(), handle_disconnect() (+19 more)
-
-### Community 22 - "HLS 備用埠與同源代理"
-Cohesion: 0.11
-Nodes (28): MONITOR_HLS_PORT, check_port(), check_ports(), 主機 HLS 18888｜MediaMTX v1.21.1 與 Flask 代理回 200, GET /proxy/hls/{path}/index.m3u8｜已登入工作階段, 同源 WHEP、WHIP 與 HLS 代理, B41｜HLS 從 8888 改用 18888、沿用與衝突處理, Docker 啟動權限與 HLS 備用埠｜實作及測試 (+20 more)
-
-### Community 23 - "回放權限與儲存測試"
+### Community 22 - "來源註冊與解除分享"
 Cohesion: 0.10
-Nodes (30): 720p30 H.264 實測｜兩段 10 秒正片與 0.27 秒停錄尾段, 新增 9 與 10 個片段共 45.44 MiB｜當時碼率估約 48 分鐘, MediaMTX 與 FFmpeg 實測｜H.264／MP4、VP8／WebM 和停錄尾段可解碼, 真實 FFmpeg 分段器｜H.264 及 VP8 各兩段 4 秒與可解碼短尾段, 先前 22 時回放驗收｜實體 iPhone、長期滿碟及突發斷電復原待測, FFmpeg 目標分段 4 秒｜下一個關鍵影格決定邊界, 循環錄影｜H.264 存 MP4，VP8、VP9、AV1 存 WebM, 帳號與來源複合主鍵、獨立錄影寫入器與共用容量 (+22 more)
+Nodes (34): agx-local、camera 與遠端 ID 對應, _change_source(), disconnect_source(), emit_sources_update(), ensure_selected_source_thread(), ensure_valid_selected_source(), get_sources(), heartbeat_source() (+26 more)
 
-### Community 24 - "影片回放與事件時間軸"
+### Community 23 - "Laya 與 Qwen 分類服務"
+Cohesion: 0.15
+Nodes (34): 平台驗收紀錄｜2026-12-28 Agent API、無人值守 CV 與平台回歸, 先前 57 段｜寶寶 60 × 2，無已確認哭鬧正例，誤報 1/55, 既有室內雜物情境｜45 × 3，保留 30 秒合併, 探索性人工檢視｜人 70 × 2，命中 12/14, 探索性人工檢視｜寵物 50 × 2，命中 2/6 升至 3/6, FIRESENSE 原始資料說明與 Kaggle 資料鏡像, FIRESENSE 與一般畫面｜57 段、837 張影格的 SmolVLM 六題評估, 火焰 70 × 2 改為 67 × 2｜調參組 6/7 升至 7/7，保留組維持 4/4 (+26 more)
+
+### Community 24 - "模型準備與視覺服務驗證"
+Cohesion: 0.10
+Nodes (17): main(), main(), worker_stats(), main(), 離線模型基準｜冷啟動 6971 ms，後 10 次中位數 421.5 ms, 排程、影像模式與外部模型介面, benchmark_decisions 離線 SigLIP 2 基準, benchmark_laya.py --repeat 3｜隔離 Laya 工作程序與合成 JPEG (+9 more)
+
+### Community 25 - "服務安裝與模型檢查"
+Cohesion: 0.09
+Nodes (30): README · VLM Monitor 快速入門, 首次啟動｜./run.sh 選 w 與 docker-first --dry-run, Docker 安裝、USB 相機與本機首次設定, 模型選擇｜./run.sh models、menu p 與 --dry-run, CV、直接讀圖、兩階段文字分類與畫面解說, 選用 Jev 圖像、Ollama、vLLM 與 Qwen 分類, 預設本機 SigLIP 2 情境比對, OLLAMA_HOST (+22 more)
+
+### Community 26 - "分頁焦點與最新推論結果"
 Cohesion: 0.12
-Nodes (29): 兩次實機觸發各跨三段｜前後各 10 秒，解碼 600 幀, 兩頁隔離 Chromium 回放驗收｜Docker 179 項、Node 15 項通過, 先前 22 時 Chromium 回放驗收｜跨段、調速與按需開啟事件, 本機自訂事件離線回放｜4 個樣本、1.30 秒，前後各 10 秒，跨三段解碼 639 幀, 16:04:44 自訂事件 31.66 秒、22 個達標樣本｜跨 6 段解碼 1,550 幀, 同來源 AI 事件｜每批 50 筆摘要，選取才載入單筆明細與截圖, GET /api/archive/event/{event_id}｜選取後取得單筆證據與 review, 監控與個人事件共用 review｜trigger、start、end、clips 與 frame (+21 more)
-
-### Community 25 - "HTTP 操作與事件契約"
-Cohesion: 0.13
-Nodes (34): 先前 22 時錄影更新｜SQLite 與串流正常，當輪正式錄影關閉, 同帳號逐路開啟錄影，可同時錄製多台相機, record｜自己的逐路錄影設定與每日匯出, 關閉單路、全站暫停與停止錄影分開處理, getWriters 與 setRecording｜驗證逐路循環錄影寫入, GET /api/archive/recording｜依來源列出 recordings, B29｜錄影與分析切換、跨分頁 409 和失敗復原, 主機首屏監控與多路影像 (+26 more)
-
-### Community 26 - "Docker 相機裝置掛載"
-Cohesion: 0.05
-Nodes (37): ALLOW_JEV_IMAGES, ANALYSIS_MODE, ARCHIVE_MIN_FREE_MB, ARCHIVE_QUOTA_MB, ARCHIVE_RETENTION_DAYS, ARCHIVE_TOTAL_MB, AUTH_ALLOWED_EMAILS, AUTH_PUBLIC_URL (+29 more)
+Nodes (32): 分頁聚焦、逐路分析模式與個人多路錄影, camera-modes.json｜按來源保存模式，共用情境與排程, POST /api/settings/camera-mode｜來源、版本及模式, source_results｜每路取樣、完成時間、速度與推論結果, B51｜USB 與手機逐路切換、焦點結果、FPS 與毫秒數, B52｜同帳號雙路錄影、所有相機分列與獨立停錄, P11｜逐路模式、焦點結果與推論速度、所有相機事件分列, 管理員按相機設定 CV、VLM、JEV 或關閉 (+24 more)
 
 ### Community 27 - "私人 HTTPS 與 Tailscale 路由檢查"
-Cohesion: 0.15
-Nodes (26): activate_ice(), matches(), configure(), enable_serve(), 舊埠公開轉送風險｜改用 15050 與 18889, GET /api/share 及 /api/share/qr.svg, CLIENT_NETWORK · 手機連線與 WebRTC, 監控中更新 MediaMTX 的 WebRTC 監聽位址 (+18 more)
+Cohesion: 0.14
+Nodes (28): activate_ice(), matches(), configure(), enable_serve(), 舊埠公開轉送風險｜改用 15050 與 18889, GET /api/share 及 /api/share/qr.svg, CLIENT_NETWORK · 手機連線與 WebRTC, 監控中更新 MediaMTX 的 WebRTC 監聽位址 (+20 more)
 
-### Community 28 - "Web 設計原則、間距與互動驗收"
-Cohesion: 0.13
-Nodes (33): microphone-help｜音訊裝置選擇與狀態回饋, 儲存 Twilio、Webhook 與通知冷卻設定, 主機相機與音訊裝置選擇, analysisOptions(), applyPromptText(), dbToPercent(), debounce(), deviceChecks (+25 more)
+### Community 28 - "來源註冊與解除分享"
+Cohesion: 0.06
+Nodes (27): api(), assets(), demo_account(), page(), qr(), status(), route(), 隔離測試站與合成資料 (+19 more)
 
 ### Community 29 - "SigLIP 2 本機情境評分"
-Cohesion: 0.13
-Nodes (22): main(), Docker 預設 SigLIP 2，區分 parallel_decision 與 Jev, bundled_status(), classify(), classify_bundled(), local_url(), status(), encoder() (+14 more)
-
-### Community 31 - "JEV 背景安裝與狀態回報"
-Cohesion: 0.13
-Nodes (25): Installer, GET／POST /api/settings/decision-install｜管理員本機判斷模型安裝, 安裝狀態｜idle、running、failed、ready, B46｜本機 JEV 安裝進度、重試與明確選用, 分析分類上方的安裝工作區, 設定頁安裝本機判斷模型｜使用者級 systemd 服務, 安裝並啟動｜全主機同時一件背景工作, 本機判斷模型與外部服務的前置條件 (+17 more)
-
-### Community 32 - "SigLIP 2 本機情境評分"
 Cohesion: 0.12
-Nodes (24): JEV｜多情境判斷類別, ollama_laya｜視覺觀察與 Ollama Laya 文字判斷, parallel_decision｜視覺模型與獨立 Qwen2.5 文字分類器, SigLIP 2 B/16 本機 siglip2 與 image_text_ensemble, AnalysisWorker 依來源套用模型與主機共用情境, AnalysisWorker、SigLIP 2 與 Jev 入口, 自訂提示、畫面解說、模型安裝與串流分流入口, 管理員新增本機 Ollama 視覺模型，明確選取才切換 (+16 more)
+Nodes (22): main(), AnalysisWorker、SigLIP 2 與 Jev 入口, Docker 預設 SigLIP 2，區分 parallel_decision 與 Jev, analyze_frame(), custom_definitions(), validate_results(), classify(), encoder() (+14 more)
 
-### Community 33 - "MCP 工具與限時金鑰管理"
+### Community 30 - "Laya 與 Qwen 分類服務"
 Cohesion: 0.11
-Nodes (12): classifier(), main(), manage(), origin(), share_status(), authenticate_agent(), route_path(), model_name() (+4 more)
+Nodes (20): classify(), load(), Request, unload(), CameraPair, classify(), classify_text(), dispatch() (+12 more)
 
-### Community 34 - "模型情境問題與自訂條件"
-Cohesion: 0.15
-Nodes (25): 具名自訂情境｜穩定 ID、顯示名稱與可觀察條件, image_questions｜依本機影像模型選擇情境問句, 管理員核對所選模型實際使用的問題, POST /api/settings/profile 的 custom_scenarios 定義, GET /api/settings/decisions｜唯讀 image_questions, B36｜核對 SmolVLM 和 Vega 實際問句與自訂條件, 情境問題單元測試｜模型專用問法與自訂原文, Chromium 分層設定測試｜模型切換與實際問句 (+17 more)
-
-### Community 35 - "用戶端即時監控與多語介面"
-Cohesion: 0.17
-Nodes (31): SITUATION_ROOM · 多相機工作台, 分頁獨立播放與放大, 切換分頁與縮圖訂閱管理, 觀看分頁只呈現主機聚焦鏡頭的狀態, 主機與手機按相機顯示畫面解說字幕, 多相機總覽、放大觀看與 HLS 相容模式, focused-view｜放大觀看與播放設定, playback() (+23 more)
-
-### Community 36 - "服務安裝與模型檢查"
-Cohesion: 0.12
-Nodes (24): README · VLM Monitor 快速入門, 首次啟動｜./run.sh 選 w 與 docker-first --dry-run, Docker 安裝、USB 相機與本機首次設定, 模型選擇｜./run.sh models、menu p 與 --dry-run, CV、直接讀圖、兩階段文字分類與畫面解說, 選用 Jev 圖像、Ollama、vLLM 與 Qwen 分類, Tailscale 掃碼、WHEP 觀看與 WHIP 分享, run.sh script (+16 more)
-
-### Community 37 - "帳號及媒體契約測試"
-Cohesion: 0.11
-Nodes (23): 模擬私人 HTTPS 與實際 QR 解碼, B04｜私人 QR 只提供 /join，無合格網址回 409, B05｜心跳不等於媒體就緒｜409 與 503, active_image_provider(), anonymous(), consistent_provider(), decode(), fallback() (+15 more)
-
-### Community 38 - "來源註冊與解除分享"
-Cohesion: 0.07
-Nodes (21): connect_image_features(), route(), client_join(), get_audio_devices_list(), get_current_prompt(), get_metrics(), get_prompt_history(), get_public_urls() (+13 more)
-
-### Community 39 - "VLM 單題提示詞與具名卡片"
-Cohesion: 0.18
-Nodes (25): VLM direct｜監控和設定共用單題提示詞卡片, PromptStore｜具名卡片、現用提示與最近 50 題分開保存, POST /api/prompt/cards｜管理員新增、編輯或移除具名卡片, 提示詞 API｜取得現用條件、歷史與管理員的具名卡片, B56｜YES / NO 內建、具名、近期卡片與跨頁條件同步, VLM 自訂提示與歷史內容, JEV 新增並啟用情境，VLM 則新增單題卡片, YES / NO 五張內建提示卡與下一輪套用 (+17 more)
-
-### Community 40 - "登入、相機與服務端點"
-Cohesion: 0.07
-Nodes (22): init_accounts(), headers(), info(), login(), logout(), setup(), register_client_api(), site() (+14 more)
-
-### Community 41 - "影片回放與事件時間軸"
-Cohesion: 0.11
-Nodes (17): DEMO_ASSETS · 合成場景與文件截圖, Playwright 中文介面截圖與獨立預覽, 虛構客廳人寵與廚房火煙畫面, main(), main(), worker_stats(), api(), assets() (+9 more)
-
-### Community 42 - "介面語言、儲存與提示"
-Cohesion: 0.21
-Nodes (27): B45｜繁中瀏覽器首次顯示英文，切換後重整及跨頁同步, B45｜初始英文、跨分頁翻譯、偏好保存與英文 Docker 引導, 版面、語系與文案｜共用樣式、i18n.js、locales.js, P10｜初始英文介面、繁中與英文偏好及主機啟動引導, ./run.sh up --dry-run｜英文啟動引導與唯讀預覽, vision-browser.cjs --locale-only｜語言、儲存及跨分頁更新, 切換語言｜初始英文、瀏覽器儲存與同源分頁同步, 四語同步、鍵盤操作與可及性人工檢查 (+19 more)
-
-### Community 43 - "Laya Vision 權重和影像批次"
-Cohesion: 0.15
-Nodes (20): batched_reader(), fuse_patch_projection(), forward(), __init__(), load(), 同圖批次與線性投影回歸｜兩幅合成圖最大分數差約 0.93 個百分點, 合成圖獨立程序｜冷啟 21.565 秒，暖機五項 1.075 秒、單項 0.472 秒, Jetson 自訂第六題｜紅色矩形合成影像與五項內建情境 (+12 more)
-
-### Community 44 - "Laya 與 Qwen 分類服務"
-Cohesion: 0.16
-Nodes (20): classify(), Request, CameraPair, classify(), classify_text(), dispatch(), ImageRequest, laya() (+12 more)
-
-### Community 45 - "個人錄影與容量管理"
-Cohesion: 0.16
-Nodes (7): 儲存用量單次掃描｜中位數 106.73 ms 降至 26.02 ms, B15｜容量限制、硬連結去重及來源隔離, Archive, StorageFull, archive_usage(), test_archive_quota_includes_export_links_and_ignores_symlinks(), test_low_disk_blocks_regular_trigger_and_export()
-
-### Community 46 - "Laya 運算裝置與效率測試"
-Cohesion: 0.10
-Nodes (10): OllamaClient, get_shared_state(), run(), __init__(), get_backend(), run(), get_cached_vision_models(), show_stats() (+2 more)
-
-### Community 47 - "SmolVLM CUDA 裝置與原生精度"
+### Community 31 - "HLS 備用埠與同源代理"
 Cohesion: 0.13
-Nodes (20): classify(), classify_pair(), _image(), load(), _questions(), HF_HOME, start-decision.sh script, Laya Vision / SmolVLM 第六題｜暖機中位 0.396 秒，出現分數 70.16 (+12 more)
+Nodes (25): configure_monitor_privileges(), docker-access.sh script, 調整限制時序後容器 healthy，USB、MediaMTX 與 SigLIP 2 就緒, 2026-12-28｜Docker 啟動與相機串流驗收, 主機 HLS 18888｜MediaMTX v1.21.1 與 Flask 代理回 200, docker-default｜UID 1000、NoNewPrivs=1 與零有效 capabilities, Snap Docker 29.10.0｜AppArmor 拒絕 docker-init，退出碼 255, B17｜媒體啟動、退避重啟與埠衝突 (+17 more)
 
-### Community 48 - "影片回放與事件時間軸"
-Cohesion: 0.22
-Nodes (25): 錄影回放｜按日期交集顯示跨日異動, GET /api/archive/playback｜跨日異動起訖與事件明細, GET /api/archive/playback｜帳號及相機限定的實際時間範圍, 依本地日期拖曳時間軸、前後跳 10 秒、0.5 至 4 倍速及全螢幕, playback(), 事件時間軸、標記、事件計數與列表, 錄影頁｜replay.js 與 archive.js 的異動回放, 播放、前後跳 10 秒、0.5× 至 4× 與全螢幕 (+17 more)
+### Community 32 - "模型情境問題與自訂條件"
+Cohesion: 0.15
+Nodes (28): 具名自訂情境｜穩定 ID、顯示名稱與可觀察條件, image_questions｜依本機影像模型選擇情境問句, JEV｜多情境判斷類別, 管理員核對所選模型實際使用的問題, POST /api/settings/profile 的 custom_scenarios 定義, GET /api/settings/decisions｜唯讀 image_questions, B33｜具名情境確認、重載、停用、改名與移除, B36｜核對 SmolVLM 和 Vega 實際問句與自訂條件 (+20 more)
 
-### Community 49 - "影片回放與事件時間軸"
-Cohesion: 0.08
-Nodes (19): devDependencies, axe-core@4.14.1, playwright@1.62.1, engines, node, name, private, scripts (+11 more)
-
-### Community 50 - "行動裝置與服務整合測試"
-Cohesion: 0.13
-Nodes (19): project-spec-onboarding 專案文件導覽技能, 介面修改前核對設計規範與驗收紀錄, 文件索引｜依讀者與工作查找現行規格, 交接查閱順序｜行為、執行方式、結果與限制, 使用者、管理員、設計、開發與行動端的閱讀路徑, 平台變體與人工可及性判讀, KNOWN_ISSUES · 已知限制和驗證界線, 歷史實測｜2026-09-26 x86_64 與 RTX 2080 Ti (+11 more)
-
-### Community 51 - "VLM 單題條件與回覆判斷"
-Cohesion: 0.20
-Nodes (21): 本機條件切換確認｜711 ms，複測 707 ms, 隔離介面驗收｜共用直播、過時回應、更新重試與雙相機提示, 模型即時切換驗收｜兩次合成紅圓皆為 YES、NO、YES, 各相機偵測狀態｜綠框偵測、紅框確認事件, direct｜單題條件監控、custom 事件與通知, parse_verdict｜只採用完整回答開頭的 YES 或 NO, source_results[source_id].verdict｜yes、no、unknown, B37｜VLM 持續比對、雙入口同步與開頭判定 (+13 more)
-
-### Community 52 - "登入、相機與服務端點"
+### Community 33 - "串流分段與循環錄影"
 Cohesion: 0.14
-Nodes (23): 回歸修正｜離線停錄、登出清理與重啟埠檢查, B01｜匿名健康狀態與首次設定碼失效, B02｜登入、CSRF 更新及登出撤銷, B03｜member 僅維護自己的發布來源, B13｜停止分享、失聯或登出使 AI 回到主機, B14｜個人錄影隔離與離線停錄, B17｜媒體啟動、退避重啟與埠衝突, BDD 行為驗收矩陣｜B01 至 B63 (+15 more)
+Nodes (23): 排程、決策、引擎與提示詞持久化, B25｜同輪先取各路新幀、授權撤回與焦點結果隔離, B27｜CUDA 批次、一次性恢復與五項連續量測, ANALYSIS_MODE、SIGLIP_THREADS 與設定優先權, RUNTIME.md · 執行環境與持久化, keep-timing｜一次性恢復本機監控時保留推論間隔, MONITOR_DATA_DIR 與 MONITOR_RUNTIME_DIR 掛載, resume-laya-once｜一次性恢復本機 Vega 持續監控 (+15 more)
 
-### Community 53 - "串流分段與循環錄影"
-Cohesion: 0.13
-Nodes (17): 時間軸驗收｜Docker 176 項、Node 15 項及隔離 Chromium 操作, B25｜同輪先取各路新幀、授權撤回與焦點結果隔離, site(), test_camera_assignment_persists_with_revision_and_never_inherits_cloud(), switch(), test_custom_result_is_scored_and_archived_under_capture_name(), evaluate(), test_failing_primary_does_not_pause_other_source() (+9 more)
+### Community 34 - "HTTP 操作與事件契約"
+Cohesion: 0.07
+Nodes (34): capacity(), thumbnail(), rewrite_location(), decision_install(), proxy_webrtc(), GET /api/sources · listSources, POST /api/sources/register · legacyRegister, POST /api/sources/select · legacySelect (+26 more)
 
-### Community 54 - "GStreamer 串流與影格取樣"
-Cohesion: 0.13
-Nodes (4): GStreamer tee｜單次開啟 USB，分流直播和取樣, CAMERA_PIPELINE=tee 與 CAMERA_SAMPLE_FPS=6, CameraThread, test_camera_explicit_device_overrides_environment()
+### Community 35 - "模型準備與視覺服務驗證"
+Cohesion: 0.07
+Nodes (10): init_archive(), frame(), test_gstreamer_only_sends_the_sample_branch_to_python(), test_host_snapshot_must_be_private_https(), serve(), generate(), pull(), seed_cameras() (+2 more)
 
-### Community 55 - "模型準備與視覺服務驗證"
-Cohesion: 0.16
+### Community 36 - "Docker 相機裝置掛載"
+Cohesion: 0.06
+Nodes (34): ALLOW_JEV_IMAGES, ANALYSIS_MODE, ARCHIVE_MIN_FREE_MB, ARCHIVE_QUOTA_MB, ARCHIVE_RETENTION_DAYS, ARCHIVE_TOTAL_MB, AUTH_ALLOWED_EMAILS, AUTH_PUBLIC_URL (+26 more)
+
+### Community 37 - "USB 熱插拔、插孔識別與多路影像擷取"
+Cohesion: 0.10
+Nodes (21): VIDEO_DEVICE, 多台 USB 與手機同時觀看｜首次主鏡頭偏好, Tailscale 掃碼、WHEP 觀看與 WHIP 分享, SERVICE_BIND, docker-service.sh script, POST /api/devices/switch｜切換既有擷取管線, GET /api/devices/video｜devices、current 與 sources, docker-setup、本機管理與私人手機入口 (+13 more)
+
+### Community 38 - "Ollama 本機視覺能力與安裝"
+Cohesion: 0.19
+Nodes (29): 新增 Ollama 本機視覺模型｜目錄、模型名稱與明確切換, --actions-only｜安裝、切換、麥克風、通知、QR、相機與匯出恢復, 瀏覽器下載 Qwen3.5 0.8B 後手動切換, 操作恢復回歸｜258 項離線 Python 測試及 4 組前端測試, B60｜新增本機 Ollama 模型、查看進度與明確切換, Ollama 選單新增本機模型，下載與切換分開, 模型選單新增 Ollama 模型、顯示各層進度及重新查詢, Ollama 官方視覺模型目錄 (+21 more)
+
+### Community 39 - "用戶端即時監控與多語介面"
+Cohesion: 0.19
+Nodes (32): GET /api/v1/cameras｜analysis.descriptions 依來源 ID 提供字幕, 切換分頁與縮圖訂閱管理, 手機操作回歸｜慢速重試、按下期間來源更新與光效邊界, 手機點縮圖或下方按鈕放大畫面, 觀看分頁只呈現主機聚焦鏡頭的狀態, 主機與手機按相機顯示畫面解說字幕, 多相機總覽、放大觀看與 HLS 相容模式, focused-view｜放大觀看與播放設定 (+24 more)
+
+### Community 40 - "VLM 單題條件與回覆判斷"
+Cohesion: 0.14
+Nodes (29): 分數柱只顯示當次 present 分數乘以 100, 警報圓點與輔助文字皆採後端狀態, JEV 時間軸只列情境, JEV 當次分數、水平門檻虛線與警報標記, 時間軸事件種類與列名, 自訂情境的卡片、分數欄與時間軸列, 判讀當次柱高與紅點，不列歷史格, 快速勾選情境｜X 軸僅保留啟用項目 (+21 more)
+
+### Community 41 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.15
+Nodes (24): 歷史紀錄｜2026-12-27 的 CV 方法與顯示方式已取代, Chromium 單執行緒載入與影像編碼量測, 歷史紀錄｜2026-12-27 異動、回答與影像語意 · 原先的 CV, 異動、回答與影像語意 · 原先的 VLM, 異動、回答與影像語意 · 圓圖桌面版, 異動、回答與影像語意 · 圓圖手機版, 歷史紀錄｜2026-12-27 異動、回答與影像語意 · 異動區間, 2026-12-27 異動、回答與影像語意驗收 (+16 more)
+
+### Community 42 - "共享狀態與主機回歸"
+Cohesion: 0.09
+Nodes (23): health(), SmolVLM 精度選擇測試｜保留 CUDA 裝置, tags(), version(), result(), test_bundled_ollama_only_accepts_local_systemone_service(), test_distribution_and_identity_validation(), test_mode_atomic_switch_and_busy() (+15 more)
+
+### Community 43 - "Ollama 本機視覺能力與安裝"
+Cohesion: 0.09
+Nodes (20): 安裝界線｜Ollama 0.21.0 試用 Qwen3.5 0.8B 回覆 412, 本機情境模型、VLM 問題與安裝就緒確認, install｜本機 JEV 或 Ollama 安裝, GET／POST /api/settings/ollama/install｜Ollama 預設倉庫的本機模型, 模型下載狀態與目前分層的 percent, B20｜Laya、視覺模型加 Qwen 與本機安裝權限, 固定版 Laya 內部介面與 Ollama 小模型相容性, 待驗｜Llama 3.2 Vision 11B 和較小 Qwen 型號 (+12 more)
+
+### Community 44 - "介面語言、儲存與提示"
+Cohesion: 0.21
+Nodes (29): B45｜繁中瀏覽器首次顯示英文，切換後重整及跨頁同步, B45｜初始英文、跨分頁翻譯、偏好保存與英文 Docker 引導, 版面、語系與文案｜共用樣式、i18n.js、locales.js, 工作台、手機端、設定與本地化, P10｜初始英文介面、繁中與英文偏好及主機啟動引導, ./run.sh up --dry-run｜英文啟動引導與唯讀預覽, vision-browser.cjs --locale-only｜語言、儲存及跨分頁更新, 切換語言｜初始英文、瀏覽器儲存與同源分頁同步 (+21 more)
+
+### Community 45 - "VLM 單題條件與回覆判斷"
+Cohesion: 0.17
+Nodes (27): 隔離介面驗收｜共用直播、過時回應、更新重試與雙相機提示, 模型即時切換驗收｜兩次合成紅圓皆為 YES、NO、YES, 各相機偵測狀態｜綠框偵測、紅框確認事件, direct｜單題條件監控、custom 事件與通知, 焦點相機在記憶體保留最近七次推論, 警報只依後端 active，分數圖不顯示歷史方格, parse_verdict｜只採用完整回答開頭的 YES 或 NO, source_results｜逐路完成時間、模式、分數、耗時及觸發視窗 (+19 more)
+
+### Community 46 - "JEV 分數門檻與五次推論靈敏度"
+Cohesion: 0.19
+Nodes (31): 主機狀態及行動端 analysis 的 decision_window, 管理員 POST smoothing｜one、quick、standard、steady、five, GET /api/settings/decisions｜smoothing_presets 與 smoothing_default, 管理員以 smoothing_default 取得預設 standard, smoothing_presets 回傳固定五次推論的五種命中選項, 主機狀態和行動端提供推論視窗與判定結果, decision_result.triggers 的歷史判定與命中分子, 舊 trigger_rules 載入時忽略，舊頁提交回 400 (+23 more)
+
+### Community 47 - "模型準備與視覺服務驗證"
+Cohesion: 0.15
 Nodes (13): evidence(), add(), identifier(), main(), route_handlers(), save(), supplemental(), verify() (+5 more)
 
-### Community 56 - "相機取樣與推論封裝"
-Cohesion: 0.16
-Nodes (13): OllamaResponse, OllamaClientProtocol, RiskPrompt, test_local_mode_can_be_selected_without_a_cloud_key(), test_unreadable_scene_does_not_become_a_negative_detection(), DummyCamera, DummyClient, DummyPromptStore (+5 more)
+### Community 48 - "HLS 備用埠與同源代理"
+Cohesion: 0.12
+Nodes (18): MONITOR_HLS_PORT, check_port(), check_ports(), GET /proxy/hls/{path}/index.m3u8｜已登入工作階段, 同源 WHEP、WHIP 與 HLS 代理, MediaMTX HLS｜本機 TCP 8888 或 18888, 管理站 15050、媒體 loopback 與私人 ICE 8189, MediaMTX WebRTC 訊號｜TCP 18889 (+10 more)
 
-### Community 57 - "CV 異動與回放驗收"
-Cohesion: 0.17
-Nodes (19): AbsoluteDifference｜RGB 平均絕對差與多間隔加權, 整體分數與近期分數共用面積分母, CV 五段敏感度｜RGB 門檻與最低加權面積占比, CV 敏感度高｜平均絕對差 27、面積占比 0.009, CV 敏感度低｜平均絕對差 45、面積占比 0.030, CV 敏感度中（預設）｜平均絕對差 36、面積占比 0.018, CV 敏感度極高｜平均絕對差 19、面積占比 0.004, CV 敏感度極低｜平均絕對差 55、面積占比 0.045 (+11 more)
-
-### Community 58 - "來源註冊與解除分享"
-Cohesion: 0.11
-Nodes (19): _change_source(), _event_settings_unavailable(), _host_mode(), reset_detection_state(), save_twilio_config(), _set_decision_mode(), switch_device(), _sync_sound() (+11 more)
-
-### Community 59 - "平台操作與瀏覽器驗收"
-Cohesion: 0.14
-Nodes (13): auditProblems(), reviewRuns(), 驗收修正｜每輪 14 項人工檢查降至 4 項, 更新前離線回歸｜139 項後端測試與 15 項 Node.js 測試, 晚間模型與串流回歸｜ARM64 Docker 154 項與三組 Node.js 測試通過, B18｜丟幀、無障礙違規與驗收失敗重試, 多語版面與 axe-core 可及性檢查, TESTING.md · 測試與循環驗證 (+5 more)
-
-### Community 60 - "Laya Vision 權重和影像批次"
-Cohesion: 0.16
-Nodes (17): _features(), image_features(), _prompt(), 單一 FFmpeg 錄影程序｜100 次 RSS 取樣中位數 44.2 MiB、最高 47.6 MiB, 09:09:08 批次 GPU｜66.9 秒完成 99 輪，零失敗, 09:03:47 逐題 GPU｜完成間隔中位數 16.940 秒, 2026-12-26 開啟錄影前｜Jetson AGX Orin 32 GB，CUDA BF16 五項持續監控, 2026-12-25 正式 Laya｜40 筆 POST /laya 全部 HTTP 200，額外負載前回覆間隔中位數 26.897 秒 (+9 more)
-
-### Community 61 - "JEV 分數門檻與五次推論靈敏度"
-Cohesion: 0.21
-Nodes (21): B58｜CV 與 JEV 共用五段漸層方向與鍵盤操作, CV 與 JEV 共用由低敏到敏感的五段漸層, 偵測敏感度｜左側低敏、右側敏感的五段控制, 設定 → 分析模式 → JEV｜分數門檻與圖表虛線, 設定 → 分析模式 → JEV → 靈敏度｜從低敏到敏感, 分析模式整合連續分析、每輪等待和兩項 JEV 警報設定, 分析模式分別設定 JEV 分數門檻和所需命中次數, 五段漸層控制｜共用低敏到敏感方向、勾號與鍵盤操作 (+13 more)
-
-### Community 62 - "Docker 啟動權限與 Snap 相容性"
-Cohesion: 0.10
-Nodes (23): context, target, interval, retries, start_period, test, timeout, build (+15 more)
-
-### Community 63 - "雙路 Agent 控制及錄影下載"
-Cohesion: 0.15
-Nodes (22): 透過 Agent 管理監控｜MCP、OpenAPI 3.1 和限時權限, MCP 下載｜每次建立不同檔名並清除中斷檔案, UTC 每日縮時影片與時間清單下載, 從異動時間找出可下載的封存片段, 事件及錄影時間倒序、區間重疊與游標分頁, media｜個人媒體與匯出清單下載, GET /api/agent/events、recordings 與 recordings/{clip_id}, B62｜隔離雙路 MCP 推論、錄影、日誌及影片下載 (+14 more)
-
-### Community 64 - "CV 異動與回放驗收"
-Cohesion: 0.18
-Nodes (19): 隔離 Chromium｜三段異動重整後可從錄影回放, 合成影像驗收的適用範圍, 2026-12-28｜CV 異動與個人錄影驗收, CV 異動區間｜僅保存本帳號已錄影來源, CV 多時間間隔絕對差分｜預設在瀏覽器偵測畫面變化, 可見分頁解碼影像 → Web Worker → 分頁時間軸, B40｜高敏感度下鏡頭移動、人物進入與離開各成一段, Node 20.19.1 單路 CPU 比對｜絕對差分平均約 0.75 ms (+11 more)
-
-### Community 65 - "服務安裝與模型檢查"
-Cohesion: 0.22
-Nodes (17): health(), install(), verified(), setup-decisions.sh script, install_library(), ready(), verify_library(), 自動準備 uv 與 SmolVLM｜健康檢查 ready (+9 more)
-
-### Community 66 - "來源註冊與解除分享"
+### Community 49 - "相機取樣與推論封裝"
 Cohesion: 0.13
-Nodes (21): v1 來源 register、heartbeat、select 與 disconnect, 來源命名、保留 ID 與相機操作權限, B06｜不合法的發布註冊應拒絕, disconnect_source(), emit_sources_update(), heartbeat_source(), normalize_source_id(), register_source() (+13 more)
+Nodes (12): OllamaResponse, AlertState, InferenceEngine, InferenceResult, OllamaClientProtocol, DummyCamera, DummyClient, _jpeg_bytes() (+4 more)
 
-### Community 68 - "本機 MediaMTX 設定"
+### Community 50 - "MCP 工具與限時金鑰管理"
+Cohesion: 0.09
+Nodes (9): main(), manage(), origin(), 語音 Agent 與 HTTP 工具｜授權、日誌、MCP、整合測試, route_path(), Device, _identify(), test_bridge_rejects_unsafe_origin() (+1 more)
+
+### Community 51 - "登入、相機與服務端點"
+Cohesion: 0.11
+Nodes (21): 回歸修正｜離線停錄、登出清理與重啟埠檢查, B01｜匿名健康狀態與首次設定碼失效, B02｜登入、CSRF 更新及登出撤銷, B03｜member 僅維護自己的發布來源, B13｜停止分享、失聯或登出使 AI 回到主機, B14｜個人錄影隔離與離線停錄, P03｜私人 QR、登入觀看與主動分享, test_preflight_distinguishes_live_listeners_and_a_recently_closed_service() (+13 more)
+
+### Community 52 - "手機發布與前端互動驗證"
+Cohesion: 0.09
+Nodes (19): 2026-12-25 GPU 與 Laya 更新驗證｜Docker 171 項、Node 三組及隔離 Chromium 監控介面通過, 更新前離線回歸｜139 項後端測試與 15 項 Node.js 測試, 晚間模型與串流回歸｜ARM64 Docker 154 項與三組 Node.js 測試通過, P07｜原生用戶端透過 v1 發現相機與功能, v1 相機契約、各自播放器與按帳號錄影, 無網路測試容器、pytest-bdd 與 Node 測試, 待開發及驗證｜iOS 背景、音訊路由、身分更新與 VoiceOver, assert (+11 more)
+
+### Community 53 - "行動裝置與服務整合測試"
+Cohesion: 0.11
+Nodes (21): project-spec-onboarding 專案文件導覽技能, 介面修改前核對設計規範與驗收紀錄, 文件索引｜依讀者與工作查找現行規格, 交接查閱順序｜行為、執行方式、結果與限制, 使用者、管理員、設計、開發與行動端的閱讀路徑, 平台變體與人工可及性判讀, KNOWN_ISSUES · 已知限制和驗證界線, 歷史實測｜2026-09-26 x86_64 與 RTX 2080 Ti (+13 more)
+
+### Community 54 - "SigLIP 2 本機情境評分"
+Cohesion: 0.15
+Nodes (19): JetPack 6 隔離 Ollama 0.40.26｜Laya 421M 文字判斷, Qwen 兩階段合成紅圓｜單次冷啟 98.7 秒, qwen3.5:latest 讀圖逾時｜並行監控與錄影, ollama_laya｜視覺觀察與 Ollama Laya 文字判斷, 本機 /v1/systemone｜Ollama Laya 文字服務, parallel_decision｜視覺模型與獨立 Qwen2.5 文字分類器, B32｜SmolVLM 直接讀圖，Ollama Laya 只判斷文字, 歷史 RTX 2080 Ti 五項分類樣本｜1128 ms (+11 more)
+
+### Community 55 - "影片回放與事件時間軸"
+Cohesion: 0.21
+Nodes (26): 錄影回放｜按日期交集顯示跨日異動, GET /api/archive/playback｜跨日異動起訖與事件明細, GET /api/archive/playback｜帳號及相機限定的實際時間範圍, /archive?source_id=...&at=...｜依本地日期定位帳號自己的錄影, 依本地日期拖曳時間軸、前後跳 10 秒、0.5 至 4 倍速及全螢幕, playback(), 事件時間軸、標記、事件計數與列表, 錄影頁｜replay.js 與 archive.js 的異動回放 (+18 more)
+
+### Community 56 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.14
+Nodes (26): AI 智能監控開關、監控流光與警報紅框, 每幀耗時、推論速率、整機 GPU 與 RAM, 原位開關高 48 px，啟停各一次僅送兩次請求, 監控保留即時判讀，設定顯示效能與上次結果, 每帳號至多八組模型模式摘要，排除影像與提示詞, 唯一啟停開關與已確認狀態, 更新後時間軸上緣變化至多 1 CSS px, 歷史紀錄｜2026-12-27 監控開關、時間軸與舊版靈敏度標示 (+18 more)
+
+### Community 57 - "相機快照、工作階段與用戶端契約"
+Cohesion: 0.09
+Nodes (21): /api/v1/session 與 /api/v1/cameras 快照, 匿名 /healthz 服務探測, Socket.IO 狀態、來源、推論片段與指標, v1 相機快照與 MediaMTX ready 狀態, client_network(), get_service_info(), display_settings(), active_provider() (+13 more)
+
+### Community 58 - "OpenCV 與相機測試替身"
+Cohesion: 0.11
+Nodes (7): CameraError, CameraSource, _encode_jpeg(), FrameCapture, MockCamera, OpenCVCamera, test_mock_camera_produces_frames()
+
+### Community 59 - "VLM 單題提示詞與具名卡片"
+Cohesion: 0.22
+Nodes (20): VLM direct｜監控和設定共用單題提示詞卡片, PromptStore｜具名卡片、現用提示與最近 50 題分開保存, POST /api/prompt/cards｜管理員新增、編輯或移除具名卡片, 提示詞 API｜取得現用條件、歷史與管理員的具名卡片, B56｜YES / NO 內建、具名、近期卡片與跨頁條件同步, YES / NO 五張內建提示卡與下一輪套用, 新增卡片、儲存並套用及近期問題, 共用卡片｜選取提示、回到輸入欄與自動儲存 (+12 more)
+
+### Community 60 - "Docker 啟動權限與 Snap 相容性"
 Cohesion: 0.10
-Nodes (20): source, api, apiAddress, source, hlsAddress, hlsAlwaysRemux, hlsSegmentDuration, hlsVariant (+12 more)
+Nodes (26): context, target, CAMERA_DEV_ROOT, interval, retries, start_period, test, timeout (+18 more)
 
-### Community 69 - "Laya 與 Qwen 分類服務"
+### Community 61 - "聚焦相機的連續變化熱圖"
+Cohesion: 0.17
+Nodes (24): B44｜九項影格測試與 1440、390 px 熱圖不覆蓋直播, 2026-12-28｜短事件、獨立熱圖與語言驗收, 264 項隔離 Python 測試、npm、Chromium 與 Docker 重建, ChangeMap｜聚焦相機的連續變化熱圖，最高每秒 12 張, 首張、換來源、時間不增或間隔超過 1.25 秒時清空熱圖, ChangeMap 色階｜1、2、3 倍敏感度門檻, Web Worker → 聚焦相機相鄰取樣 → 獨立變化熱圖, B44｜相鄰取樣熱圖與事件歷史分開，不覆蓋 WebRTC (+16 more)
+
+### Community 62 - "相機取樣與推論封裝"
+Cohesion: 0.16
+Nodes (7): PromptHistory, PromptHistoryEntry, PromptStore, RiskPrompt, DummyPromptStore, test_load_creates_default(), test_update_increments_version()
+
+### Community 63 - "本機視覺情境與模型回歸測試"
+Cohesion: 0.17
+Nodes (16): 離線 ONNX 合成圖回歸與 Jev 模擬邊界, Jev 只並行傳送已確認的相機，每輪最多四個請求, TypeSafe Jev 影像預覽與 jev_image_choice, TypeSafe System One 圖像 API 預覽, B08｜Jev 雙重授權、來源世代及撤回, VLM Monitor 產品需求｜P01 至 P11, P04｜本機免雲端金鑰與 Jev 雙重同意, 待驗｜Jev 官方圖像 API、版本、錯誤和成本 (+8 more)
+
+### Community 64 - "Laya Vision 權重和影像批次"
+Cohesion: 0.20
+Nodes (20): classify(), load(), HF_HOME, start-decision.sh script, Jetson 自訂第六題｜紅色矩形合成影像與五項內建情境, Vega / Qwen3.5-0.8B 第六題｜暖機中位 1.319 秒，出現分數 85.89, 2026-12-25 Jetson AGX Orin 32 GB｜Laya 0.6.0、VegaML 0.20.8 本機基準, 2026-12-25 正式同版 CPU FP32 三執行緒｜冷啟五項 66.612 秒，暖機中位數 35.427 秒 (+12 more)
+
+### Community 65 - "登入、相機與服務端點"
+Cohesion: 0.09
+Nodes (21): Google OpenID Connect 登入與同信箱連結, init_accounts(), callback(), google_login(), guard(), info(), login(), logout() (+13 more)
+
+### Community 66 - "本機 MediaMTX 設定"
+Cohesion: 0.08
+Nodes (22): source, api, apiAddress, source, hlsAddress, hlsAlwaysRemux, hlsSegmentDuration, hlsVariant (+14 more)
+
+### Community 67 - "模型準備與視覺服務驗證"
+Cohesion: 0.14
+Nodes (7): digest(), install(), digest(), fetch(), install(), classifier(), ensure_mediamtx()
+
+### Community 68 - "個人 CV 異動寫入及時間軸"
+Cohesion: 0.19
+Nodes (20): CV 畫面變化｜人物進出、鏡頭移動與個人錄影, 隔離錄影資料庫｜身分、版本、重送與刪除, 分頁時間軸｜motion_session 與 Unix 秒校時, archive_events 與 archive_motion 的關聯和清理, Archive.save_motion｜錄影版本、身分與終點檢查, 異動確認、約每兩秒更新與結束補送, POST /api/archive/motion｜建立或延長錄影異動區間, 相同異動 ID 僅能延長區間 (+12 more)
+
+### Community 69 - "服務安裝與模型檢查"
+Cohesion: 0.20
+Nodes (18): run.sh script, health(), install(), verified(), setup-decisions.sh script, install_library(), ready(), verify_library() (+10 more)
+
+### Community 70 - "VLM 單題條件與回覆判斷"
+Cohesion: 0.18
+Nodes (23): 快速切換五項至三項｜時間軸垂直位移 0 px, 自訂情境第六欄｜隔離瀏覽器流程與 320 px 時間軸位移 0, 舊版手動套用驗收｜分層設定、還原、重試與重新載入, 1440 與 390 寬度驗證｜VLM 單題提示詞、解說和模型入口, 視窗版圖表驗收｜1440、390、320 px 時間軸位移均為 0 px, B19｜VLM 單題提示歷史與獨立畫面解說, B31｜情境重算時分布圖、明細與時間軸位置固定, 五項切成三項的圖表與時間軸位置回歸 (+15 more)
+
+### Community 71 - "Agent 存取範圍與憑證撤銷"
+Cohesion: 0.22
+Nodes (21): tools_for(), 2026-12-28｜Agent API 五種權限共 44 個工具與主機 CV 驗收, Bearer 限制、管理員角色與金鑰期限, getCapabilities、cameras、getMetadata｜工具及狀態探索, create、list｜管理員互動登入與限時金鑰檔, Agent 操作權限｜必要 read 與七種額外授權, revoke KEY_ID｜撤銷後下一次請求回 401, devices｜相機、麥克風與聲音偵測 (+13 more)
+
+### Community 72 - "行動裝置與服務整合測試"
+Cohesion: 0.15
+Nodes (11): SSH 僅轉送 HTTP，隔離機內 WHEP 實收 36 幀, WHEP 接收、工作階段釋放與 HLS 備援, v1 相機目錄與 ready 三態, IOS_CLIENT.md · iOS 用戶端 MVP 串接規格, 待驗收的 iPhone 權限、中斷與背景恢復, 私人 /join、同源 Cookie 與登入, WHEP recvonly 與 HLS 相容播放, WHIP sendonly 與來源續約 (+3 more)
+
+### Community 73 - "Laya Vision 權重和影像批次"
+Cohesion: 0.17
+Nodes (19): 單一 FFmpeg 錄影程序｜100 次 RSS 取樣中位數 44.2 MiB、最高 47.6 MiB, 09:09:08 批次 GPU｜66.9 秒完成 99 輪，零失敗, 09:03:47 逐題 GPU｜完成間隔中位數 16.940 秒, 2026-12-26 開啟錄影前｜Jetson AGX Orin 32 GB，CUDA BF16 五項持續監控, 2026-12-25 正式 Laya｜五項情境與 5 秒等待，兩輪耗時 21.333 和 37.360 秒, 2026-12-25 正式 Laya｜40 筆 POST /laya 全部 HTTP 200，額外負載前回覆間隔中位數 26.897 秒, 09:54:23 更新後仍錄影｜93.2 秒 116 輪，中位 0.755 秒，P95 1.221 秒, 09:35:32 已開錄影｜93.2 秒 125 輪，中位 0.738 秒，P95 0.921 秒 (+11 more)
+
+### Community 74 - "雙路 Agent 控制及錄影下載"
+Cohesion: 0.18
+Nodes (21): 720p30 H.264 實測｜兩段 10 秒正片與 0.27 秒停錄尾段, MCP 下載｜每次建立不同檔名並清除中斷檔案, UTC 每日縮時影片與時間清單下載, 從異動時間找出可下載的封存片段, 事件及錄影時間倒序、區間重疊與游標分頁, 同源影片下載｜download=1、HTTP Range 和 206, media｜個人媒體與匯出清單下載, GET /api/agent/events、recordings 與 recordings/{clip_id} (+13 more)
+
+### Community 75 - "模型情境問題與自訂條件"
+Cohesion: 0.13
+Nodes (19): getSettings、setCameraMode 與 applyProfile｜核對來源及版本, control｜監控、模型、提示詞與主機 CV, setMonitoring 與 triggerInference｜以新完成時間或日誌驗證, GET /api/settings/decisions?source_id=…｜按來源查詢詳細設定, apply_profile(), decision_blocker(), decision_settings(), _preserve_trigger_settings() (+11 more)
+
+### Community 76 - "Laya 運算裝置與效率測試"
+Cohesion: 0.13
+Nodes (5): OllamaClient, OllamaError, test_catalog_uses_declared_vision_capability(), test_qwen_has_a_bounded_context_and_visible_answer(), respond()
+
+### Community 77 - "GStreamer 串流與影格取樣"
+Cohesion: 0.13
+Nodes (3): encode_audio(), encode_image(), GeminiHandler
+
+### Community 78 - "Laya 與 Qwen 分類服務"
 Cohesion: 0.19
 Nodes (16): 安裝引導回歸｜入口、確認與取消、未知模型、指定安裝和預覽, 2026-12-27 發布檢查｜252 項 Python 測試與 4 組前端測試檔通過, checkout(), run(), test_check_missing_files_is_read_only(), test_confirm_only_the_selected_classifier(), test_first_ollama_download_precedes_activation_and_preserves_profile(), test_first_run_preview_and_headless_never_change_host() (+8 more)
 
-### Community 70 - "來源註冊與解除分享"
-Cohesion: 0.18
-Nodes (15): 畫面解說的事件門檻、通知與啟用聲音偵測請求回 409, B39｜逐路解說不因 YES 或音量觸發，切回監控復原, 解說保留循環錄影，歷史事件仍可回放, 解說保留監控與錄影，收起事件時間軸, 畫面解說範本僅提供問題與狀態, 通知設定內的 SMS 與 Webhook 開關, Twilio、Webhook 與通知冷卻時間設定, 聲音音量偵測與門檻 (+7 more)
-
-### Community 71 - "HLS 備用埠與同源代理"
-Cohesion: 0.16
-Nodes (7): MediaRuntime 管理 MediaMTX 就緒與重啟, invalidate_paths(), live_paths(), _media_client(), prepare_media_config(), MediaRuntime, start_media()
-
-### Community 72 - "Web 設計原則、間距與互動驗收"
-Cohesion: 0.12
-Nodes (19): 2026-12-27 合成畫面｜監控動效與 CV 疊圖示範, 離線規格搜尋、完整圖譜和合成示範, 2026-12-27 修改前基準, 320 × 720 五情境免橫移, 歷史紀錄｜最小變化區 0.1%、0.25%、0.5%、1%、2%, 歷史紀錄｜Canny、拉普拉斯與亮度補償, 歷史紀錄｜合成光影、大小方形與紙箱的量測, 歷史紀錄｜1280 × 720 畫面的 0.5% 約為 68 × 68 像素 (+11 more)
-
-### Community 73 - "帳號及媒體契約測試"
-Cohesion: 0.16
-Nodes (17): keepalive(), P07｜原生用戶端透過 v1 發現相機與功能, v1 相機契約、各自播放器與按帳號錄影, 待開發及驗證｜iOS 背景、音訊路由、身分更新與 VoiceOver, scrape_web_page(), admin(), check_contract(), cloud() (+9 more)
-
-### Community 74 - "相機取樣與推論封裝"
-Cohesion: 0.17
-Nodes (5): PromptHistory, PromptHistoryEntry, PromptStore, test_load_creates_default(), test_update_increments_version()
-
-### Community 75 - "Docker 啟動權限與 Snap 相容性"
+### Community 79 - "CV 異動與回放驗收"
 Cohesion: 0.20
-Nodes (13): configure_monitor_privileges(), docker-access.sh script, 調整限制時序後容器 healthy，USB、MediaMTX 與 SigLIP 2 就緒, 2026-12-28｜Docker 啟動與相機串流驗收, docker-default｜UID 1000、NoNewPrivs=1 與零有效 capabilities, Snap Docker 29.10.0｜AppArmor 拒絕 docker-init，退出碼 255, B42｜Snap Docker 的 AppArmor 切換與 NoNewPrivs, Ollama pull API 文件 (+5 more)
+Nodes (15): AbsoluteDifference｜RGB 平均絕對差與多間隔加權, 整體分數與近期分數共用面積分母, CV 五段敏感度｜RGB 門檻與最低加權面積占比, CV 敏感度高｜平均絕對差 27、面積占比 0.009, CV 敏感度低｜平均絕對差 45、面積占比 0.030, CV 敏感度中（預設）｜平均絕對差 36、面積占比 0.018, CV 敏感度極高｜平均絕對差 19、面積占比 0.004, CV 敏感度極低｜平均絕對差 55、面積占比 0.045 (+7 more)
 
-### Community 76 - "登入、相機與服務端點"
-Cohesion: 0.18
-Nodes (9): 管理員、一般成員與共享即時影像, docker-account 與 account-setup 首次設定, Google OpenID Connect 登入與同信箱連結, 瀏覽器 /auth/status、Cookie、CSRF 與角色檢查, Accounts, callback(), google_login(), safe_destination() (+1 more)
+### Community 80 - "分頁 CV 取樣與熱圖"
+Cohesion: 0.23
+Nodes (16): 瀏覽器 CV｜每路約每 250 ms 做一次事件判定，長邊最多 320 px, 可見分頁的 CV 與其他來源的主機 AI 並行, 每路約每秒判定四次，聚焦熱圖最多十二次，長邊上限 320 像素, 設定 → 分析模式 → CV｜只變更目前相機, attach(), changeLevel(), readout(), receive() (+8 more)
 
-### Community 77 - "分頁 CV 取樣與熱圖"
-Cohesion: 0.24
-Nodes (16): 瀏覽器 CV｜每路約每 250 ms 做一次事件判定，長邊最多 320 px, 可見分頁的 CV 與其他來源的主機 AI 並行, 每路約每秒判定四次，聚焦熱圖最多十二次，長邊上限 320 像素, attach(), changeLevel(), mapView(), readout(), receive() (+8 more)
+### Community 81 - "來源註冊與解除分享"
+Cohesion: 0.17
+Nodes (16): /api/analysis/trigger、auto、config 與引擎設定, 畫面解說的事件門檻、通知與啟用聲音偵測請求回 409, create_inference_client(), broadcast_status(), engine_settings(), _event_settings_unavailable(), get_vision_models(), _host_mode() (+8 more)
 
-### Community 78 - "提示詞本機口述與語音測試"
+### Community 82 - "黑箱測試站建立與清理"
+Cohesion: 0.12
+Nodes (16): 驗收環境與模擬錄影範圍, COMPOSE_FILE, COMPOSE_PROJECT_NAME, MONITOR_DATA_DIR, MONITOR_RUNTIME_DIR, SERVICE_BIND, check-platform.sh script, VLM_CHECK_EMAIL (+8 more)
+
+### Community 83 - "提示詞本機口述與語音測試"
 Cohesion: 0.27
 Nodes (15): B57｜本機口述取代反白或全文，失敗和過期結果保留輸入, vision-browser.cjs --prompts-only｜提示卡、語音模擬與四語版面, 本機口述｜替換反白文字或整段條件, SpeechRecognition.processLocally, SpeechRecognition.available(), dictation.js｜共用欄位內的本機口述, bindDictation(), cancel() (+7 more)
 
-### Community 79 - "Laya 與 Qwen 分類服務"
-Cohesion: 0.25
-Nodes (14): catalog(), choose(), command(), first_model(), install_model(), main(), 首次引導完成｜主機 Ollama、Qwen3-VL 2B、MediaMTX 與管理員登入, 主機既有模型檢查｜siglip2、smolvlm、laya、qwen、ollama-laya 五項通過 (+6 more)
-
-### Community 80 - "Web 設計原則、間距與互動驗收"
-Cohesion: 0.13
-Nodes (15): vision-browser.cjs --intervals-only 驗證七種寬度, 原位開關高 48 px，啟停各一次僅送兩次請求, 桌面與觸控共 84 組隔離渲染, 唯一啟停開關與已確認狀態, 桌面和手機對照與文字放大, 更新後時間軸上緣變化至多 1 CSS px, 歷史紀錄｜2026-12-27 監控開關、時間軸與舊版靈敏度標示, 49 組視窗與 28 組觸控模擬 (+7 more)
-
-### Community 81 - "聚焦相機的連續變化熱圖"
-Cohesion: 0.25
-Nodes (16): B44｜九項影格測試與 1440、390 px 熱圖不覆蓋直播, 2026-12-28｜短事件、獨立熱圖與語言驗收, 264 項隔離 Python 測試、npm、Chromium 與 Docker 重建, ChangeMap｜聚焦相機的連續變化熱圖，最高每秒 12 張, 首張、換來源、時間不增或間隔超過 1.25 秒時清空熱圖, ChangeMap 色階｜1、2、3 倍敏感度門檻, Web Worker → 聚焦相機相鄰取樣 → 獨立變化熱圖, B44｜相鄰取樣熱圖與事件歷史分開，不覆蓋 WebRTC (+8 more)
-
-### Community 82 - "個人 CV 異動寫入及時間軸"
-Cohesion: 0.27
-Nodes (15): 隔離錄影資料庫｜身分、版本、重送與刪除, 分頁時間軸｜motion_session 與 Unix 秒校時, archive_events 與 archive_motion 的關聯和清理, Archive.save_motion｜錄影版本、身分與終點檢查, 異動確認、約每兩秒更新與結束補送, POST /api/archive/motion｜建立或延長錄影異動區間, 相同異動 ID 僅能延長區間, 相同 CV ID 的起點、帳號、來源與敏感度固定 (+7 more)
-
-### Community 83 - "無人值守的主機 CV"
-Cohesion: 0.29
-Nodes (9): setHostMotion｜已錄影 CV 相機委派主機異動偵測, 無人值守主機 CV｜錄影 RGB 影格、160 × 90 與約 150 ms 取樣, POST /api/agent/motion｜委派主機偵測已錄影 CV 來源, B63｜無分頁主機 CV、重複影格排除與停錄解除, host_motion(), Detector, MotionWatch, test_host_motion_uses_fresh_frames_and_retires_with_writer() (+1 more)
-
 ### Community 84 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.22
+Nodes (14): 可見監控頁每 15 秒取樣所選串流, ONNX Runtime Web 1.23.2, capture(), choose(), index(), marker(), paint(), receive() (+6 more)
+
+### Community 85 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.12
+Nodes (12): 事件標記不重疊且不攔截拖曳, vision-browser.cjs --intervals-only 驗證七種寬度, 桌面與觸控共 84 組隔離渲染, 事件預覽與回放逐項選取, 桌面和手機對照與文字放大, 49 組視窗與 28 組觸控模擬, 回放全螢幕與短事件按鈕太小, 底部四入口與不攔截觸控的提示 (+4 more)
+
+### Community 86 - "CV 異動與回放驗收"
 Cohesion: 0.23
-Nodes (17): 每幀耗時、推論速率、整機 GPU 與 RAM, 監控保留即時判讀，設定顯示效能與上次結果, 每帳號至多八組模型模式摘要，排除影像與提示詞, 系統統計資料可比較，窄版保留讀值, 多來源首屏主動作與系統統計缺失, 各模型近期效能與上次結果全文, 最近模型表現與唯讀上次結果, 唯讀的上次結果 (+9 more)
+Nodes (18): 隔離 Chromium｜三段異動重整後可從錄影回放, 合成影像驗收的適用範圍, 2026-12-28｜CV 異動與個人錄影驗收, CV 異動區間｜僅保存本帳號已錄影來源, CV 多時間間隔絕對差分｜預設在瀏覽器偵測畫面變化, B40｜高敏感度下鏡頭移動、人物進入與離開各成一段, Node 20.19.1 單路 CPU 比對｜絕對差分平均約 0.75 ms, CV 異動驗收｜桌面鏡頭轉向 (+10 more)
 
-### Community 86 - "GStreamer 串流與影格取樣"
-Cohesion: 0.15
-Nodes (3): encode_audio(), encode_image(), GeminiHandler
+### Community 87 - "無人值守的主機 CV"
+Cohesion: 0.26
+Nodes (10): setHostMotion｜已錄影 CV 相機委派主機異動偵測, 無人值守主機 CV｜錄影 RGB 影格、160 × 90 與約 150 ms 取樣, POST /api/agent/motion｜委派主機偵測已錄影 CV 來源, B63｜無分頁主機 CV、重複影格排除與停錄解除, host_motion(), Detector, MotionWatch, test_host_motion_uses_fresh_frames_and_retires_with_writer() (+2 more)
 
-### Community 87 - "GStreamer 串流與影格取樣"
-Cohesion: 0.23
-Nodes (9): 720p30 串流比較｜legacy 185.9 MiB，tee 140.2 MiB, 本專案開發偏好｜2026-12-25 生效，P-01 至 P-04, B21｜720p 合成來源、tee 取樣與 MediaMTX 重啟, P08｜隔離站重跑與修正後連續驗證, camera_stream.py｜隔離 legacy 與 tee 比較, main(), receive(), start_media() (+1 more)
+### Community 88 - "行動裝置與瀏覽器驗收"
+Cohesion: 0.16
+Nodes (12): reviewRuns(), 驗收修正｜每輪 14 項人工檢查降至 4 項, B12｜雙工作階段的 WHEP、WHIP 與 HLS 播放, B16｜無麥克風、隱藏焦點與多語系版面, B18｜丟幀、無障礙違規與驗收失敗重試, BDD 行為驗收矩陣｜B01 至 B63, P02｜辨識主機、手機、AI 來源及個人錄影, 驗證迴圈｜連勝、重複失敗和上限 (+4 more)
 
-### Community 88 - "用戶端即時監控與多語介面"
-Cohesion: 0.18
-Nodes (12): SSH 僅轉送 HTTP，隔離機內 WHEP 實收 36 幀, 用戶端將觀看來源或分享手機交給主機 AI, 開始分享、鏡頭切換與選用麥克風, Tailscale 三步連線指引與主機可達性, check-connection｜重新檢查手機連線, 手機選用 AI 區的主機結果與共用分布圖, join.html · Client 觀看與相機分享, 交給主機 AI 監控與查看共用結果 (+4 more)
+### Community 89 - "用戶端即時監控與多語介面"
+Cohesion: 0.22
+Nodes (18): 管理員、一般成員與共享即時影像, host-usb-｜主機 USB 來源保留前綴, v1 來源 register、heartbeat、select 與 disconnect, 來源命名、保留 ID 與相機操作權限, 推論序號、毫秒時間與連續同分提示, 手機觀看頁展開 AI 分析才接收即時 Socket.IO 狀態, 用戶端將觀看來源或分享手機交給主機 AI, 手機分享的相機名稱欄位 (+10 more)
 
-### Community 89 - "個人錄影與容量管理"
-Cohesion: 0.36
-Nodes (14): 循環錄影額度｜16 MB 起，最高取帳號與全站限制的較小者, GET／POST /api/archive/capacity｜個人循環錄影用量和額度, confirmation｜移除批次、時間與容量明細, B49｜錄影容量調低前預告、取消與清單重查, 調低容量前預告時間範圍與釋放空間, 循環錄影容量與減量確認, test_dvr.py｜額度保存、覆寫確認與帳號隔離, 循環錄影上限｜預告移除時間、段數及可釋放空間 (+6 more)
+### Community 90 - "Laya Vision 權重和影像批次"
+Cohesion: 0.20
+Nodes (10): batched_reader(), _features(), fuse_patch_projection(), forward(), __init__(), image_features(), _prompt(), 同圖批次與線性投影回歸｜兩幅合成圖最大分數差約 0.93 個百分點 (+2 more)
 
-### Community 90 - "JEV 分數門檻與五次推論靈敏度"
-Cohesion: 0.31
-Nodes (16): 分析字幕預設開啟並保存於 temp/analysis-settings.json, VLM direct｜首次 YES 建立事件，連續 YES 決定通知, POST /api/analysis/config｜連續分析、每輪等待、字幕及 VLM 通知次數, B59｜預設分析字幕、關閉偏好保存及連續 YES 通知範圍, 通知前的連續 YES 次數與分析字幕偏好, 設定 → 分析模式｜VLM 與 JEV 共用連續分析和每輪等待, 啟用簡訊或 Webhook 的 VLM 條件監控才顯示連續 YES 次數, analysis-settings｜分析模式內 VLM 和 JEV 的共用排程 (+8 more)
+### Community 91 - "Laya 與 Qwen 分類服務"
+Cohesion: 0.28
+Nodes (12): catalog(), choose(), command(), first_model(), install_model(), main(), 主機既有模型檢查｜siglip2、smolvlm、laya、qwen、ollama-laya 五項通過, 首次選模、分類服務檢查與失敗恢復 (+4 more)
 
-### Community 91 - "相機取樣與推論封裝"
-Cohesion: 0.18
-Nodes (3): AlertState, InferenceEngine, InferenceResult
+### Community 92 - "影片回放與事件時間軸"
+Cohesion: 0.16
+Nodes (10): DEMO_ASSETS · 合成場景與文件截圖, Playwright 中文介面截圖與獨立預覽, 虛構客廳人寵與廚房火煙畫面, {chromium}, fs, main(), {once}, path (+2 more)
 
-### Community 92 - "服務安裝與模型檢查"
-Cohesion: 0.15
-Nodes (11): devices, group_add, services, llm-monitor, 預設本機 SigLIP 2 情境比對, Qwen3.5 0.8B Q8｜兩次解說為 22,068 與 13,145 ms, Qwen3-VL 2B｜768 與 256 px 長邊上限均超過 120 秒, SigLIP 2 B/16 ONNX｜多情境結果 1,788 ms (+3 more)
-
-### Community 93 - "服務、推論與控制日誌"
-Cohesion: 0.17
-Nodes (8): readLogs｜推論、API 及服務警告的最近 2048 筆紀錄, logs｜全站操作及推論診斷, GET /api/agent/logs｜篩選與接續診斷日誌, DiagnosticHandler, logs(), Journal, test_journal_redacts_service_messages_and_reports_gaps(), GET /api/agent/logs · readLogs
-
-### Community 94 - "分頁焦點與最新推論結果"
-Cohesion: 0.31
-Nodes (13): source_results｜每路取樣、完成時間、速度與推論結果, B51｜USB 與手機逐路切換、焦點結果、FPS 與毫秒數, B52｜同帳號雙路錄影、所有相機分列與獨立停錄, P11｜逐路模式、焦點結果與推論速度、所有相機事件分列, 管理員聚焦只切換當前分頁詳細結果, 點選影像或聚焦按鈕切換本分頁結果, 逐路推論 FPS、上次推論耗時與雙路合批耗時, 主機同步總開關、各路模式選單與焦點速度 (+5 more)
-
-### Community 95 - "Laya Vision 權重和影像批次"
-Cohesion: 0.39
-Nodes (14): classify(), Vega / Qwen3.5-0.8B 第六題｜暖機中位 1.319 秒，出現分數 85.89, 多來源推論負載｜1、2、3 路離線 JPEG 各 24 輪, SmolVLM 201M 模擬 1 路｜每輪平均 315 ms，P95 348 ms, SmolVLM 201M 模擬 2 路｜每輪平均 597 ms，P95 626 ms, SmolVLM 201M 模擬 3 路｜每輪平均 879 ms，P95 942 ms, Vega Qwen3.5 0.8B 模擬 1 路｜每輪平均 667 ms，P95 770 ms, Vega Qwen3.5 0.8B 模擬 2 路｜每輪平均 1323 ms，P95 1494 ms (+6 more)
-
-### Community 96 - "回放權限與儲存測試"
-Cohesion: 0.27
-Nodes (13): 錄影與權限回歸｜隔離 ARM64 161 項及 Node.js 15 項通過, B22｜跨段循環播放、停錄尾段解碼和帳號隔離, test_dvr.py｜異動寫入與跨帳號隔離, clip(), test_grouping_across_columns_keeps_separate_events_and_private_previews(), test_motion_is_private_replayable_and_never_updates_a_different_recording(), test_only_selected_event_returns_the_evidence(), test_recording_mode_is_explicit_and_survives_stop() (+5 more)
-
-### Community 97 - "VLM 單題提示詞與具名卡片"
-Cohesion: 0.24
-Nodes (12): B10｜分析忙碌或引擎不可用時保留原設定, profile_client(), setup_engine(), test_busy_engine_rejects_switch(), test_cloud_profile_requires_pause_and_never_grants_consent(), test_engine_switch_persists_and_replaces_client(), test_monitor_prompt_change_does_not_overwrite_a_newer_profile(), test_preset_persists_across_cards_and_provider_branches() (+4 more)
-
-### Community 98 - "用戶端即時監控與多語介面"
-Cohesion: 0.24
-Nodes (14): B50｜未配對手機也可由用戶端返回監控, 管理員從用戶端頂端返回監控, ai-event-monitor.png｜登入、主機、用戶端和錄影頁的共用雷達圖示, controls.cjs｜安裝、縮放、區間亮邊、容量與返回操作, vision-browser.cjs --controls-only｜隔離瀏覽器控制項驗證, 隔離測試站｜Playwright、H.264 Chromium、Python、FFmpeg libx264, 開啟用戶端後由頁首回到監控, 錄影頁｜favicon 與 apple-touch-icon (+6 more)
-
-### Community 100 - "隔離驗收站設定"
+### Community 93 - "影片回放與事件時間軸"
 Cohesion: 0.14
+Nodes (15): devDependencies, axe-core@4.14.1, playwright@1.62.1, engines, node, name, private, scripts (+7 more)
+
+### Community 94 - "GStreamer 串流與影格取樣"
+Cohesion: 0.28
+Nodes (10): 720p30 串流比較｜legacy 185.9 MiB，tee 140.2 MiB, 本專案開發偏好｜2026-12-25 生效，P-01 至 P-04, GStreamer tee｜單次開啟 USB，分流直播和取樣, B21｜720p 合成來源、tee 取樣與 MediaMTX 重啟, CAMERA_PIPELINE=tee 與 CAMERA_SAMPLE_FPS=6, camera_stream.py｜隔離 legacy 與 tee 比較, main(), receive() (+2 more)
+
+### Community 95 - "個人錄影與容量管理"
+Cohesion: 0.39
+Nodes (13): 循環錄影額度｜16 MB 起，最高取帳號與全站限制的較小者, GET／POST /api/archive/capacity｜個人循環錄影用量和額度, confirmation｜移除批次、時間與容量明細, B49｜錄影容量調低前預告、取消與清單重查, 調低容量前預告時間範圍與釋放空間, 循環錄影容量與減量確認, test_dvr.py｜額度保存、覆寫確認與帳號隔離, 循環錄影上限｜預告移除時間、段數及可釋放空間 (+5 more)
+
+### Community 96 - "監控 Agent 權限、來源與錄影下載"
+Cohesion: 0.15
+Nodes (16): 依來源 ID 和 ready 查詢各路結果, read｜必要讀取權限, GET /api/agent/capabilities 及 /api/agent/metadata, init_agent_api(), capabilities(), keys(), logs(), metadata() (+8 more)
+
+### Community 97 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.13
+Nodes (15): 2026-12-27 修改前基準, 320 × 720 五情境免橫移, 歷史紀錄｜最小變化區 0.1%、0.25%、0.5%、1%、2%, 歷史紀錄｜Canny、拉普拉斯與亮度補償, 歷史紀錄｜合成光影、大小方形與紙箱的量測, 歷史紀錄｜1280 × 720 畫面的 0.5% 約為 68 × 68 像素, 歷史紀錄｜2026-12-27 CV 桌面與觸控預覽驗收, 歷史紀錄｜最近五次有效比較累計三次命中 (+7 more)
+
+### Community 98 - "隔離驗收站設定"
+Cohesion: 0.13
 Nodes (14): ALLOW_JEV_IMAGES, ANALYSIS_MODE, ARCHIVE_QUOTA_MB, ARCHIVE_TOTAL_MB, AUTH_ALLOWED_EMAILS, AUTH_PUBLIC_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (+6 more)
 
-### Community 101 - "同步多來源回歸測試"
-Cohesion: 0.35
-Nodes (10): ANALYSIS_MODE、SIGLIP_THREADS 與設定優先權, RUNTIME.md · 執行環境與持久化, keep-timing｜一次性恢復本機監控時保留推論間隔, MONITOR_DATA_DIR 與 MONITOR_RUNTIME_DIR 掛載, resume-laya-once｜一次性恢復本機 Vega 持續監控, resume-smolvlm-once｜一次性恢復本機 Laya Vision SmolVLM 持續監控, resume_local_analysis(), test_laya_restart_keeps_configured_delay_only_when_requested() (+2 more)
+### Community 99 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.14
+Nodes (15): CV 時序比對｜ui-temporal-20261227/comparison.png, 歷史紀錄｜按區選取背景特徵與水平垂直平移補償, 歷史紀錄｜穩定輪廓區域的光照差異估計, 歷史紀錄｜熱區投影回當前影格, 歷史紀錄｜前一次與前三次取樣的局部對比差, 歷史紀錄｜13 組合成序列與 208 次比較, 歷史紀錄｜2026-12-27 固定鏡頭時序比對 · 同串流前後對照, 歷史紀錄｜2026-12-27 固定鏡頭時序比對 · 桌面 (+7 more)
+
+### Community 100 - "模型準備與視覺服務驗證"
+Cohesion: 0.21
+Nodes (5): enable(), serve(), vlm-model-install.socket｜0600 使用者通訊端, exchange(), test_user_socket_no_container_control()
+
+### Community 101 - "Agent 存取範圍與憑證撤銷"
+Cohesion: 0.25
+Nodes (15): download(), execute(), post(), serve(), call_tool(), list_tools(), verify(), AGENT_API.md · 用 AI Agent 操作監控 (+7 more)
 
 ### Community 102 - "CV 多時間差分與異動區間"
-Cohesion: 0.34
-Nodes (8): Node 合成影格｜8 項 CV 測試, MotionDetector｜每台相機的歷史取樣與中斷重設, 異動轉平穩｜整體低於 0.6 且距上次達標已滿 0.75 秒, 變化中轉趨緩中｜近期分數低於 0.6 至少 0.5 秒, MotionDetector｜相鄰取樣與一、兩秒前畫面, 直播旁或下方的獨立變化熱圖與異動起訖, scene-activity｜目前活動狀態, MotionDetector
+Cohesion: 0.31
+Nodes (9): Node 合成影格｜8 項 CV 測試, MotionDetector｜每台相機的歷史取樣與中斷重設, 異動轉平穩｜整體低於 0.6 且距上次達標已滿 0.75 秒, 變化中轉趨緩中｜近期分數低於 0.6 至少 0.5 秒, MotionDetector｜相鄰取樣與一、兩秒前畫面, 直播旁或下方的獨立變化熱圖與異動起訖, scene-activity｜目前活動狀態, MotionDetector (+1 more)
 
-### Community 103 - "SmolVLM 雙路推論及特徵傳遞"
-Cohesion: 0.27
-Nodes (7): CUDA SmolVLM 雙路新影格同輪合批與逐路回退, RTX 2080 Ti 合成雙圖測試｜逐張 231 ms、合批 212 ms, B53｜CUDA SmolVLM 正反序合批與單張分數比對, pair(), process(), compare(), synthetic()
+### Community 103 - "回放權限與儲存測試"
+Cohesion: 0.23
+Nodes (11): 新增 9 與 10 個片段共 45.44 MiB｜當時碼率估約 48 分鐘, MediaMTX 與 FFmpeg 實測｜H.264／MP4、VP8／WebM 和停錄尾段可解碼, 真實 FFmpeg 分段器｜H.264 及 VP8 各兩段 4 秒與可解碼短尾段, FFmpeg 目標分段 4 秒｜下一個關鍵影格決定邊界, 循環錄影｜H.264 存 MP4，VP8、VP9、AV1 存 WebM, 關鍵影格等待與 VP8 相容性, loop_stream.py｜無外網的 H.264 與 VP8 分段、連續性及停錄驗證, 先聚焦手機並確認監控開關，再等遠端關鍵影格 (+3 more)
 
-### Community 104 - "黑箱測試站建立與清理"
-Cohesion: 0.15
-Nodes (11): 驗收環境與模擬錄影範圍, COMPOSE_FILE, COMPOSE_PROJECT_NAME, MONITOR_DATA_DIR, MONITOR_RUNTIME_DIR, SERVICE_BIND, check-platform.sh script, VLM_CHECK_EMAIL (+3 more)
+### Community 104 - "HLS 備用埠與同源代理"
+Cohesion: 0.22
+Nodes (8): MediaRuntime 管理 MediaMTX 就緒與重啟, invalidate_paths(), live_paths(), _media_client(), MediaRuntime, start_media(), main(), wait_for()
 
-### Community 105 - "每路分析模式、主機路由與相機設定"
-Cohesion: 0.33
-Nodes (11): camera-modes.json｜按來源保存模式，共用情境與排程, POST /api/settings/camera-mode｜來源、版本及模式, 管理員按相機設定 CV、VLM、JEV 或關閉, active_modes(), initial(), load(), mode_for(), routes() (+3 more)
+### Community 105 - "服務、推論與控制日誌"
+Cohesion: 0.21
+Nodes (6): readLogs｜推論、API 及服務警告的最近 2048 筆紀錄, logs｜全站操作及推論診斷, GET /api/agent/logs｜篩選與接續診斷日誌, DiagnosticHandler, Journal, test_journal_redacts_service_messages_and_reports_gaps()
 
-### Community 106 - "Web 設計原則、間距與互動驗收"
+### Community 106 - "私人 HTTPS 與 Tailscale 路由檢查"
+Cohesion: 0.19
+Nodes (8): route_script(), test_cannot_register_over_host_camera(), test_live_ice_patch_is_scoped_idempotent_and_rejects_unrelated_profiles(), open(), test_network_readiness_comes_from_media_not_heartbeat(), test_no_sudo_on_unrelated_errors_or_existing_public_routes(), test_private_serve_retries_only_the_exact_proxy_on_authorization_denial(), run()
+
+### Community 107 - "行動裝置與服務整合測試"
+Cohesion: 0.22
+Nodes (7): install_unit(), local-service.sh script, wait_local(), MTX_MOQ, start-local.sh script, 單一 Gunicorn worker 與 initialize_backend, initialize_backend()
+
+### Community 109 - "Web 設計原則、間距與互動驗收"
 Cohesion: 0.33
 Nodes (5): B11｜斷線重連、權限晚到與取消分享, WHIP 相機發布、編碼與心跳, 手機「開始分享」、「停止分享」與 USB 回退, CameraPublisher, chooseVideoCodec()
 
-### Community 108 - "私人 HTTPS 與 Tailscale 路由檢查"
-Cohesion: 0.21
-Nodes (7): route_script(), test_cannot_register_over_host_camera(), test_live_ice_patch_is_scoped_idempotent_and_rejects_unrelated_profiles(), open(), test_no_sudo_on_unrelated_errors_or_existing_public_routes(), test_private_serve_retries_only_the_exact_proxy_on_authorization_denial(), run()
-
-### Community 109 - "模型準備與視覺服務驗證"
+### Community 111 - "模型準備與視覺服務驗證"
 Cohesion: 0.15
 Nodes (12): A signed-in member can share without controlling the host, A heartbeat alone does not prove playable video, A disconnected AI source falls back without transferring cloud consent, Invalid camera requests have no effect, Private QR contains an address only, Guests only see service readiness, Without a private address the QR stays unavailable, Consent must identify the current camera and generation (+4 more)
 
-### Community 110 - "CV 畫面變化與敏感度"
-Cohesion: 0.27
-Nodes (9): CV 畫面變化｜人物進出、鏡頭移動與個人錄影, CV 異動區間｜依相機儲存起訖與敏感度, CV 畫面變化｜跨時間差分與個人錄影, 偵測敏感度｜極低、低、中、高、極高, scene-key｜微弱至強烈的熱圖圖例, scene-note｜保持分頁可見，錄影相機可保存異動, scene-panel｜CV 畫面變化, scene-save-error｜異動保存失敗提示 (+1 more)
-
-### Community 111 - "串流分段與循環錄影"
-Cohesion: 0.32
-Nodes (9): 分頁聚焦、逐路分析模式與個人多路錄影, Jev 只並行傳送已確認的相機，每輪最多四個請求, 單次分析只取主機指定來源, VLM Monitor 產品需求｜P01 至 P11, P02｜辨識主機、手機、AI 來源及個人錄影, P04｜本機免雲端金鑰與 Jev 雙重同意, P05｜推論期間保持播放與影格新鮮度, 共用監控開關與各路獨立檢視 (+1 more)
-
-### Community 112 - "OpenCV 與相機測試替身"
+### Community 112 - "帳號及媒體契約測試"
 Cohesion: 0.21
-Nodes (3): CameraError, _encode_jpeg(), OpenCVCamera
+Nodes (10): writeReport(), 更新前 Jetson AGX Orin 與 Chromium｜兩輪各 28 步, 模擬私人 HTTPS 與實際 QR 解碼, 觸控 Chromium 模擬手機｜WHIP 分享與 MP4 匯出, B04｜私人 QR 只提供 /join，無合格網址回 409, P08｜隔離站重跑與修正後連續驗證, 待驗｜真實 iPhone、跨裝置私人 HTTPS 與 Tailscale ICE, decode() (+2 more)
 
-### Community 113 - "OpenCV 與相機測試替身"
+### Community 113 - "Laya 運算裝置與效率測試"
 Cohesion: 0.27
-Nodes (4): CameraSource, FrameCapture, MockCamera, test_mock_camera_produces_frames()
+Nodes (7): /api/settings/engine 與 /api/models/vision, 本機 Ollama pull｜單一工作、分層進度與視覺能力核對, _model_capabilities(), get_cached_vision_models(), profile-engine｜Ollama 與 vLLM 視覺引擎, refreshModels(), test_ollama_refreshes_tags_and_only_reuses_unchanged_capabilities()
 
-### Community 114 - "Laya 與 Qwen 分類服務"
-Cohesion: 0.58
-Nodes (9): Laya Vision 與 Vega／Qwen3.5-0.8B｜六情境實拍對照, 哭鬧 60 × 2｜Laya 新提示命中 4/4，誤報 1/55。Vega 命中 1/4，誤報 0/55, 火焰 67 × 2｜Laya 新提示命中 11/11，誤報 0/35。Vega 命中 10/11，誤報 1/35, 保留組寵物和室內雜物各命中 2/3，誤報 0/23 和 0/19, 人員 70 × 2｜Laya 新提示命中 16/18，誤報 0/32。Vega 命中 16/18，誤報 0/32, 寵物 50 × 2｜Laya 新提示命中 5/6，誤報 0/53。Vega 命中 5/6，誤報 0/53, 室內雜物 45 × 3｜Laya 新提示命中 3/4，誤報 0/44。Vega 命中 4/4，誤報 44/44, 煙霧 65 × 3｜Laya 新提示命中 11/13，誤報 0/35。Vega 命中 11/13，誤報 14/35 (+1 more)
-
-### Community 115 - "用戶端即時監控與多語介面"
-Cohesion: 0.38
-Nodes (6): 各相機最新一次完整解說與字幕, GET /api/v1/cameras｜analysis.descriptions 依來源 ID 提供字幕, source_results[source_id].description｜每台相機最多 4000 字, vision-browser.cjs --describe-only｜本機 Qwen3-VL 2B 逐相機字幕驗證, 逐路解說字幕與設定中的上次結果全文, descriptions
-
-### Community 116 - "HTTP 操作與事件契約"
+### Community 114 - "JEV 分數門檻與五次推論靈敏度"
 Cohesion: 0.24
-Nodes (10): /api/v1/session 與 /api/v1/cameras 快照, v1 相機快照與 MediaMTX ready 狀態, get_service_info(), active_provider(), camera_snapshot(), cameras(), session_info(), GET /api/v1/session · sessionInfo (+2 more)
+Nodes (9): 表單失敗與可修正輸入, 載入、空白與缺少資料, 操作中顯示進度、避免重複送出並允許失敗重試, ask(), busy(), dialog(), node(), read() (+1 more)
 
-### Community 117 - "存取控制與回應遮蔽"
-Cohesion: 0.20
-Nodes (9): 匿名 /healthz 服務探測, guard(), audit(), metadata(), redact(), health(), agent(), GET /api/agent/metadata · getMetadata (+1 more)
+### Community 115 - "來源註冊與解除分享"
+Cohesion: 0.18
+Nodes (6): get_status(), handle_connect(), handle_disconnect(), handle_request_status(), public_status(), GET /api/status · getStatus
 
-### Community 118 - "Jetson、NVML 與系統資源取樣"
-Cohesion: 0.24
-Nodes (3): needed(), remote_frames(), SelectedSourceFrameThread
+### Community 116 - "Laya 與 Qwen 分類服務"
+Cohesion: 0.42
+Nodes (10): confirm_host_change(), ollama_ready(), packages(), prepare_ollama(), prepare_uv(), model-prereqs.sh script, 首次引導完成｜主機 Ollama、Qwen3-VL 2B、MediaMTX 與管理員登入, 容器透過 127.0.0.1:11434 呼叫主機 Ollama (+2 more)
 
-### Community 119 - "Laya 運算裝置與效率測試"
+### Community 117 - "多路架構與部署驗收"
+Cohesion: 0.25
+Nodes (6): 模型與串流更新後本機 Compose｜720p WebRTC 正常播放, AnalysisWorker 依來源套用模型與主機共用情境, 可見分頁解碼影像 → Web Worker → 分頁時間軸, AnalysisWorker → 管理員事件時間軸的七天觸發區間, 觀看與 CV 按分頁、主機 AI 按來源、錄影按帳號及來源, 裝置播放與 WebRTC 媒體直連
+
+### Community 118 - "用戶端即時監控與多語介面"
+Cohesion: 0.33
+Nodes (11): B50｜未配對手機也可由用戶端返回監控, 管理員從用戶端頂端返回監控, ai-event-monitor.png｜登入、主機、用戶端和錄影頁的共用雷達圖示, 開啟用戶端後由頁首回到監控, 錄影頁｜favicon 與 apple-touch-icon, 主機頁｜favicon 與 apple-touch-icon, host-link｜Back to monitor → /#monitor, 用戶端頁｜favicon 與 apple-touch-icon (+3 more)
+
+### Community 119 - "相機取樣與推論封裝"
+Cohesion: 0.27
+Nodes (3): AnalysisThread, get_backend(), __init__()
+
+### Community 120 - "Laya 運算裝置與效率測試"
 Cohesion: 0.33
 Nodes (5): CameraProtocol, check_camera(), check_ollama(), ComponentHealth, OllamaClientProtocol
 
-### Community 121 - "Laya 與 Qwen 分類服務"
-Cohesion: 0.53
-Nodes (8): confirm_host_change(), ollama_ready(), packages(), prepare_ollama(), prepare_uv(), model-prereqs.sh script, Ollama 缺少或未啟動時的互動確認, 校驗 uv 0.12.19 與專案隔離環境
+### Community 121 - "行動裝置與服務整合測試"
+Cohesion: 0.31
+Nodes (4): ArchiveCapture 共享同源取幀, ArchiveCapture 共用遠端取樣與個人錄影, ArchiveCapture, needed()
 
-### Community 124 - "Jev 雲端同意與多相機授權"
-Cohesion: 0.32
-Nodes (6): 離線 ONNX 合成圖回歸與 Jev 模擬邊界, B08｜Jev 雙重授權、來源世代及撤回, 待驗｜Jev 官方圖像 API、版本、錯誤和成本, no_consent(), test_jev_sends_one_asset_with_multiple_questions_and_removes_sensitive_errors(), test_no_frame_leaves_the_host_without_both_cloud_switches()
+### Community 123 - "Web 設計原則、間距與互動驗收"
+Cohesion: 0.25
+Nodes (8): 歷史紀錄｜約 2 秒、至少 7 次不同時間的穩定取樣, 歷史紀錄｜校正取樣的連續性與中斷處理, 歷史紀錄｜淨空畫面、靜止物件與近距離遮擋限制, 歷史紀錄｜校正期間的狀態、空白讀值與暫停警報, 歷史紀錄｜6 × 4 分區的鏡頭轉向判定, 歷史紀錄｜CV 浮動基準與轉向校正驗收, 歷史紀錄｜Fn03 戶外與 Fn02 室內片段接續驗證, 歷史紀錄｜H.264 轉向後 24 次空景取樣對照
 
-### Community 125 - "Web 設計原則、間距與互動驗收"
-Cohesion: 0.32
-Nodes (6): on_stream_chunk(), 系統 CPU、RAM、GPU 與連線狀態, initializeWebSocket(), loadMetrics(), updateConnectionStatus(), updateSystemMetrics()
-
-### Community 126 - "情境分數圖與即時推論序號"
-Cohesion: 0.43
-Nodes (7): Socket.IO 狀態、來源、推論片段與指標, B55｜多路連續分析、新推論序號、連續同分與手機即時訂閱, vision-browser.cjs --scores-only｜合成雙路分數與手機即時結果, 測試即時分數、視窗與跨模式保存, 手機觀看頁展開 AI 分析才接收即時 Socket.IO 狀態, 手機觀看頁載入 Socket.IO 與 client.js 接收分數, assert
-
-### Community 127 - "舊版 MediaMTX 使用者"
+### Community 124 - "舊版 MediaMTX 使用者"
 Cohesion: 0.29
 Nodes (7): authInternalUsers, ips, pass, permissions, user, action, path
 
-### Community 130 - "vLLM 啟動腳本"
+### Community 126 - "HTTP 操作與事件契約"
+Cohesion: 0.29
+Nodes (7): register_timeline(), detail(), history_cameras(), intervals(), GET /api/monitor/timeline · getTimeline, GET /api/monitor/timeline/cameras · listTimelineCameras, GET /api/monitor/timeline/{row_id} · getInterval
+
+### Community 127 - "vLLM 啟動腳本"
 Cohesion: 0.33
 Nodes (5): HF_HOME, start-vllm.sh script, VLLM_ATTENTION_BACKEND, VLLM_NO_USAGE_STATS, VLLM_USE_V1
 
-### Community 131 - "操作確認與前置條件"
+### Community 129 - "操作確認與前置條件"
 Cohesion: 0.73
 Nodes (6): mount(), offline(), online(), reset(), start(), status()
 
-### Community 134 - "舊版 MediaMTX 發布路徑"
+### Community 130 - "舊版 MediaMTX 發布路徑"
 Cohesion: 0.40
 Nodes (5): runOnReady, source, paths, all_others, camera
 
-### Community 137 - "同步多來源回歸測試"
-Cohesion: 0.83
-Nodes (3): install_unit(), local-service.sh script, wait_local()
+### Community 131 - "HTTP 操作與事件契約"
+Cohesion: 0.60
+Nodes (4): 透過 Agent 管理監控｜MCP、OpenAPI 3.1 和限時權限, record｜自己的逐路錄影設定與每日匯出, 關閉單路、全站暫停與停止錄影分開處理, getWriters 與 setRecording｜驗證逐路循環錄影寫入
+
+### Community 134 - "服務安裝與模型檢查"
+Cohesion: 0.50
+Nodes (4): devices, group_add, services, llm-monitor
 
 ## Knowledge Gaps
-- **92 isolated node(s):** `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `MONITOR_DATA_DIR`, `MONITOR_RUNTIME_DIR`, `SERVICE_BIND` (+87 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 886 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **28 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **92 isolated node(s):** `VLM Monitor 薄荷綠鏡頭與四角對焦框`, `固定值計數範圍與側欄避讓`, `CSS 與 JS 固定色碼合併去重 259 種`, `顏色盤點`, `實際渲染與修改前截圖` (+87 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 905 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **16 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `MODULES.md · 模組與修改入口` connect `行動裝置與服務整合測試` to `HLS 備用埠與同源代理`, `模型準備與視覺服務驗證`, `共享狀態與主機回歸`, `用戶端即時監控與多語介面`, `平台操作驗收步驟`, `事件時間軸、縮放與回放`, `分析類別、模型與即時設定`, `HTTP 操作與事件契約`, `模型準備與視覺服務驗證`, `VLM 單題條件與回覆判斷`, `Web 設計原則、間距與互動驗收`, `來源註冊與解除分享`, `HLS 備用埠與同源代理`, `HTTP 操作與事件契約`, `私人 HTTPS 與 Tailscale 路由檢查`, `Web 設計原則、間距與互動驗收`, `SigLIP 2 本機情境評分`, `行動裝置與服務整合測試`, `MCP 工具與限時金鑰管理`, `用戶端即時監控與多語介面`, `服務安裝與模型檢查`, `帳號及媒體契約測試`, `VLM 單題提示詞與具名卡片`, `影片回放與事件時間軸`, `介面語言、儲存與提示`, `Laya 與 Qwen 分類服務`, `影片回放與事件時間軸`, `影片回放與事件時間軸`, `行動裝置與服務整合測試`, `登入、相機與服務端點`, `平台操作與瀏覽器驗收`, `CV 異動與回放驗收`, `本機 MediaMTX 設定`, `HLS 備用埠與同源代理`, `Docker 啟動權限與 Snap 相容性`, `用戶端即時監控與多語介面`, `私人 HTTPS 與 Tailscale 路由檢查`, `模型準備與視覺服務驗證`?**
-  _High betweenness centrality (0.086) - this node is a cross-community bridge._
+- **Why does `平台驗收紀錄｜2026-12-28 Agent API、無人值守 CV 與平台回歸` connect `Laya 與 Qwen 分類服務` to `遠端影格取樣、串流與行動裝置整合測試`, `JEV 分數門檻與五次推論靈敏度`, `事件預覽與封存等待`, `平台操作驗收步驟`, `Web 設計原則、間距與互動驗收`, `分析類別、模型與即時設定`, `共享狀態與主機回歸`, `事件時間軸、縮放與回放`, `影片回放與事件時間軸`, `行動裝置與服務整合測試`, `HTTP 操作與事件契約`, `個人錄影與容量管理`, `桌機 GPU 監測與主機分類器設定`, `SmolVLM CUDA 裝置與原生精度`, `Web 設計原則、間距與互動驗收`, `模型準備與視覺服務驗證`, `服務安裝與模型檢查`, `私人 HTTPS 與 Tailscale 路由檢查`, `HLS 備用埠與同源代理`, `模型情境問題與自訂條件`, `Ollama 本機視覺能力與安裝`, `Ollama 本機視覺能力與安裝`, `VLM 單題條件與回覆判斷`, `模型準備與視覺服務驗證`, `登入、相機與服務端點`, `手機發布與前端互動驗證`, `行動裝置與服務整合測試`, `SigLIP 2 本機情境評分`, `聚焦相機的連續變化熱圖`, `本機視覺情境與模型回歸測試`, `Laya Vision 權重和影像批次`, `服務安裝與模型檢查`, `VLM 單題條件與回覆判斷`, `Agent 存取範圍與憑證撤銷`, `行動裝置與服務整合測試`, `Laya Vision 權重和影像批次`, `雙路 Agent 控制及錄影下載`, `Laya 與 Qwen 分類服務`, `黑箱測試站建立與清理`, `CV 異動與回放驗收`, `行動裝置與瀏覽器驗收`, `Laya Vision 權重和影像批次`, `Laya 與 Qwen 分類服務`, `影片回放與事件時間軸`, `GStreamer 串流與影格取樣`, `回放權限與儲存測試`, `帳號及媒體契約測試`, `Laya 與 Qwen 分類服務`, `多路架構與部署驗收`?**
+  _High betweenness centrality (0.106) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `index.html · Server 主機監控控制台` (e.g. with `深色玻璃僅用於導覽、控制和影像標籤` and `host-link｜Back to monitor → /#monitor`) actually correct?**
   _`index.html · Server 主機監控控制台` has 2 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `MONITOR_DATA_DIR` to the rest of the system?**
+- **What connects `VLM Monitor 薄荷綠鏡頭與四角對焦框`, `固定值計數範圍與側欄避讓`, `CSS 與 JS 固定色碼合併去重 259 種` to the rest of the system?**
   _92 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `JEV 分數門檻與五次推論靈敏度` be split into smaller, more focused modules?**
-  _Cohesion score 0.06792058516196448 - nodes in this community are weakly interconnected._
-- **Why does `平台驗收紀錄｜2026-12-28 Agent API、無人值守 CV 與平台回歸` connect `Laya 與 Qwen 分類服務` to `JEV 分數門檻與五次推論靈敏度`, `Ollama 本機視覺能力與安裝`, `模型準備與視覺服務驗證`, `行動裝置與服務整合測試`, `共享狀態與主機回歸`, `平台操作驗收步驟`, `事件時間軸、縮放與回放`, `分析類別、模型與即時設定`, `事件預覽與封存等待`, `VLM 單題條件與回覆判斷`, `桌機 GPU 監測與主機分類器設定`, `Web 設計原則、間距與互動驗收`, `Agent 存取範圍與憑證撤銷`, `回放權限與儲存測試`, `影片回放與事件時間軸`, `HTTP 操作與事件契約`, `私人 HTTPS 與 Tailscale 路由檢查`, `SigLIP 2 本機情境評分`, `模型情境問題與自訂條件`, `服務安裝與模型檢查`, `帳號及媒體契約測試`, `影片回放與事件時間軸`, `Laya Vision 權重和影像批次`, `Laya 與 Qwen 分類服務`, `個人錄影與容量管理`, `SmolVLM CUDA 裝置與原生精度`, `行動裝置與服務整合測試`, `VLM 單題條件與回覆判斷`, `登入、相機與服務端點`, `串流分段與循環錄影`, `模型準備與視覺服務驗證`, `平台操作與瀏覽器驗收`, `Laya Vision 權重和影像批次`, `CV 異動與回放驗收`, `服務安裝與模型檢查`, `Laya 與 Qwen 分類服務`, `Web 設計原則、間距與互動驗收`, `Docker 啟動權限與 Snap 相容性`, `Laya 與 Qwen 分類服務`, `聚焦相機的連續變化熱圖`, `GStreamer 串流與影格取樣`, `用戶端即時監控與多語介面`, `服務安裝與模型檢查`, `Laya Vision 權重和影像批次`, `回放權限與儲存測試`, `串流分段與循環錄影`, `Laya 與 Qwen 分類服務`, `Jev 雲端同意與多相機授權`?**
-  _High betweenness centrality (0.086) - this node is a cross-community bridge._
-- **Should `Ollama 本機視覺能力與安裝` be split into smaller, more focused modules?**
-  _Cohesion score 0.05378151260504202 - nodes in this community are weakly interconnected._
-- **Why does `ANALYSIS.md · 影像分析與事件` connect `JEV 分數門檻與五次推論靈敏度` to `模型準備與視覺服務驗證`, `行動裝置與服務整合測試`, `共享狀態與主機回歸`, `模型情境問題與自訂條件`, `事件時間軸、縮放與回放`, `分析類別、模型與即時設定`, `模型準備與視覺服務驗證`, `VLM 單題條件與回覆判斷`, `桌機 GPU 監測與主機分類器設定`, `Laya 與 Qwen 分類服務`, `來源註冊與解除分享`, `Web 設計原則、間距與互動驗收`, `SigLIP 2 本機情境評分`, `行動裝置與服務整合測試`, `SigLIP 2 本機情境評分`, `模型情境問題與自訂條件`, `用戶端即時監控與多語介面`, `服務安裝與模型檢查`, `來源註冊與解除分享`, `VLM 單題提示詞與具名卡片`, `影片回放與事件時間軸`, `Laya Vision 權重和影像批次`, `Laya 與 Qwen 分類服務`, `SmolVLM CUDA 裝置與原生精度`, `行動裝置與服務整合測試`, `VLM 單題條件與回覆判斷`, `登入、相機與服務端點`, `Laya Vision 權重和影像批次`, `CV 異動與回放驗收`, `服務安裝與模型檢查`, `來源註冊與解除分享`, `無人值守的主機 CV`, `JEV 分數門檻與五次推論靈敏度`, `分頁焦點與最新推論結果`, `Laya Vision 權重和影像批次`, `同步多來源回歸測試`, `SmolVLM 雙路推論及特徵傳遞`, `每路分析模式、主機路由與相機設定`, `串流分段與循環錄影`, `Laya 與 Qwen 分類服務`, `用戶端即時監控與多語介面`, `Laya 與 Qwen 分類服務`, `Web 設計原則、間距與互動驗收`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+- **Should `Web 設計原則、間距與互動驗收` be split into smaller, more focused modules?**
+  _Cohesion score 0.05708548479632817 - nodes in this community are weakly interconnected._
+- **Why does `MODULES.md · 模組與修改入口` connect `行動裝置與服務整合測試` to `Web 設計原則、間距與互動驗收`, `遠端影格取樣、串流與行動裝置整合測試`, `Docker 啟動權限與 Snap 相容性`, `平台操作驗收步驟`, `共享狀態與主機回歸`, `事件時間軸、縮放與回放`, `HTTP 操作與事件契約`, `帳號及媒體契約測試`, `Web 設計原則、間距與互動驗收`, `來源註冊與解除分享`, `模型準備與視覺服務驗證`, `服務安裝與模型檢查`, `私人 HTTPS 與 Tailscale 路由檢查`, `來源註冊與解除分享`, `SigLIP 2 本機情境評分`, `Laya 與 Qwen 分類服務`, `HLS 備用埠與同源代理`, `HTTP 操作與事件契約`, `模型準備與視覺服務驗證`, `USB 熱插拔、插孔識別與多路影像擷取`, `用戶端即時監控與多語介面`, `VLM 單題條件與回覆判斷`, `Web 設計原則、間距與互動驗收`, `共享狀態與主機回歸`, `介面語言、儲存與提示`, `HLS 備用埠與同源代理`, `登入、相機與服務端點`, `手機發布與前端互動驗證`, `行動裝置與服務整合測試`, `影片回放與事件時間軸`, `VLM 單題提示詞與具名卡片`, `本機視覺情境與模型回歸測試`, `本機 MediaMTX 設定`, `模型準備與視覺服務驗證`, `服務安裝與模型檢查`, `行動裝置與服務整合測試`, `CV 異動與回放驗收`, `行動裝置與瀏覽器驗收`, `用戶端即時監控與多語介面`, `影片回放與事件時間軸`, `私人 HTTPS 與 Tailscale 路由檢查`, `行動裝置與服務整合測試`, `模型準備與視覺服務驗證`?**
+  _High betweenness centrality (0.098) - this node is a cross-community bridge._
+- **Should `遠端影格取樣、串流與行動裝置整合測試` be split into smaller, more focused modules?**
+  _Cohesion score 0.06923361717882266 - nodes in this community are weakly interconnected._
+- **Why does `ANALYSIS.md · 影像分析與事件` connect `JEV 分數門檻與五次推論靈敏度` to `Web 設計原則、間距與互動驗收`, `遠端影格取樣、串流與行動裝置整合測試`, `多路推論、畫面解說與事件錄影`, `事件預覽與封存等待`, `分析類別、模型與即時設定`, `共享狀態與主機回歸`, `事件時間軸、縮放與回放`, `行動裝置與服務整合測試`, `桌機 GPU 監測與主機分類器設定`, `SmolVLM CUDA 裝置與原生精度`, `來源註冊與解除分享`, `Laya 與 Qwen 分類服務`, `模型準備與視覺服務驗證`, `服務安裝與模型檢查`, `分頁焦點與最新推論結果`, `SigLIP 2 本機情境評分`, `Laya 與 Qwen 分類服務`, `模型情境問題與自訂條件`, `串流分段與循環錄影`, `模型準備與視覺服務驗證`, `VLM 單題條件與回覆判斷`, `共享狀態與主機回歸`, `VLM 單題條件與回覆判斷`, `JEV 分數門檻與五次推論靈敏度`, `行動裝置與服務整合測試`, `SigLIP 2 本機情境評分`, `VLM 單題提示詞與具名卡片`, `本機視覺情境與模型回歸測試`, `Laya Vision 權重和影像批次`, `模型準備與視覺服務驗證`, `服務安裝與模型檢查`, `Laya Vision 權重和影像批次`, `CV 異動與回放驗收`, `無人值守的主機 CV`, `行動裝置與瀏覽器驗收`, `Laya Vision 權重和影像批次`, `Laya 運算裝置與效率測試`?**
+  _High betweenness centrality (0.090) - this node is a cross-community bridge._

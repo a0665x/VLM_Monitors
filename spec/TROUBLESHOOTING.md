@@ -25,7 +25,7 @@ curl -fsS http://127.0.0.1:15050/healthz
 ```
 
 - `/healthz` 僅表示 Web 服務完成初始化。未登入查 `/api/status` 回 401 屬預期行為。帳號設定碼由主機執行 `./run.sh docker-account` 查看。
-- `./run.sh up` 找不到 `/dev/video0` 時，會在建立容器前退出。Compose 需要掛載主機的相機裝置。插入相機後重跑，若 `v4l2-ctl --list-devices` 顯示擷取節點是 `/dev/video2`，可執行 `VIDEO_DEVICE=/dev/video2 ./run.sh up`。
+- 找不到 `/dev/video0` 時會提醒並繼續啟動。若安裝舊版容器，執行一次 `./run.sh restart` 套用[熱插拔支援](RUNTIME.md#usb-相機加入和移除)。插入後等候一輪掃描與串流初始化。
 - 其他專案占用 8888 時，`./run.sh up` 會自動改用 18888 提供 HLS，管理頁仍使用 15050。兩個埠都被占用或其他必要埠發生衝突時，用 `ss -ltnup` 核對[服務埠](RUNTIME.md)。只停止已識別且由自己啟動的衝突服務。不要依程序名稱批次終止。檢查允許已結束 TCP 連線的正常回收。
 - 若容器反覆重啟，記錄顯示 `exec /sbin/docker-init: operation not permitted`，請核對 `docker info --format '{{.DockerRootDir}}'` 和核心記錄。若 AppArmor 對 `snap.docker.dockerd` 顯示 `info="no new privs"`，執行 `./run.sh up` 重建映像。對資料根目錄位於 `/var/snap/docker/` 下的引擎，[啟動腳本](../scripts/docker-access.sh) 會確認[映像入口](../Dockerfile) 含有 `setpriv --no-new-privs`，等 AppArmor 切換完成後才對監控服務啟用限制。其他引擎仍由 Docker 先啟用限制。無需關閉 AppArmor 或使用特權容器。
 - 模型檔驗證失敗時，在根目錄執行 `python3 scripts/fetch-vision.py --check`。重跑 `./run.sh docker-setup` 會依固定版本補回缺少或不符的檔案。檢查可用磁碟、網路及目錄權限。
@@ -35,7 +35,7 @@ curl -fsS http://127.0.0.1:15050/healthz
 
 | 看到的狀態 | 如何分辨與處理 |
 | --- | --- |
-| 主機沒有畫面 | `v4l2-ctl -d /dev/video0 --list-formats-ext` 確認節點可擷取。查占用與相機群組，嘗試取消自訂寬高。拔插改變裝置編號後以正確的 `VIDEO_DEVICE` 重建容器。 |
+| 主機沒有畫面 | `v4l2-ctl -d /dev/video0 --list-formats-ext` 確認節點可擷取。查占用與相機群組，嘗試取消自訂寬高。確認 V4L2 節點支援 MJPG 或 YUYV。多台相機共用 USB 集線器時，可分散到不同控制器並檢查頻寬。 |
 | 主機顯示沒有麥克風 | 預設 Docker 不掛載音訊。要偵測音量需依[部署手冊](SERVICE.md) 驗證裝置和選用覆寫。手機麥克風與主機音量偵測分開。 |
 | QR 尚未就緒 | 手機與主機須先登入同一 tailnet。以 `./run.sh docker-tailnet` 明確開啟私人分享，再重新整理連線頁。若選用埠已被占用，另選空閒 HTTPS 埠，不要覆寫其他服務。 |
 | 能登入但畫面空白 | 登入後查 `/api/v1/cameras`。`media_ready=false` 檢查 9997 與 MediaMTX。來源 `ready=false` 檢查發布端。若 ready=true，檢查私人網路 UDP/TCP 8189 或手動試 HLS 判斷是否為 ICE 路徑問題。 |

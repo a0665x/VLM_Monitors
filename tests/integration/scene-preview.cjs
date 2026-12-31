@@ -71,6 +71,11 @@ module.exports=async({page,context,errors})=>{
     assert.match(await page.locator('#scene-levels').evaluate(group=>getComputedStyle(group).backgroundImage),/linear-gradient/);
     await levels.first().press('ArrowRight');
     assert.equal(await levels.nth(1).getAttribute('aria-pressed'),'true');
+    assert.deepEqual(await levels.nth(1).evaluate(button=>{
+        const dot=getComputedStyle(button,'::before');
+        return [dot.content,dot.width===dot.height,dot.borderRadius,dot.transform,
+                getComputedStyle(button).backgroundColor!==getComputedStyle(button.nextElementSibling).backgroundColor];
+    }),['""',true,'50%','none',true]);
     for(const width of [1440,390,320]){
         await page.setViewportSize({width,height:844});
         await levels.nth(3).click();

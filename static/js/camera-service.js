@@ -22,7 +22,7 @@
   }
 
   function playback(source) {
-    const path = encodeURIComponent(source.path || (source.is_local ? 'camera' : source.id));
+    const path = encodeURIComponent(source.path || (source.id === 'agx-local' ? 'camera' : source.id));
     return source.playback || {
       whep: '/proxy/webrtc/' + path + '/whep',
       hls: '/proxy/hls/' + path + '/index.m3u8'

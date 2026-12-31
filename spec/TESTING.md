@@ -91,6 +91,17 @@ node tests/integration/replay-browser.cjs
 
 [無外網測試](../tests/integration/loop_stream.py) 在私有網路內架 MediaMTX 和 FFmpeg 合成 640×360 來源，使用與日常錄影相同的 4 秒目標分段，核對檔案格式、解碼結果、時間連續性與停錄。另用主機的 Python、FFmpeg、Chromium 和 npm 測試依賴執行[介面流程](../tests/integration/replay-browser.cjs)，建立一次性帳號與合成影片，檢查跨段播放、時間軸、延遲載入、事件前回看、下載、縮時與窄螢幕。兩者均不錄實體相機。
 
+## USB 熱插拔與手機點擊
+
+[裝置測試](../tests/behavior/test_usb_cameras.py)覆蓋無相機、過濾重複節點、雙 USB 與手機、重新插拔和重啟後插孔對應。在隔離網路下驗證三路 H.264、不同顏色的 RGB 取樣和移除 USB 後的手機連續性。
+
+```bash
+docker build --target monitor -t vlm-monitor:usb-check .
+docker run --rm -i --network none --user 1000:1000 --cap-drop ALL -e HOME=/tmp -e PYTHONPATH=/app/src:/app vlm-monitor:usb-check python - < tests/integration/usb_hotplug.py
+```
+
+[合成測試](../tests/integration/usb_hotplug.py)以 GStreamer 代替實體擷取和手機推流。另跑 `node tests/integration/vision-browser.cjs` 的 `--actions-only`、`--layout-only`、`--scene-only`、`--cameras-only`，核對初次權限查詢失敗、慢速重試、按下期間來源更新、光效邊界與五段控制。實機另驗 iPhone 掃碼和主畫面啟動、雙 USB 拔插、手機同時分享及各路回放。
+
 ## 實機黑箱驗證
 
 測試站需空閒的 Linux USB 影像裝置和 [服務埠](RUNTIME.md)、可用的 Docker Compose、Node 20+、支援 H.264 的 Chromium 或 Chrome。先停止自己啟動的一般服務，確認沒有既有轉送。若是正在提供私人分享的主機，改用隔離測試主機。安裝完成後執行下列指令。

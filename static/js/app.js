@@ -81,6 +81,7 @@ function initializeWebSocket() {
 
     socket.on('sources_update', (data) => {
         loadSources();
+        if(document.body.dataset.page==='settings' && !state.switchingDevice)loadVideoDevices();
     });
 
     socket.on('metrics_update', (data) => {
@@ -547,7 +548,7 @@ function initializeEventListeners() {
 
     // Apply Device Settings
     const deviceControls=['video-device-select','audio-device-select'].map(id=>document.getElementById(id));
-    async function applyDeviceSettings() {
+    async function applyDeviceSettings(event) {
         if(state.switchingDevice)return;
         state.switchingDevice=true;
         deviceControls.forEach(control=>uiActions.busy(control,true));
@@ -559,13 +560,14 @@ function initializeEventListeners() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    video_device: videoDevice,
+                    video_device: event.target.id==='video-device-select' ? videoDevice : '',
                     audio_device: state.decisionMode==='describe' ? undefined : audioDevice || 'default'
                 })
             });
             const data = await response.json();
             if (data.success) {
                 showToast(data.message);
+                if(data.selected_source_id && event.target.id==='video-device-select')await cameraView.focus(data.selected_source_id);
                 loadSources();
             } else {
                 uiActions.notice(data.error || 'Failed to switch device');
@@ -577,7 +579,7 @@ function initializeEventListeners() {
                 await Promise.all([loadVideoDevices(),loadAudioDevices()]);
         } finally {
             state.switchingDevice=false;
-            deviceControls.forEach(control=>uiActions.busy(control,false,!control.value));
+            deviceControls.forEach(control=>uiActions.busy(control,false,!control.value && control.options.length<=1));
             syncAudioControls();
         }
     }
@@ -647,7 +649,7 @@ async function loadSources() {
     try {
         const data = await cameraService.cameras();
         state.sources = data.sources;
-        if (data.sources.some(s => !s.is_local && s.status==='online' && s.ready===false)) {
+        if (data.sources.some(s => s.status==='online' && s.ready===false)) {
             retrySources = setTimeout(loadSources, 1000);
         }
         if(!state.sources.some(s=>s.id===state.selectedSourceId))state.selectedSourceId=data.selected_source_id;
@@ -708,6 +710,7 @@ async function loadDevices(kind){
     const empty=data.error?'Cannot connect to host.':audio?'No microphone available to the host.':'No camera available';
     select.replaceChildren(...data.devices.map(device=>new Option(device,device,false,device===data.current)));
     if(!data.devices.length)select.add(new Option(i18n.t(empty),''));
+    else if(!audio && !data.current)select.add(new Option(i18n.t('Video Device'),'',true,true),0);
     uiActions.busy(select,!!state.switchingDevice,!data.devices.length);
     uiActions.reason(select,data.devices.length?'':empty);
     if(audio){
