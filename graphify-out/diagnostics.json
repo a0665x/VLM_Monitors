@@ -1,26 +1,26 @@
 {
- "node_count": 3672,
+ "node_count": 3737,
  "unverified_node_count": 0,
- "raw_edge_count": 13260,
+ "raw_edge_count": 13514,
  "non_object_edges": 0,
  "missing_endpoint_edges": 0,
  "dangling_endpoint_edges": 0,
  "external_reference_edges": 0,
  "self_loop_edges": 17,
- "valid_candidate_edges": 13260,
- "exact_duplicate_edges": 13,
- "directed_unique_endpoint_pairs": 12933,
- "directed_same_endpoint_collapsed_edges": 327,
- "undirected_unique_endpoint_pairs": 12598,
- "undirected_same_endpoint_collapsed_edges": 662,
- "same_endpoint_group_count": 309,
- "relation_variant_groups": 292,
+ "valid_candidate_edges": 13514,
+ "exact_duplicate_edges": 0,
+ "directed_unique_endpoint_pairs": 13182,
+ "directed_same_endpoint_collapsed_edges": 332,
+ "undirected_unique_endpoint_pairs": 12847,
+ "undirected_same_endpoint_collapsed_edges": 667,
+ "same_endpoint_group_count": 314,
+ "relation_variant_groups": 297,
  "source_file_variant_groups": 0,
- "source_location_variant_groups": 10,
+ "source_location_variant_groups": 17,
  "context_variant_groups": 0,
  "post_build_graph_type": "Graph",
- "post_build_node_count": 3672,
- "post_build_edge_count": 12598,
+ "post_build_node_count": 3737,
+ "post_build_edge_count": 12847,
  "post_build_error": "",
  "producer_suppression": {
   "path": "graphify/extract.py",
@@ -113,7 +113,12 @@
     "mediamtx.yml"
    ],
    "source_locations": [
-    "L1"
+    "L72",
+    "L77",
+    "L79",
+    "L89",
+    "L90",
+    "L91"
    ],
    "contexts": [
     ""
@@ -141,72 +146,60 @@
    ]
   },
   {
-   "source": "static_js_dictation_binddictation",
-   "target": "static_js_dictation_binddictation_cancel",
+   "source": "mediamtx_authinternalusers_permissions",
+   "target": "mediamtx_permissions_path",
    "edge_count": 3,
    "relations": [
-    "calls",
-    "contains",
-    "indirect_call"
+    "contains"
    ],
    "source_files": [
-    "static/js/dictation.js"
+    "mediamtx.yml"
    ],
    "source_locations": [
-    "L48",
-    "L53",
-    "L88"
+    "L76",
+    "L78",
+    "L80"
    ],
    "contexts": [
-    "",
-    "argument",
-    "call"
+    ""
    ]
   },
   {
-   "source": "static_js_event_review_open_play",
-   "target": "static_js_event_review_open_play_boundaries",
+   "source": "mediamtx_authhttpexclude",
+   "target": "mediamtx_authhttpexclude_action",
    "edge_count": 3,
    "relations": [
-    "calls",
-    "contains",
-    "indirect_call"
+    "contains"
    ],
    "source_files": [
-    "static/js/event-review.js"
+    "mediamtx.yml"
    ],
    "source_locations": [
-    "L264",
-    "L356",
-    "L357"
+    "L113",
+    "L114",
+    "L115"
    ],
    "contexts": [
-    "",
-    "argument",
-    "call"
+    ""
    ]
   },
   {
-   "source": "static_js_i18n",
-   "target": "static_js_i18n_annotate",
+   "source": "scripts_docs_preview_page",
+   "target": "scripts_smolvlm_model_connect_image_features_route",
    "edge_count": 3,
    "relations": [
-    "calls",
-    "contains",
-    "indirect_call"
+    "references"
    ],
    "source_files": [
-    "static/js/i18n.js"
+    "scripts/docs_preview.py"
    ],
    "source_locations": [
-    "L100",
-    "L52",
-    "L85"
+    "L25",
+    "L26",
+    "L27"
    ],
    "contexts": [
-    "",
-    "call",
-    "collection"
+    "decorator"
    ]
   }
  ]
