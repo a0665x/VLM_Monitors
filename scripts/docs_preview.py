@@ -4,6 +4,7 @@ Run: .venv/bin/python scripts/docs_preview.py (loopback port 5055).
 """
 from pathlib import Path
 from io import BytesIO
+import time
 from flask import Flask, jsonify, request, send_from_directory, Response
 import qrcode
 import qrcode.image.svg
@@ -16,11 +17,15 @@ SOURCES = [dict(s,status='online',ready=True,webrtc_url='/proxy/webrtc/'+s['path
 
 MODEL = 'SigLIP 2 B/16 · ONNX FP16'
 
+def demo_decision(source):
+    values = [.01,.01,.94,.88,.02] if source == 'phone-kitchen' else [.97,.01,.01,.02,.93]
+    results = {key:dict(state='present' if p>.5 else 'absent', probabilities=dict(present=p,absent=round(1-p-.01,4),unknown=.01)) for key,p in zip(settings['scenarios'],values)}
+    return dict(results=results,frame_id=source,timestamp='2026-09-26T08:00:00Z',source_id=source,analysis_epoch=0,method='image_text_ensemble',vision_model=MODEL,decision_model='image_text_ensemble',calibrated=False,observations='Synthetic scene',vision_ms=0,decision_ms=0,total_ms=0)
+
 def status():
     kitchen = selected == 'phone-kitchen'
-    values = [.01,.01,.94,.88,.02] if kitchen else [.97,.01,.01,.02,.93]
-    results = {key:dict(state='present' if p>.5 else 'absent', probabilities=dict(present=p,absent=round(1-p-.01,4),unknown=.01)) for key,p in zip(settings['scenarios'],values)}
-    return dict(active_model=MODEL,analysis_epoch=0,last_inference_model=MODEL,source_id=selected,source_label=SOURCES[int(kitchen)]['label'],ui_mode='situation',auto_analyze=False,analysis_running=False,analysis_interval=5,risk=False,score=0,scoring_model='qwen2.5vl:3b',inference_backend='ollama',last_inference_error='',last_inference_text='Synthetic scene · illustrative scores',explanation='Synthetic scene · illustrative scores · no live inference',risk_threshold=3,show_inference_overlay=False,sound_detection_enabled=False,sound_db=-120,decision_settings=settings,decision_result=dict(results=results,frame_id=selected,timestamp='2026-09-26T08:00:00Z',source_id=selected,analysis_epoch=0,method='image_text_ensemble',vision_model=MODEL,decision_model='image_text_ensemble',calibrated=False,observations='Synthetic scene',vision_ms=0,decision_ms=0,total_ms=0))
+    source_results = {s['id']:dict(mode='siglip2',decision=demo_decision(s['id']),model=MODEL) for s in SOURCES}
+    return dict(active_model=MODEL,analysis_epoch=0,last_inference_model=MODEL,source_id=selected,source_label=SOURCES[int(kitchen)]['label'],ui_mode='situation',auto_analyze=False,analysis_running=False,analysis_interval=5,risk=False,score=0,scoring_model='qwen2.5vl:3b',inference_backend='ollama',last_inference_error='',last_inference_text='Synthetic scene · illustrative scores',explanation='Synthetic scene · illustrative scores · no live inference',risk_threshold=3,show_inference_overlay=False,sound_detection_enabled=False,sound_db=-120,decision_settings=settings,decision_result=demo_decision(selected),camera_modes={s['id']:'siglip2' for s in SOURCES},camera_revision=1,source_results=source_results)
 
 @app.route('/')
 @app.route('/join')
@@ -56,6 +61,13 @@ def api(name):
             selected=source_id
             return jsonify(success=True,selected_source_id=selected,sources=SOURCES)
         return jsonify(success=False,error='Documentation preview: live actions are disabled.'),403
+    if name=='monitor/timeline':
+        # Illustrative intervals only; never read a real recording database.
+        start=float(request.args.get('start',0)); end=min(time.time(),float(request.args.get('end',start+3600)))
+        if end<=start:return jsonify(intervals=[],footage=[])
+        span=end-start
+        entries=[('person',.18,.08),('pet',.40,.12),('person',.65,.05)] if request.args.get('source_id')=='host-camera' else [('fire',.48,.12),('smoke',.51,.14)]
+        return jsonify(intervals=[dict(id=i+1,category=category,start=start+span*offset,end=start+span*(offset+duration),runs=1,samples=5,video=True) for i,(category,offset,duration) in enumerate(entries)],footage=[dict(start=start+span*.10,end=start+span*.83)])
     if name=='archive':
         from datetime import datetime,timezone
         return jsonify(config={'source_id':'host-camera','enabled':False},recorded_sources=['host-camera','phone-kitchen'],usage={'n':120,'bytes':18000000},quota_bytes=1073741824,retention_days=7,days=[{'day':datetime.now(timezone.utc).strftime('%Y-%m-%d'),'frames':120}],storage={'paused':False},job=None,error='')
@@ -65,6 +77,9 @@ def api(name):
     if name.startswith('archive/frame/demo-'):return send_from_directory(ROOT/'docs/assets','scenario-person-pet.png')
     routes={
       'status':status(),
+      'monitor/timeline/cameras':dict(cameras=[s['id'] for s in SOURCES]),
+      'archive/recording':dict(config=dict(source_id='host-camera',enabled=False,mode='loop'),recordings={}),
+      'archive/capacity':dict(limit_bytes=1073741824,used_bytes=18000000,min_bytes=16777216,max_bytes=1073741824),
       'v1/session':dict(api_version=1,role='admin',can_select_ai=True),
       'v1/cameras':dict(api_version=1,media_ready=True,share_ready=True,service_connected=True,
                         sources=SOURCES,selected_source_id=selected,backend='siglip2',model=MODEL,analysis=status()),
@@ -74,7 +89,7 @@ def api(name):
       'share':dict(ready=True,url='https://example.com/vlm-monitor-demo',message='Documentation QR only'),
       'public-urls':dict(ui='',webrtc=''),
       'metrics':dict(cpu_percent=0,ram_percent=0,gpu_percent=0),
-      'settings/decisions':dict(settings=settings,service=dict(ready=True),providers=dict(siglip2=dict(ready=True,model=MODEL),jev=dict(ready=False))),
+      'settings/decisions':dict(settings=settings,service=dict(ready=True),providers=dict(siglip2=dict(ready=True,model=MODEL),jev=dict(ready=False)),smoothing_presets=dict(one=[5,1],quick=[5,2],standard=[5,3],steady=[5,4],five=[5,5]),smoothing_default='standard',camera_revision=1,image_questions={'siglip2':dict(zip(settings['scenarios'],['Is a person visible?','Is a baby visibly showing distress?','Are visible flames present?','Is smoke visible?','Is a cat or dog visible?']))},prompt='',epoch=0,auto=False,engine=dict(backend='ollama',model='qwen2.5vl:3b')),
       'settings/engine':dict(current_backend='ollama',current_model='qwen2.5vl:3b',backend='ollama',model='qwen2.5vl:3b',models=['qwen2.5vl:3b'],available=True),
       'models/vision':dict(models=['qwen2.5vl:3b']),
       'devices/video':dict(devices=[]),'devices/audio':dict(devices=[]),

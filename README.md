@@ -1,10 +1,24 @@
 # VLM Monitor
 
-在 Linux 主機接一台 USB 相機，手機掃碼後就能觀看多個畫面，也能將自己的相機分享給主機。新相機預設用 **CV** 監看畫面變化。需要辨識情境時可選本機 JEV 或 VLM，無須雲端金鑰。
+在 Linux 主機上建立多路相機監控中心：USB 相機可於服務執行時接入或拔除，手機掃描 QR code 後便可觀看多路影像，也可以分享自己的相機。新相機預設用 **CV** 監看畫面變化；需要辨識情境時可選本機 JEV 或 VLM，無須雲端金鑰。
 
 **Server** 管理來源、情境與監控。**Client** 透過 WebRTC 觀看或分享。點選監控畫面可立即切換該路分數、推論 FPS 與耗時。每路可獨立選 CV、VLM、JEV 或關閉偵測。個人錄影也可同時開啟多路，並在「所有相機」時間軸分列回看。
 
-![主機監控頁，顯示兩台相機、AI 來源與情境分數](docs/assets/host-dashboard.jpg)
+[快速啟動](#用-docker-啟動) · [手機連線](#手機觀看與分享) · [模型設定](#選擇模型) · [Agent API](#透過-agent-管理監控) · [English](#english-quick-start)
+
+## 最新介面
+
+**主機控制台**：多路來源與獨立分析模式、情境分數、事件時間軸與錄影控制整合在同一頁。
+
+![最新版主機控制台：兩路相機、每路分析模式、情境分數與事件時間軸](docs/assets/host-dashboard.jpg)
+
+*2027-01-02 以 main `2011d58` 的實際 WebUI 重新擷取；畫面、分數、事件及 QR 為隔離的合成示範，不是即時監控實測。*
+
+| 客廳情境分數 | 廚房情境分數 |
+| --- | --- |
+| ![客廳的示意情境分數](docs/assets/scores-person-pet.jpg) | ![廚房的示意火焰與煙霧分數](docs/assets/scores-fire-smoke.jpg) |
+
+[查看完整事件時間軸](docs/assets/event-timeline.jpg) · [截圖來源與重現方式](docs/DEMO_ASSETS.md)
 
 ## 透過 Agent 管理監控
 
@@ -39,6 +53,15 @@
 
 ## 選擇模型
 
+每路可切換 VLM、JEV、CV 或關閉偵測。設定頁集中顯示目前模型、分析頻率、情境、分數門檻、敏感度及循環錄影容量。
+
+<details>
+<summary>展開最新主機設定畫面</summary>
+
+![主機設定頁：分析類別、模型、頻率、門檻與錄影容量](docs/assets/host-settings.jpg)
+
+</details>
+
 在「設定 → 分析模式 → 視覺引擎」選 Ollama，再選「模型 → 新增模型…」。從 [Ollama 視覺模型目錄](https://ollama.com/search?c=vision)挑選本機版本，貼上名稱（例如 `molmo3:4b`）或整行 `ollama run molmo3:4b`，按「下載模型」。安裝完成後清單自動更新，選取新模型才會切換。Docker 透過主機網路連到 `127.0.0.1:11434`，共用同一份權重。
 
 加裝其他模型可執行 `./run.sh models` 或在 `./run.sh menu` 按 `p`。先看用途、容量和依賴，再確認安裝一項。輸入 `0` 可略過。Docker 預設準備 SigLIP 2，原生安裝預設拉取 Ollama 的 `qwen2.5vl:3b`。加裝模型不會切換監控模式。
@@ -63,9 +86,15 @@
 2. 在「所有相機」點選畫面放大。正常使用 WebRTC（WHEP），相容播放可選 HLS。
 3. 要分享手機相機時，選「分享我的相機」，填名稱、選鏡頭並按「開始分享」。允許相機權限，麥克風預設關閉。透過 WebRTC（WHIP）推流，請保持頁面在前景。結束時按「停止分享」。
 
-| 用戶端觀看 | 分享相機 | 個人錄影 |
-| --- | --- | --- |
-| ![手機多路觀看](docs/assets/phone-watch.jpg) | ![手機推流選項](docs/assets/phone-share.jpg) | ![個人回放與日期選擇](docs/assets/recordings.jpg) |
+![主機的手機連線頁面與示範 QR code](docs/assets/qr-join.jpg)
+
+| 手機多路觀看 | 放大單路影像 |
+| :---: | :---: |
+| <img src="docs/assets/phone-watch.jpg" alt="手機多路觀看" width="280"> | <img src="docs/assets/phone-focus.jpg" alt="單路放大與 WebRTC 播放設定" width="280"> |
+| **分享手機相機** | **個人錄影與回放** |
+| <img src="docs/assets/phone-share.jpg" alt="手機相機分享選項" width="280"> | <img src="docs/assets/recordings.jpg" alt="錄影日期、來源、時間軸與播放控制" width="280"> |
+
+手機畫面為目前自適應 WebUI 的瀏覽器擷取，並非原生 iOS App 截圖。
 
 ## 分析能力
 

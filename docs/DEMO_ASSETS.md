@@ -1,23 +1,26 @@
 # Documentation screenshots and generated scenarios
 
-Scenes generated on 2026-09-26. UI recaptured on 2026-12-25. See [acceptance results](../spec/ACCEPTANCE.md) for performance measurements.
+Scenes generated on 2026-09-26. UI recaptured on 2027-01-02 from main `2011d58`. See [acceptance results](../spec/ACCEPTANCE.md) for performance measurements.
 
 ## Provenance
 
 - Camera scenes: generated using the built-in **imagegen** tool; fictional people and rooms, no live camera capture.
 - Screenshots: actual repository HTML/CSS/JavaScript served by `scripts/docs_preview.py`, captured by [Playwright](../scripts/capture-demo.cjs) in Chinese.
 - Mobile images: responsive browser viewport **390 × 844**, with **390 × 1320** for recordings. This is not a physical iPhone/Safari test or a native iOS app.
-- Desktop: 1480 × 970 CSS pixels, full-page host capture; cropped score panels. Screenshot sizes can differ from CSS viewport dimensions due to scrolling/device scale.
-- The preview has isolated HTTP fixture routes, a dummy socket adapter, and static image frames. It imports no production camera, model or Tailscale services. Sharing does not request camera permission in this preview.
+- Desktop: 1480 × 970 CSS pixels, full-page host/settings captures; 1480 × 600 QR page, cropped score and timeline panels. Screenshot sizes can differ from CSS viewport dimensions due to scrolling/device scale.
+- The preview has isolated HTTP fixture routes, a dummy socket adapter, static image frames, and explicitly synthetic per-source scores, recording settings, and timeline intervals. It imports no production camera, model or Tailscale services. Sharing does not request camera permission in this preview.
 - The demo QR encodes `https://example.com/vlm-monitor-demo`. It intentionally grants no access to a real host.
 
 ## Assets
 
 | File in `assets/` | Purpose |
 | --- | --- |
-| `host-dashboard.jpg` | Host dashboard, two sources, cards and scores |
+| `host-dashboard.jpg` | Latest host dashboard: two sources, per-camera mode, cards, scores and timeline |
+| `host-settings.jpg` | Analysis modes, sensitivity, threshold and storage settings |
+| `event-timeline.jpg` | Event timeline with fictional intervals and recording coverage |
 | `qr-join.jpg` | Host QR and phone connection instructions |
 | `phone-watch.jpg` | Mobile gallery after opening the QR entry page |
+| `phone-focus.jpg` | Mobile single-source view with playback options |
 | `phone-share.jpg` | Mobile camera sharing form, synthetic preview |
 | `recordings.jpg` | Scene-change timeline, simulated event and recording controls |
 | `scores-person-pet.jpg` | Presence bars for a person and pet fixture |
@@ -38,7 +41,7 @@ Screenshots use fixed values. The [offline model check](../scripts/benchmark_dec
 | Host / living room | 97% | 1% | 1% | 2% | 93% |
 | Phone / kitchen | 1% | 1% | 94% | 88% | 2% |
 
-Unknown is 1% per field in these fixtures; absent is the remainder. Zero timing values are fixture placeholders, not measured speed. Actual inference scores are uncalibrated; uncertain evidence can yield no numeric distribution.
+Unknown is 1% per field in these fixtures; absent is the remainder. Timeline intervals, recording capacity, and zero or unavailable timing values are fixture placeholders, not measured speed or actual recordings. Actual inference scores are uncalibrated; uncertain evidence can yield no numeric distribution.
 
 ## Reproduce
 
@@ -52,7 +55,7 @@ npm run docs:shots
 Use a project Python environment with Flask and qrcode, Node 20+, and Chromium. Override `VLM_DOCS_PYTHON`, `VLM_CHECK_CHROMIUM` and `VLM_DOCS_OUTPUT` as needed.
 
 1. Open `http://127.0.0.1:5055/#monitor` for the host, `#connect` for the QR guide, or `/join` for the phone.
-2. The default selected fixture is the living room. Use a camera's Monitor button to switch the isolated fixture, or POST `{"source_id":"phone-kitchen"}` to the preview's `/api/sources/select` endpoint.
+2. The default selected fixture is the living room. Use the camera focus button to switch the view, or POST `{"source_id":"phone-kitchen"}` to the preview's `/api/sources/select` endpoint.
 3. Capture desktop full page and the Scenario scores panel; use a 390 × 844 viewport for mobile gallery/sharing captures. Keep the demo disclosure visible or preserve the fixture label in cropped charts.
 4. Close the preview server when finished. The production service on port 15050 is unaffected.
 
