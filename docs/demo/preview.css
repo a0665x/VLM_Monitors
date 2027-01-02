@@ -1,5 +1,9 @@
+/* Documentation-only disclosure, not part of the production WebUI. */
 .docs-demo-banner{position:relative;z-index:1000;background:#f0d593;color:#16232c;padding:9px 16px;text-align:center;font:600 12px/1.45 system-ui;letter-spacing:.025em}
 body{padding-top:0}.docs-demo-banner+header{margin-top:0}
-@media(min-width:901px){body:has(.app-sidebar) .docs-demo-banner{margin-left:0}}
-
-.decision-panel::before{content:'操作示範 · 分數為示意值';float:right;color:#f0d593;font-size:14px}
+@media(min-width:901px){body.host-app .docs-demo-banner{grid-column:2;margin:0;border-radius:0;padding:8px 16px}}
+.decision-panel::before,#event-timeline::before{display:block;text-align:right;margin:0 0 6px;color:#f0d593;font:600 12px/1.4 system-ui}
+.decision-panel::before{content:'Demo · Illustrative scores'}
+#event-timeline::before{content:'Demo · Fictional event intervals'}
+html[lang="zh-TW"] .decision-panel::before{content:'操作示範 · 分數為示意值'}
+html[lang="zh-TW"] #event-timeline::before{content:'操作示範 · 虛構事件區間'}

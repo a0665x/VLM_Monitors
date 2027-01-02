@@ -1,126 +1,146 @@
 # VLM Monitor
 
-在 Linux 主機上建立多路相機監控中心：USB 相機可於服務執行時接入或拔除，手機掃描 QR code 後便可觀看多路影像，也可以分享自己的相機。新相機預設用 **CV** 監看畫面變化；需要辨識情境時可選本機 JEV 或 VLM，無須雲端金鑰。
+**English** · [繁體中文](README.zh-TW.md)
 
-**Server** 管理來源、情境與監控。**Client** 透過 WebRTC 觀看或分享。點選監控畫面可立即切換該路分數、推論 FPS 與耗時。每路可獨立選 CV、VLM、JEV 或關閉偵測。個人錄影也可同時開啟多路，並在「所有相機」時間軸分列回看。
+A local-first, multi-camera AI monitoring console for Linux. Connect USB cameras or share a phone camera over WebRTC, then watch multiple feeds from a browser and configure visual events for each source. No cloud API key is needed for the local analysis modes.
 
-[快速啟動](#用-docker-啟動) · [手機連線](#手機觀看與分享) · [模型設定](#選擇模型) · [Agent API](#透過-agent-管理監控) · [English](#english-quick-start)
+[Use cases](#event-scenarios) · [Screenshots](#current-interface) · [Quick start](#quick-start-with-docker) · [Phone client](#phone-client) · [Models](#analysis-modes-and-models) · [Agent API](#agent-integration)
 
-## 最新介面
+- **Multi-camera monitoring:** discover USB cameras while the service is running, view multiple USB and phone sources, and switch focus without losing the other feeds.
+- **Per-camera analysis:** select CV, JEV (multi-scenario judgments), VLM (visual descriptions and prompts), or Off. Review the selected source's scores, inference FPS and latency.
+- **Private WebRTC access:** scan a QR code to join over a private Tailscale network. Authorized clients can watch or share cameras; recording and account data stay on the host.
 
-**主機控制台**：多路來源與獨立分析模式、情境分數、事件時間軸與錄影控制整合在同一頁。
+## Current interface
 
-![最新版主機控制台：兩路相機、每路分析模式、情境分數與事件時間軸](docs/assets/host-dashboard.jpg)
+The server console brings live views, individual camera modes, scenario cards, inference scores and recording controls together.
 
-*2027-01-02 以 main `2011d58` 的實際 WebUI 重新擷取；畫面、分數、事件及 QR 為隔離的合成示範，不是即時監控實測。*
+![English server console showing two camera sources, individual detection modes, built-in and custom scenario cards](docs/assets/en/host-dashboard.jpg)
 
-| 客廳情境分數 | 廚房情境分數 |
+[View the full dashboard](docs/assets/en/host-dashboard-full.jpg) · [Screenshot provenance and reproducible capture](docs/DEMO_ASSETS.md)
+
+> Screenshots taken from the actual current main WebUI (base `2011d58`, 2027-01-02). All camera images, scores, event intervals, account names and QR codes are isolated documentation fixtures. They do not show live inference, actual recordings or measured FPS.
+
+## Event scenarios
+
+Configure the visual cues that matter for your home or another authorized space. The built-in scenarios and user-defined examples use the same scenario-card interface.
+
+| Category | Example event | Availability / scope |
+| --- | --- | --- |
+| Fire safety | Visible flame or smoke | Built-in: Fire, Smoke |
+| Home security | Person appears | Built-in: Person |
+| Home security | Possible intrusion or unexpected entry | Custom example; visible entry only, not an assessment of identity, permission or intent |
+| Entrance | Person at the door / visitor | Custom example; requires the appropriate camera view |
+| Baby care | Baby visibly crying or distressed | Built-in: Baby distress; visual cues only, not audio |
+| Elder care | Possible fall / person on the floor | Custom example; requires human review, not a fall diagnosis |
+| Pets | Cat or dog visible | Built-in: Pets |
+| Other visual activity | Scene changes or a user-defined condition | CV or a custom scenario, depending on the chosen analysis mode |
+
+An event can appear as a time interval for the corresponding camera. Use the source selector to switch between its scenario timeline and the all-camera overview, where each source has its own lane. The captures below show fictional intervals, not live surveillance data.
+
+![Per-camera event timeline with scenario lanes](docs/assets/en/event-timeline.jpg)
+
+![All-camera timeline with independent source lanes](docs/assets/en/all-cameras-timeline.jpg)
+
+| Living-room example | Kitchen example |
 | --- | --- |
-| ![客廳的示意情境分數](docs/assets/scores-person-pet.jpg) | ![廚房的示意火焰與煙霧分數](docs/assets/scores-fire-smoke.jpg) |
+| ![Illustrative person and pet scores](docs/assets/en/scores-person-pet.jpg) | ![Illustrative flame and smoke scores](docs/assets/en/scores-fire-smoke.jpg) |
 
-[查看完整事件時間軸](docs/assets/event-timeline.jpg) · [截圖來源與重現方式](docs/DEMO_ASSETS.md)
+Custom scenarios in the demo are configured examples, not additional pretrained or independently validated detectors. The sample scores for them remain unknown. Do not use VLM Monitor as a substitute for a certified smoke alarm, medical monitoring device, emergency response system or human supervision. Only monitor cameras and spaces you are authorized to use.
 
-## 透過 Agent 管理監控
+## Quick start with Docker
 
-[Agent 串接指南](spec/AGENT_API.md) · [OpenAPI 3.1](spec/openapi-v1.json) · [MCP 工具](scripts/monitor_agent.py)
-
-可以請 Agent 切換相機和模型、啟動推論、確認是否真的在錄影，並依異動時間下載自己的影片。無人值守的主機 CV 可在關閉分頁後持續偵測。管理員自行核發限時金鑰和選擇權限，預設沒有任何 Agent 金鑰。
-
-## 用 Docker 啟動
-
-在 Ubuntu 或 Debian 主機的專案根目錄執行以下指令。可以先啟動服務再接 USB 相機，也可以只用手機分享影像。
+On an Ubuntu or Debian host, run from the repository root. You can start before connecting a USB camera, or use only phone camera sharing.
 
 ```bash
 ./run.sh
 ```
 
-首次安裝選 `w`（新目錄按 Enter）。[引導流程](spec/SERVICE.md#docker-主機) 會檢查 Docker、詢問需要的系統權限、讓你選模型，再建置與啟動監控。只想先看流程可用 `./run.sh docker-first --dry-run`。
+For a first installation, choose `w` (or press Enter in a fresh directory). The [guided setup](spec/SERVICE.md#docker-主機) checks Docker and permissions, lets you select a model, then builds and starts the monitor. To preview the steps without installing, run `./run.sh docker-first --dry-run`.
 
-1. 多台 USB 相機與手機可同時顯示。首次接入優先使用 `/dev/video0` 作為主鏡頭。指定偏好可用 `VIDEO_DEVICE=/dev/video2 ./run.sh`。不確定選哪個模型時按 Enter，安裝 SigLIP 2（約 785 MB，CPU）。選擇其他模型會安裝所選依賴，無須預裝 uv、pip 或 Ollama。
-2. 在主機開啟 [建立管理員](http://127.0.0.1:15050/setup)，使用終端機顯示的一次性設定碼。需要重新查看時執行 `./run.sh docker-account`。請勿把設定碼放進 QR 或聊天紀錄。
-3. 登入 [主機控制台](http://127.0.0.1:15050/)，確認預覽會動，選擇鏡頭與情境，打開「AI 智能監控」。影像邊緣以流光表示監控中，警報時轉為紅框。
-4. 在「錄影回放」另選來源和日期，需要保存時才開啟錄影。回放為場景變化和事件取樣，匯出包含 MP4 和時間戳記 JSON。
+1. Multiple USB cameras and phones can appear together. The first connection prefers `/dev/video0` as the primary camera; use `VIDEO_DEVICE=/dev/video2 ./run.sh` to set a preference. Press Enter at model selection for SigLIP 2 (approximately 785 MB, CPU). Other selections install their own dependencies; no separate uv, pip or Ollama installation is required beforehand.
+2. On the host, open [administrator setup](http://127.0.0.1:15050/setup) and use the one-time setup code displayed in the terminal. To retrieve the code again, run `./run.sh docker-account`. Never put setup codes in QR images or chat.
+3. Sign in to the [server console](http://127.0.0.1:15050/), check the preview, choose a camera and scenarios, then enable **AI monitoring**. The edge animation indicates monitoring; an alert switches the border to red.
+4. In **Recordings**, select a source and date. Enable recording only when needed. Playback samples scene changes and events; exports include MP4 and timestamp JSON.
 
-| 日常操作 | 指令 |
+| Daily operation | Command |
 | --- | --- |
-| 檢查服務、影像及模型 | `./run.sh docker-status` |
-| 追蹤服務記錄 | `./run.sh docker-logs` |
-| 停止服務並保留帳號與錄影 | `./run.sh docker-down` |
-| 沿用映像重新啟動 | `./run.sh docker-up --no-build` |
-| 互動式選單 | `./run.sh menu` |
+| Check services, video and models | `./run.sh docker-status` |
+| Follow service logs | `./run.sh docker-logs` |
+| Stop the service without deleting accounts or recordings | `./run.sh docker-down` |
+| Restart using the existing image | `./run.sh docker-up --no-build` |
+| Open the interactive menu | `./run.sh menu` |
 
-安裝依賴、環境檔、權限、模型選擇與原生服務見 [部署手冊](spec/SERVICE.md) 和 [執行環境](spec/RUNTIME.md)。
+For native installation, dependencies, environment variables, permissions and model setup, see [deployment](spec/SERVICE.md) and [runtime](spec/RUNTIME.md).
 
-## 選擇模型
+## Phone client
 
-每路可切換 VLM、JEV、CV 或關閉偵測。設定頁集中顯示目前模型、分析頻率、情境、分數門檻、敏感度及循環錄影容量。
+1. Connect the host and phone to the same private Tailscale network. Run `./run.sh docker-tailnet` on the host to enable private HTTPS. Open **Connect phones** and scan the QR code. The QR contains only the join URL; sign-in is still required. You can preview the [client page](http://127.0.0.1:15050/join) on the host.
+2. Choose a feed in **All cameras** to enlarge it. Live playback uses WebRTC (WHEP); HLS is an optional compatibility mode.
+3. Open **Share my camera**, enter a name, choose the lens and tap **Start sharing**. Allow camera access only when you intend to share. Microphone audio is off by default. Keep the page in the foreground while publishing via WebRTC (WHIP), and tap **Stop sharing** when finished.
+
+![English phone connection page; demonstration QR only](docs/assets/en/qr-join.jpg)
+
+| Multi-camera view | Single-camera playback |
+| :---: | :---: |
+| <img src="docs/assets/en/phone-watch.jpg" alt="English mobile multi-camera view" width="280"> | <img src="docs/assets/en/phone-focus.jpg" alt="English mobile enlarged feed and playback options" width="280"> |
+| **Share a phone camera** | **Personal recordings and playback** |
+| <img src="docs/assets/en/phone-share.jpg" alt="English camera sharing form" width="280"> | <img src="docs/assets/en/recordings.jpg" alt="English recording playback and event timeline" width="280"> |
+
+These are responsive browser screenshots of the current WebUI, not native iOS App or physical-device acceptance tests.
+
+## Analysis modes and models
+
+| Mode | When to use it |
+| --- | --- |
+| CV | Monitor visual changes without model weights; five sensitivity levels |
+| JEV | Compare a frame with multiple visual conditions; options include local SigLIP 2, SmolVLM or Laya |
+| VLM | Describe scenes or evaluate a custom visual prompt with an available local vision model |
+| Off | Watch a source without detection |
+
+The settings page shows analysis type, model, frequency, scenarios, score threshold, sensitivity and recording capacity.
 
 <details>
-<summary>展開最新主機設定畫面</summary>
+<summary>Expand the English settings screenshot</summary>
 
-![主機設定頁：分析類別、模型、頻率、門檻與錄影容量](docs/assets/host-settings.jpg)
+![English analysis settings and recording capacity](docs/assets/en/host-settings.jpg)
 
 </details>
 
-在「設定 → 分析模式 → 視覺引擎」選 Ollama，再選「模型 → 新增模型…」。從 [Ollama 視覺模型目錄](https://ollama.com/search?c=vision)挑選本機版本，貼上名稱（例如 `molmo3:4b`）或整行 `ollama run molmo3:4b`，按「下載模型」。安裝完成後清單自動更新，選取新模型才會切換。Docker 透過主機網路連到 `127.0.0.1:11434`，共用同一份權重。
+For Ollama, choose **Settings → Analysis mode → Vision engine → Ollama**, then select **Model → Add model…**. Choose a local model from the [Ollama vision catalog](https://ollama.com/search?c=vision), paste a name (such as `molmo3:4b`) or the full `ollama run molmo3:4b` command and select **Download model**. After installation, select the new model to switch. Docker uses the host network to share the weights at `127.0.0.1:11434`.
 
-加裝其他模型可執行 `./run.sh models` 或在 `./run.sh menu` 按 `p`。先看用途、容量和依賴，再確認安裝一項。輸入 `0` 可略過。Docker 預設準備 SigLIP 2，原生安裝預設拉取 Ollama 的 `qwen2.5vl:3b`。加裝模型不會切換監控模式。
+To install other models, run `./run.sh models` or choose `p` in the menu. Review the purpose, size and dependencies first; enter `0` to skip. Docker prepares SigLIP 2 by default; native installation defaults to Ollama's `qwen2.5vl:3b`. Installing an additional model does not switch the monitoring mode.
 
 ```bash
 ./run.sh models --dry-run
 ./run.sh models --model smolvlm --dry-run
 ```
 
-| 需求 | 選擇方式 |
+| Requirement | Option |
 | --- | --- |
-| 偵測人物進出或鏡頭移動 | 網頁選 [CV 畫面變化](spec/design.md#cv-畫面變化)，選擇五段敏感度。保持分頁可見，開啟個人錄影可保存異動區間，無須下載權重 |
-| 本機看圖判斷多個情境 | Docker 內建 SigLIP 2，或選 `smolvlm`、`laya` |
-| 先看圖再做文字分類 | 選 `qwen` 或 `ollama:laya`，另需視覺模型 |
-| 解說畫面或自訂提示 | 選 Ollama 的 Qwen VL 或 Llama Vision |
+| Visual changes or movement | [CV scene changes](spec/design.md#cv-畫面變化); keep the browser tab visible for browser CV |
+| Local multi-scenario visual judgments | SigLIP 2, `smolvlm`, or `laya` |
+| Visual description followed by text classification | `qwen` or `ollama:laya` with an additional vision model |
+| Scene description or custom prompting | Ollama Qwen VL / Llama Vision, or an available vLLM backend |
 
-範例與離線檢查見[模型安裝引導](spec/SERVICE.md#模型安裝引導)。權重由安裝器下載。個人錄影、帳號與環境檔保留在本機。
+See [model installation](spec/SERVICE.md#模型安裝引導), [analysis modes](spec/ANALYSIS.md) and [measured acceptance results](spec/ACCEPTANCE.md). SigLIP 2 scores are uncalibrated; insufficient visual evidence can produce an unknown result. Optional [TypeSafe Jev](https://docs.typesafe.ai/images) sends images to a third party and is disabled by default. It requires a host key, explicit transmission enablement and confirmation of the selected camera.
 
-## 手機觀看與分享
+## Agent integration
 
-1. 主機和手機登入同一個私人 Tailscale 網路。主機執行 `./run.sh docker-tailnet` 開啟私人 HTTPS，回到「手機連線」掃碼。QR 只含加入網址，仍須登入。尚未開啟分享時，可以在主機試用 [用戶端](http://127.0.0.1:15050/join)。
-2. 在「所有相機」點選畫面放大。正常使用 WebRTC（WHEP），相容播放可選 HLS。
-3. 要分享手機相機時，選「分享我的相機」，填名稱、選鏡頭並按「開始分享」。允許相機權限，麥克風預設關閉。透過 WebRTC（WHIP）推流，請保持頁面在前景。結束時按「停止分享」。
+[Agent integration guide](spec/AGENT_API.md) · [OpenAPI 3.1](spec/openapi-v1.json) · [MCP tools](scripts/monitor_agent.py)
 
-![主機的手機連線頁面與示範 QR code](docs/assets/qr-join.jpg)
+Authorized agents can operate scoped monitor controls, check recording state and retrieve the user's own recordings. Unattended host CV can continue after closing the browser tab. Administrators create expiring keys with explicit permissions; no agent key exists by default.
 
-| 手機多路觀看 | 放大單路影像 |
-| :---: | :---: |
-| <img src="docs/assets/phone-watch.jpg" alt="手機多路觀看" width="280"> | <img src="docs/assets/phone-focus.jpg" alt="單路放大與 WebRTC 播放設定" width="280"> |
-| **分享手機相機** | **個人錄影與回放** |
-| <img src="docs/assets/phone-share.jpg" alt="手機相機分享選項" width="280"> | <img src="docs/assets/recordings.jpg" alt="錄影日期、來源、時間軸與播放控制" width="280"> |
+## Architecture, demos and development
 
-手機畫面為目前自適應 WebUI 的瀏覽器擷取，並非原生 iOS App 截圖。
+[Specification search](graphify-out/spec-graph.html) and [full graph](graphify-out/graph.html) are offline HTML views. On GitHub, see the [graph report](graphify-out/GRAPH_REPORT.md), [measured model acceptance](spec/ACCEPTANCE.md) and [design specification](spec/design.md). The [monitoring effects clip](docs/assets/ui-glass-20261227/monitor-demo.mp4) and [CV demo](docs/assets/ui-cv-20261227/monitor-demo.mp4) are earlier synthetic visualizations, not the current screenshot set.
 
-## 分析能力
-
-- 本機 **SigLIP 2** 直接比較畫面和情境文字，可同時選人、嬰兒可見哭鬧、火焰、煙霧、貓狗。分數未校準，畫面證據不足時顯示未知。請勿將結果當成安全警報保證。
-- 選用 [TypeSafe Jev 圖像預覽](https://docs.typesafe.ai/images) 會將影像傳給第三方，預設關閉。需要主機金鑰、啟用傳輸，並在操作時確認所選相機。
-- 自訂提示使用 Ollama 或 vLLM。保留舊版視覺描述搭配 Qwen 文字分類，可在 [分析說明](spec/ANALYSIS.md) 比較各模式。
-
-畫面採用[合成情境與示意分數](docs/DEMO_ASSETS.md)。實際效能和測試範圍見 [驗收紀錄](spec/ACCEPTANCE.md)。
-
-## 圖譜與示範
-
-下載專案後直接開啟 [規格搜尋](graphify-out/spec-graph.html) 或 [完整圖譜](graphify-out/graph.html)，兩者皆可離線使用。GitHub 上可閱讀[圖譜報告](graphify-out/GRAPH_REPORT.md)、[模型實測](spec/ACCEPTANCE.md)和[設計規範](spec/design.md)。[監控動效](docs/assets/ui-glass-20261227/monitor-demo.mp4)與 [CV 示範](docs/assets/ui-cv-20261227/monitor-demo.mp4)均採合成畫面。
-
-## 驗收與開發
-
-主機有空閒 USB 相機、Node.js 20+ 與支援 H.264 的 Chromium 時，先停止自己啟動的監控服務，再執行下列指令。驗證器使用獨立測試帳號，實拍畫面只用於本機觀看與分析，錄影只用模擬手機。
+For end-to-end validation with an available USB camera, Node.js 20+ and Chromium supporting H.264, stop any monitor service you have started, then run:
 
 ```bash
 npm ci
 ./run.sh verify
 ```
 
-結果在 `temp/verification/acceptance.md` 和 `acceptance.json`。查閱 [BDD](spec/BDD.md) · [測試方法](spec/TESTING.md) · [專案導覽](spec/PROJECT_MAP.md) · [Graphify](spec/GRAPHIFY.md) · [iOS 整合](spec/IOS_CLIENT.md) · [排錯](spec/TROUBLESHOOTING.md)。
+The verifier uses an isolated test account. Live footage is used locally only for viewing and analysis; recording tests use a simulated phone. Reports are saved to `temp/verification/acceptance.md` and `acceptance.json`.
 
-## English quick start
-
-Run `./run.sh models --dry-run` to list optional models. Run `./run.sh models` for the interactive installer.
-
-Run `./run.sh docker-install` and `./run.sh docker-setup` on Linux with a USB camera. Use the host-only setup code at [the local setup page](http://127.0.0.1:15050/setup). Select a source and scenarios, then turn on **AI monitoring**. For a phone on your tailnet, run `./run.sh docker-tailnet`, scan the QR code and sign in. Playback uses WHEP, publishing uses WHIP, and analysis runs locally by default.
+[BDD](spec/BDD.md) · [Testing methods](spec/TESTING.md) · [Project map](spec/PROJECT_MAP.md) · [Graphify](spec/GRAPHIFY.md) · [iOS integration notes](spec/IOS_CLIENT.md) · [Troubleshooting](spec/TROUBLESHOOTING.md)

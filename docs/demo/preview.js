@@ -7,7 +7,13 @@ window.livePlayer={
  }
 };
 document.addEventListener('DOMContentLoaded',()=>{
- const banner=document.createElement('aside');banner.className='docs-demo-banner';banner.textContent='操作示範 · 使用合成場景，分數為示意值';document.body.prepend(banner);
+ const banner=document.createElement('aside');
+ banner.className='docs-demo-banner';
+ const translate=()=>{banner.textContent=document.documentElement.lang==='zh-TW'?
+   '操作示範 · 合成場景，分數與事件皆為示意':
+   'UI demo · Synthetic scenes, illustrative scores & events';};
+ translate();document.body.prepend(banner);
+ document.addEventListener('language-changed',translate);
  document.querySelectorAll('.system-stats').forEach(el=>el.hidden=true);
  const optional=document.querySelector('.optional-ai');if(optional&&location.search.includes('scores'))optional.open=true;
 });
@@ -15,6 +21,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('click',event=>{
  if(event.target.closest('#start-publishing')){
   event.preventDefault();event.stopImmediatePropagation();
-  document.getElementById('publish-message').textContent='Synthetic preview only. Camera access is disabled.';
+  document.getElementById('publish-message').textContent=document.documentElement.lang==='zh-TW'?'僅供合成場景預覽，不會啟用相機。':'Synthetic preview only. Camera access is disabled.';
  }
 },true);

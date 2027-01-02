@@ -5,22 +5,44 @@ Run: .venv/bin/python scripts/docs_preview.py (loopback port 5055).
 from pathlib import Path
 from io import BytesIO
 import time
+import os
 from flask import Flask, jsonify, request, send_from_directory, Response
 import qrcode
 import qrcode.image.svg
 ROOT = Path(__file__).resolve().parents[1]
 app = Flask(__name__, static_folder=str(ROOT/'static'))
 selected = 'host-camera'
-settings = {'mode':'siglip2','scenarios':['person','baby','fire','smoke','pet']}
-SOURCES = [dict(id='host-camera',path='camera',label='Host camera · Living room',is_local=True),dict(id='phone-kitchen',path='phone-kitchen',label='iPhone · Kitchen',is_local=False)]
+LANGUAGE = os.environ.get('VLM_DOCS_LANGUAGE', 'en')
+if LANGUAGE not in {'en', 'zh-TW'}:
+    raise ValueError('Documentation language must be en or zh-TW')
+ZH = LANGUAGE == 'zh-TW'
+
+# Demo-only user-defined scenario names. No new live detector, classifier, or
+# validated accuracy is implied. Their example results remain unknown.
+CUSTOM_SCENARIOS = [
+    dict(id='user_000000000001', name='疑似闖入' if ZH else 'Possible intrusion',
+         prompt='是否可見有人進入室內？無法從畫面確認身分或授權。' if ZH else 'Is a person visibly entering the room? Identity and permission cannot be determined from the image.'),
+    dict(id='user_000000000002', name='門外有人' if ZH else 'Door visitor',
+         prompt='門外是否可見有人？' if ZH else 'Is a person visible near the door?'),
+    dict(id='user_000000000003', name='疑似跌倒' if ZH else 'Possible fall',
+         prompt='是否可見有人倒在地板上？需要人工確認。' if ZH else 'Is a person visibly lying on the floor? Human review is required.'),
+]
+BUILT_IN = ['person','baby','fire','smoke','pet']
+settings = {'mode':'siglip2','scenarios':BUILT_IN + [row['id'] for row in CUSTOM_SCENARIOS],
+            'custom_scenarios':CUSTOM_SCENARIOS}
+SOURCES = [
+    dict(id='host-camera',path='camera',label='主機相機 · 客廳' if ZH else 'Host camera · Living room',is_local=True),
+    dict(id='phone-kitchen',path='phone-kitchen',label='手機 · 廚房' if ZH else 'Phone · Kitchen',is_local=False),
+]
 SOURCES = [dict(s,status='online',ready=True,webrtc_url='/proxy/webrtc/'+s['path']) for s in SOURCES]
 
 MODEL = 'SigLIP 2 B/16 · ONNX FP16'
 
 def demo_decision(source):
     values = [.01,.01,.94,.88,.02] if source == 'phone-kitchen' else [.97,.01,.01,.02,.93]
-    results = {key:dict(state='present' if p>.5 else 'absent', probabilities=dict(present=p,absent=round(1-p-.01,4),unknown=.01)) for key,p in zip(settings['scenarios'],values)}
-    return dict(results=results,frame_id=source,timestamp='2026-09-26T08:00:00Z',source_id=source,analysis_epoch=0,method='image_text_ensemble',vision_model=MODEL,decision_model='image_text_ensemble',calibrated=False,observations='Synthetic scene',vision_ms=0,decision_ms=0,total_ms=0)
+    results = {key:dict(state='present' if p>.5 else 'absent', probabilities=dict(present=p,absent=round(1-p-.01,4),unknown=.01)) for key,p in zip(BUILT_IN,values)}
+    results.update({row['id']:dict(state='unknown',probabilities=None) for row in CUSTOM_SCENARIOS})
+    return dict(results=results,frame_id=source,timestamp='2026-09-26T08:00:00Z',source_id=source,analysis_epoch=0,method='image_text_ensemble',vision_model=MODEL,decision_model='image_text_ensemble',calibrated=False,observations='合成場景' if ZH else 'Synthetic scene',vision_ms=0,decision_ms=0,total_ms=0)
 
 def status():
     kitchen = selected == 'phone-kitchen'
@@ -40,7 +62,7 @@ def page():
     return Response(html, mimetype='text/html', headers={'Permissions-Policy':'camera=(), microphone=()'})
 
 @app.route('/auth/status')
-def demo_account():return jsonify(user=dict(name='Demo host',role='admin'),csrf='preview',google_enabled=False,setup_required=False)
+def demo_account():return jsonify(user=dict(name='示範主機' if ZH else 'Demo host',role='admin'),csrf='preview',google_enabled=False,setup_required=False)
 
 @app.route('/docs/<path:name>')
 def assets(name):return send_from_directory(ROOT/'docs',name)
@@ -89,7 +111,7 @@ def api(name):
       'share':dict(ready=True,url='https://example.com/vlm-monitor-demo',message='Documentation QR only'),
       'public-urls':dict(ui='',webrtc=''),
       'metrics':dict(cpu_percent=0,ram_percent=0,gpu_percent=0),
-      'settings/decisions':dict(settings=settings,service=dict(ready=True),providers=dict(siglip2=dict(ready=True,model=MODEL),jev=dict(ready=False)),smoothing_presets=dict(one=[5,1],quick=[5,2],standard=[5,3],steady=[5,4],five=[5,5]),smoothing_default='standard',camera_revision=1,image_questions={'siglip2':dict(zip(settings['scenarios'],['Is a person visible?','Is a baby visibly showing distress?','Are visible flames present?','Is smoke visible?','Is a cat or dog visible?']))},prompt='',epoch=0,auto=False,engine=dict(backend='ollama',model='qwen2.5vl:3b')),
+      'settings/decisions':dict(settings=settings,service=dict(ready=True),providers=dict(siglip2=dict(ready=True,model=MODEL),jev=dict(ready=False)),smoothing_presets=dict(one=[5,1],quick=[5,2],standard=[5,3],steady=[5,4],five=[5,5]),smoothing_default='standard',camera_revision=1,image_questions={'siglip2':dict(zip(BUILT_IN,['Is a person visible?','Is a baby visibly showing distress?','Are visible flames present?','Is smoke visible?','Is a cat or dog visible?']))},prompt='',epoch=0,auto=False,engine=dict(backend='ollama',model='qwen2.5vl:3b')),
       'settings/engine':dict(current_backend='ollama',current_model='qwen2.5vl:3b',backend='ollama',model='qwen2.5vl:3b',models=['qwen2.5vl:3b'],available=True),
       'models/vision':dict(models=['qwen2.5vl:3b']),
       'devices/video':dict(devices=[]),'devices/audio':dict(devices=[]),
